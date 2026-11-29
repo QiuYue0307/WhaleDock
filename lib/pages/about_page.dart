@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../util/app_update.dart';
+import 'help_page.dart';
 import '../version.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -58,7 +59,23 @@ class AboutPage extends StatelessWidget {
             ),
           ),
           _card([
-            _item(icon: Icons.update, title: '版本', subtitle: 'v$kAppVersion'),
+            InkWell(
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute<void>(builder: (_) => const HelpPage())),
+              child: _item(
+                icon: Icons.menu_book_outlined,
+                title: '使用说明',
+                subtitle: '常用操作、后台行为与常见情况',
+              ),
+            ),
+            _item(
+              icon: Icons.update,
+              title: '版本',
+              subtitle: kAppBuild > 0
+                  ? 'v$kAppVersion · build $kAppBuild'
+                  : 'v$kAppVersion',
+            ),
             const _UpdateTile(),
             _item(
               icon: Icons.code,

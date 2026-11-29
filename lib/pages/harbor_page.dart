@@ -17,6 +17,7 @@ import 'diagnose_page.dart';
 import 'dsh_page.dart';
 import 'logs_page.dart';
 import 'onboarding_page.dart';
+import 'help_page.dart';
 import 'jobs_page.dart';
 import 'workspace_files_page.dart';
 import 'permission_page.dart';
@@ -349,6 +350,13 @@ class _HarborPageState extends State<HarborPage> {
                       '诊断与日志',
                       '排查问题时看这里',
                       () => _push(const DiagnosePage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.menu_book_outlined,
+                      '使用说明',
+                      '常用操作与常见情况',
+                      () => _push(const HelpPage()),
                     ),
                     _divider(),
                     _row(
