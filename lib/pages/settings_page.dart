@@ -21,6 +21,9 @@ import 'logs_page.dart';
 import 'models_page.dart';
 import 'resources_page.dart';
 import 'permission_page.dart';
+import 'onboarding_page.dart';
+import 'pet_settings_page.dart';
+import 'speech_settings_page.dart';
 import 'storage_page.dart';
 
 import '../container/dsh_service.dart';
@@ -97,8 +100,9 @@ class _SettingsPageState extends State<SettingsPage>
 
   // 彩蛋期间实时重力：陀螺仪/加速度计不停更新，米粒跟着手机方向掉
   StreamSubscription<dynamic>? _eggSensors;
-  final ValueNotifier<Offset> _eggGravity =
-      ValueNotifier<Offset>(const Offset(0, 9.8));
+  final ValueNotifier<Offset> _eggGravity = ValueNotifier<Offset>(
+    const Offset(0, 9.8),
+  );
 
   // 米饭碗的位置：粒子从碗口飞出去
   final GlobalKey _riceKey = GlobalKey();
@@ -116,6 +120,9 @@ class _SettingsPageState extends State<SettingsPage>
   // 工作台设置：缩放比例与全屏方向
   double _wbZoom = 0.75;
   String _wbOrient = 'auto';
+
+  /// 打开应用后自动启动 DSH（默认开）
+  bool _autoStart = true;
 
   // 开发者选项：手动指定填充比例，null 表示按余额计算
   double? _devRice;
@@ -166,6 +173,7 @@ class _SettingsPageState extends State<SettingsPage>
     final dev = prefs.getInt('dev_rice_fill');
     final zoom = await Store.workbenchZoom();
     final orient = await Store.workbenchOrientation();
+    final autoStart = await Store.autoStart();
     if (!mounted) return;
     final accounts = await AccountStore.load();
     final proxy = await Store.proxy();
@@ -176,6 +184,7 @@ class _SettingsPageState extends State<SettingsPage>
       _proxy = proxy;
       _wbZoom = zoom;
       _wbOrient = orient;
+      _autoStart = autoStart;
       _apiKey = key;
       _devRice = (dev != null && dev >= 0) ? dev / 100 : null;
       if (cached != null) {
@@ -279,8 +288,10 @@ class _SettingsPageState extends State<SettingsPage>
       final fired = p.getBool('whale_alert_fired') ?? false;
       if (!fired) {
         await p.setBool('whale_alert_fired', true);
-        _showWhaleNotice('余额不多了',
-            '当前余额 ${balance.toStringAsFixed(2)}，低于设定值 ${alertVal.toStringAsFixed(2)}');
+        _showWhaleNotice(
+          '余额不多了',
+          '当前余额 ${balance.toStringAsFixed(2)}，低于设定值 ${alertVal.toStringAsFixed(2)}',
+        );
       }
     } else {
       await p.setBool('whale_alert_fired', false);
@@ -293,8 +304,10 @@ class _SettingsPageState extends State<SettingsPage>
         final fired = p.getBool('whale_budget_fired') ?? false;
         if (!fired) {
           await p.setBool('whale_budget_fired', true);
-          _showWhaleNotice('今日预算用完了',
-              '今天已用 ${today.toStringAsFixed(2)}，预算 ${budgetVal.toStringAsFixed(2)}');
+          _showWhaleNotice(
+            '今日预算用完了',
+            '今天已用 ${today.toStringAsFixed(2)}，预算 ${budgetVal.toStringAsFixed(2)}',
+          );
         }
       } else {
         await p.setBool('whale_budget_fired', false);
@@ -311,8 +324,9 @@ class _SettingsPageState extends State<SettingsPage>
         content: Text(body, style: const TextStyle(fontSize: 13, height: 1.5)),
         actions: [
           FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('知道了')),
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('知道了'),
+          ),
         ],
       ),
     );
@@ -322,7 +336,9 @@ class _SettingsPageState extends State<SettingsPage>
   void _eggLog(String msg) {
     try {
       LogArchive.append(
-          _eggLogPath, '${DateTime.now().toIso8601String()} $msg\n');
+        _eggLogPath,
+        '${DateTime.now().toIso8601String()} $msg\n',
+      );
     } catch (_) {}
   }
 
@@ -382,11 +398,12 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   void _openAccounting() {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => AccountingPage(
-        onBack: () => Navigator.of(context).pop(),
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            AccountingPage(onBack: () => Navigator.of(context).pop()),
       ),
-    ));
+    );
   }
 
   Future<void> _saveKey() async {
@@ -401,11 +418,15 @@ class _SettingsPageState extends State<SettingsPage>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('API Key',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+              const Text(
+                'API Key',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 4),
-              Text('用于启动 DSH 引擎与查询余额的 DeepSeek 密钥',
-                  style: TextStyle(fontSize: 12, color: WhaleColors.textGrey)),
+              Text(
+                '用于启动 DSH 引擎与查询余额的 DeepSeek 密钥',
+                style: TextStyle(fontSize: 12, color: WhaleColors.textGrey),
+              ),
               const SizedBox(height: 16),
               TextField(
                 controller: controller,
@@ -429,8 +450,11 @@ class _SettingsPageState extends State<SettingsPage>
                 onTap: () {
                   Navigator.pop(ctx);
                   // 二级页而不是弹窗：步骤要能照着做，弹窗一半就被误关
-                  Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => const ApiKeyHelpPage()));
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ApiKeyHelpPage(),
+                    ),
+                  );
                 },
                 child: Text(
                   '获取 API Key',
@@ -472,12 +496,15 @@ class _SettingsPageState extends State<SettingsPage>
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content:
-            Text(pushed.ok ? 'API Key 已写入运行环境' : 'API Key 已保存，运行环境就绪后自动写入'),
-        duration: const Duration(milliseconds: 1800),
-        behavior: SnackBarBehavior.floating,
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            pushed.ok ? 'API Key 已写入运行环境' : 'API Key 已保存，运行环境就绪后自动写入',
+          ),
+          duration: const Duration(milliseconds: 1800),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   /// 余额图标的填充比例
@@ -536,28 +563,34 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('去下载')),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('去下载'),
+          ),
         ],
       ),
     );
     if (ok != true || !mounted) return;
-    Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (ctx) =>
-            ResourcesPage(onBack: () => Navigator.of(ctx).pop())));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => ResourcesPage(onBack: () => Navigator.of(ctx).pop()),
+      ),
+    );
   }
 
   void _toast(String msg) {
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(msg),
-        duration: const Duration(milliseconds: 1500),
-        behavior: SnackBarBehavior.floating,
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          duration: const Duration(milliseconds: 1500),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   Future<void> _removeAccount(int index) async {
@@ -570,11 +603,13 @@ class _SettingsPageState extends State<SettingsPage>
         content: Text('确定删除「${acc.name}」吗？只删除本地保存的 Key，不影响平台上的账户'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('删除')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删除'),
+          ),
         ],
       ),
     );
@@ -630,15 +665,22 @@ class _SettingsPageState extends State<SettingsPage>
               '留空 = 直连（跟随手机 VPN 的系统级分流）。'
               '填了只会让「应用内请求与下载脚本」走这个代理，不改系统设置',
               style: TextStyle(
-                  fontSize: 11, color: WhaleColors.textGrey, height: 1.5),
+                fontSize: 11,
+                color: WhaleColors.textGrey,
+                height: 1.5,
+              ),
             ),
           ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, ''), child: const Text('清除')),
+            onPressed: () => Navigator.pop(ctx, ''),
+            child: const Text('清除'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
             child: const Text('保存'),
@@ -656,11 +698,13 @@ class _SettingsPageState extends State<SettingsPage>
   void _toastMsg(String msg) {
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(msg, style: const TextStyle(fontSize: 12)),
-        duration: const Duration(milliseconds: 1800),
-        behavior: SnackBarBehavior.floating,
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg, style: const TextStyle(fontSize: 12)),
+          duration: const Duration(milliseconds: 1800),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   /// 工作台设置做成二级页，与其他设置项一致
@@ -680,9 +724,10 @@ class _SettingsPageState extends State<SettingsPage>
               padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text('主题',
-                    style:
-                        TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                child: Text(
+                  '主题',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
               ),
             ),
             for (final (mode, label) in [
@@ -715,7 +760,8 @@ class _SettingsPageState extends State<SettingsPage>
 
   Future<void> _openWorkbenchSettings() async {
     await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const WorkbenchSettingsPage()));
+      MaterialPageRoute<void>(builder: (_) => const WorkbenchSettingsPage()),
+    );
     if (!mounted) return;
     // 返回后同步一次，副标题上的数值要跟着变
     final zoom = await Store.workbenchZoom();
@@ -728,11 +774,14 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   Future<void> _openExternal(String url) async {
-    final ok =
-        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    final ok = await launchUrl(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication,
+    );
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('未找到可用的浏览器')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('未找到可用的浏览器')));
     }
   }
 
@@ -741,8 +790,10 @@ class _SettingsPageState extends State<SettingsPage>
     final content = ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        const Text('选项',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+        const Text(
+          '选项',
+          style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+        ),
         const SizedBox(height: 16),
         _AccountTabs(
           accounts: _accounts,
@@ -763,8 +814,9 @@ class _SettingsPageState extends State<SettingsPage>
           icon: Icons.hub_outlined,
           title: '模型路由',
           subtitle: '把供应商账户变成 DSH 的路由配置',
-          onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const ModelsPage())),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const ModelsPage())),
         ),
         const SizedBox(height: 6),
         if (_active == 0)
@@ -805,8 +857,10 @@ class _SettingsPageState extends State<SettingsPage>
             onRemove: () => _removeAccount(_active - 1),
           ),
         const SizedBox(height: 16),
-        _Section(title: '外观', children: [
-          _SimpleRow(
+        _Section(
+          title: '外观',
+          children: [
+            _SimpleRow(
               icon: Icons.brightness_6_outlined,
               title: '主题',
               subtitle: switch (WhaleTheme.mode.value) {
@@ -814,72 +868,147 @@ class _SettingsPageState extends State<SettingsPage>
                 WhaleThemeMode.dark => '深色',
                 WhaleThemeMode.system => '跟随系统',
               },
-              onTap: _pickTheme),
-          _SimpleRow(
+              onTap: _pickTheme,
+            ),
+            _SimpleRow(
               icon: Icons.zoom_out_map,
               title: '工作台设置',
-              subtitle: '页面缩放 ${(_wbZoom * 100).round()}% · '
+              subtitle:
+                  '页面缩放 ${(_wbZoom * 100).round()}% · '
                   '${switch (_wbOrient) {
-                'portrait' => '固定竖屏',
-                'landscape' => '固定横屏',
-                _ => '自动',
-              }}',
-              onTap: _openWorkbenchSettings),
-        ]),
+                    'portrait' => '固定竖屏',
+                    'landscape' => '固定横屏',
+                    _ => '自动',
+                  }}',
+              onTap: _openWorkbenchSettings,
+            ),
+          ],
+        ),
         const SizedBox(height: 16),
-        _Section(title: '网络', children: [
-          _SimpleRow(
+        _Section(
+          title: '启动与交互',
+          children: [
+            _ToggleRow(
+              icon: Icons.power_settings_new,
+              title: '打开应用自动启动 DSH',
+              subtitle: _autoStart ? '开屏期间就把引擎起起来，进来就能用' : '手动在首页卡片上启动',
+              value: _autoStart,
+              onChanged: (v) async {
+                setState(() => _autoStart = v);
+                await Store.setAutoStart(v);
+              },
+            ),
+            _SimpleRow(
+              icon: Icons.pets_outlined,
+              title: '宠物',
+              subtitle: '首页浮动的小鲸鲸，点一下会说话',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PetSettingsPage(),
+                ),
+              ),
+            ),
+            _SimpleRow(
+              icon: Icons.record_voice_over_outlined,
+              title: '语音',
+              subtitle: '朗读回复的音色与语速',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SpeechSettingsPage(),
+                ),
+              ),
+            ),
+            _SimpleRow(
+              icon: Icons.auto_awesome_outlined,
+              title: '新手引导',
+              subtitle: '重看权限与运行环境搭建说明',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      OnboardingPage(onDone: () => Navigator.of(context).pop()),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _Section(
+          title: '网络',
+          children: [
+            _SimpleRow(
               icon: Icons.lan_outlined,
               title: '代理地址',
               subtitle: _proxy.isEmpty ? '直连（跟随系统 VPN）' : _proxy,
-              onTap: _editProxy),
-        ]),
+              onTap: _editProxy,
+            ),
+          ],
+        ),
         const SizedBox(height: 16),
-        _Section(title: '数据', children: [
-          _SimpleRow(
+        _Section(
+          title: '数据',
+          children: [
+            _SimpleRow(
               icon: Icons.health_and_safety_outlined,
               title: '诊断',
               subtitle: '环境检查',
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => const DiagnosePage()))),
-          _SimpleRow(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const DiagnosePage()),
+              ),
+            ),
+            _SimpleRow(
               icon: Icons.backup_outlined,
               title: '备份恢复',
               subtitle: '配置备份',
               onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const BackupPage()))),
-          _SimpleRow(
+                MaterialPageRoute<void>(builder: (_) => const BackupPage()),
+              ),
+            ),
+            _SimpleRow(
               icon: Icons.description_outlined,
               title: '日志',
               subtitle: '历史运行日志',
-              onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const LogsPage()))),
-          _SimpleRow(
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute<void>(builder: (_) => const LogsPage())),
+            ),
+            _SimpleRow(
               icon: Icons.storage_outlined,
               title: '存储',
               subtitle: '占用与清理',
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => const StoragePage()))),
-          _SimpleRow(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const StoragePage()),
+              ),
+            ),
+            _SimpleRow(
               icon: Icons.shield_outlined,
               title: '权限与后台',
               subtitle: '通知、电池白名单与权限说明',
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => const PermissionPage()))),
-        ]),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const PermissionPage()),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 16),
-        _Section(title: '关于', children: [
-          _SimpleRow(
+        _Section(
+          title: '关于',
+          children: [
+            _SimpleRow(
               icon: Icons.info_outline,
               title: '关于鲸坞',
               subtitle: '版本与开源说明',
               onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const AboutPage()))),
-        ]),
+                MaterialPageRoute<void>(builder: (_) => const AboutPage()),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 24),
         Center(
-          child: Text('v$kAppVersion · 测试版',
-              style: TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
+          child: Text(
+            'v$kAppVersion · 测试版',
+            style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+          ),
         ),
       ],
     );
@@ -919,11 +1048,14 @@ class _Section extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text(title,
-              style: TextStyle(
-                  fontSize: 12,
-                  color: WhaleColors.textGrey,
-                  fontWeight: FontWeight.w600)),
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 12,
+              color: WhaleColors.textGrey,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ),
         Material(
           color: WhaleColors.surface,
@@ -970,14 +1102,72 @@ class _Row extends StatelessWidget {
               children: [
                 Text(title, style: const TextStyle(fontSize: 14)),
                 const SizedBox(height: 2),
-                Text(subtitle,
-                    style: TextStyle(
-                        fontSize: 11, color: WhaleColors.textGrey)),
+                Text(
+                  subtitle,
+                  style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+                ),
               ],
             ),
           ),
           if (trailing != null) trailing!,
         ],
+      ),
+    );
+  }
+}
+
+/// 开关型设置行：与 _SimpleRow 同一套排版，右侧换成开关
+class _ToggleRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const _ToggleRow({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: WhaleColors.blue),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: WhaleColors.textPrimary,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Switch(value: value, onChanged: onChanged),
+          ],
+        ),
       ),
     );
   }
@@ -1012,15 +1202,18 @@ class _SimpleRow extends StatelessWidget {
                   Text(title, style: const TextStyle(fontSize: 14)),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
-                    Text(subtitle!,
-                        style: TextStyle(
-                            fontSize: 11, color: WhaleColors.textGrey)),
+                    Text(
+                      subtitle!,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
                   ],
                 ],
               ),
             ),
-            Icon(Icons.chevron_right,
-                size: 18, color: WhaleColors.textGrey),
+            Icon(Icons.chevron_right, size: 18, color: WhaleColors.textGrey),
           ],
         ),
       ),
@@ -1103,9 +1296,13 @@ class _AccountSection extends StatelessWidget {
                   children: [
                     Icon(Icons.waves, color: WhaleColors.blue, size: 22),
                     const SizedBox(width: 8),
-                    const Text('DSH 账户',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w600)),
+                    const Text(
+                      'DSH 账户',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     const Spacer(),
                     TextButton(
                       onPressed: onEditKey,
@@ -1114,26 +1311,33 @@ class _AccountSection extends StatelessWidget {
                         minimumSize: const Size(0, 30),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      child:
-                          const Text('填写 Key', style: TextStyle(fontSize: 12)),
+                      child: const Text(
+                        '填写 Key',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text('尚未配置 DeepSeek API Key',
-                    style:
-                        TextStyle(fontSize: 12, color: WhaleColors.textGrey)),
+                Text(
+                  '尚未配置 DeepSeek API Key',
+                  style: TextStyle(fontSize: 12, color: WhaleColors.textGrey),
+                ),
                 const SizedBox(height: 4),
-                Text('配置后这里会显示余额，并可用于对话',
-                    style:
-                        TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
+                Text(
+                  '配置后这里会显示余额，并可用于对话',
+                  style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+                ),
                 const SizedBox(height: 18),
                 Align(
                   alignment: Alignment.bottomLeft,
-                  child: Text('账户卡片',
-                      style: TextStyle(
-                          fontSize: 10,
-                          color: WhaleColors.textGrey.withOpacity(0.7))),
+                  child: Text(
+                    '账户卡片',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: WhaleColors.textGrey.withOpacity(0.7),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -1151,11 +1355,14 @@ class _AccountSection extends StatelessWidget {
       children: [
         Padding(
           padding: EdgeInsets.only(left: 4, bottom: 8),
-          child: Text('账户与余额',
-              style: TextStyle(
-                  fontSize: 12,
-                  color: WhaleColors.textGrey,
-                  fontWeight: FontWeight.w600)),
+          child: Text(
+            '账户与余额',
+            style: TextStyle(
+              fontSize: 12,
+              color: WhaleColors.textGrey,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ),
         TweenAnimationBuilder<double>(
           key: ValueKey(apiKey),
@@ -1192,21 +1399,21 @@ class _AccountSection extends StatelessWidget {
                           tween: Tween<double>(begin: 0, end: riceFill),
                           duration: const Duration(milliseconds: 900),
                           curve: Curves.easeOutCubic,
-                          builder: (context, v, _) => RiceBowl(
-                            key: riceKey,
-                            fill: v,
-                            size: 40,
-                          ),
+                          builder: (context, v, _) =>
+                              RiceBowl(key: riceKey, fill: v, size: 40),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('余额',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: WhaleColors.textGrey)),
+                              Text(
+                                '余额',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: WhaleColors.textGrey,
+                                ),
+                              ),
                               const SizedBox(height: 2),
                               _BalanceValue(
                                 from: rollFrom,
@@ -1219,10 +1426,13 @@ class _AccountSection extends StatelessWidget {
                               if (failed && !loading)
                                 Padding(
                                   padding: EdgeInsets.only(top: 3),
-                                  child: Text('余额未自动同步',
-                                      style: TextStyle(
-                                          fontSize: 10,
-                                          color: WhaleColors.textGrey)),
+                                  child: Text(
+                                    '余额未自动同步',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: WhaleColors.textGrey,
+                                    ),
+                                  ),
                                 ),
                             ],
                           ),
@@ -1236,16 +1446,21 @@ class _AccountSection extends StatelessWidget {
                             child: FilledButton.icon(
                               onPressed: onEggQuery,
                               icon: const Icon(Icons.search, size: 15),
-                              label: const Text('查询',
-                                  style: TextStyle(fontSize: 13)),
+                              label: const Text(
+                                '查询',
+                                style: TextStyle(fontSize: 13),
+                              ),
                               style: FilledButton.styleFrom(
-                                backgroundColor:
-                                    WhaleColors.blue.withOpacity(0.90),
+                                backgroundColor: WhaleColors.blue.withOpacity(
+                                  0.90,
+                                ),
                                 foregroundColor: Colors.white,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 14),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
                                 shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(15)),
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
                                 elevation: 0,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
@@ -1261,17 +1476,21 @@ class _AccountSection extends StatelessWidget {
                       offset: const Offset(0, 6),
                       child: Padding(
                         padding: const EdgeInsets.only(
-                            right: WaveCard.whaleSize - 4),
+                          right: WaveCard.whaleSize - 4,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             if (balance != null && !balance!.available)
                               Padding(
                                 padding: EdgeInsets.only(bottom: 2),
-                                child: Text('余额不足，充值后可继续使用',
-                                    style: TextStyle(
-                                        fontSize: 11,
-                                        color: WhaleColors.danger)),
+                                child: Text(
+                                  '余额不足，充值后可继续使用',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: WhaleColors.danger,
+                                  ),
+                                ),
                               ),
                             const PeakPriceLine(),
                             const SizedBox(height: 2),
@@ -1348,20 +1567,29 @@ class _BalanceValue extends StatelessWidget {
     // 三种状态统一字号，避免状态切换时卡片高度跳动
     // 常态就是深色：显式写死，不能靠继承（继承到的是海洋底那套白色）
     final big = TextStyle(
-        fontSize: 28, fontWeight: FontWeight.w700, color: WhaleColors.textPrimary);
+      fontSize: 28,
+      fontWeight: FontWeight.w700,
+      color: WhaleColors.textPrimary,
+    );
     if (loading && to == null) {
-      return Text('查询中…',
-          style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w700,
-              color: WhaleColors.textGrey));
+      return Text(
+        '查询中…',
+        style: TextStyle(
+          fontSize: 28,
+          fontWeight: FontWeight.w700,
+          color: WhaleColors.textGrey,
+        ),
+      );
     }
     if (failed && to == null) {
-      return Text('读取失败',
-          style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w700,
-              color: WhaleColors.danger));
+      return Text(
+        '读取失败',
+        style: TextStyle(
+          fontSize: 28,
+          fontWeight: FontWeight.w700,
+          color: WhaleColors.danger,
+        ),
+      );
     }
     final a = (from ?? to ?? 0).toDouble();
     final b = (to ?? a).toDouble();
@@ -1384,9 +1612,7 @@ class _BalanceValue extends StatelessWidget {
             curve: Curves.easeOutBack,
             child: AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 260),
-              style: big.copyWith(
-                color: flashOk ? WhaleColors.blue : null,
-              ),
+              style: big.copyWith(color: flashOk ? WhaleColors.blue : null),
               child: Text('${val.toStringAsFixed(2)} $currency'),
             ),
           ),
@@ -1415,8 +1641,9 @@ class _BalanceValue extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color:
-                              delta > 0 ? WhaleColors.ok : WhaleColors.danger,
+                          color: delta > 0
+                              ? WhaleColors.ok
+                              : WhaleColors.danger,
                         ),
                       ),
                     ),
@@ -1501,7 +1728,8 @@ class _RiceBurstState extends State<_RiceBurst>
     if (box == null || layer == null) return;
     final g = box.localToGlobal(Offset.zero);
     _size = layer.size;
-    _origin = layer.globalToLocal(g) +
+    _origin =
+        layer.globalToLocal(g) +
         Offset(box.size.width / 2, box.size.height * 0.55);
   }
 
@@ -1521,15 +1749,19 @@ class _RiceBurstState extends State<_RiceBurst>
       final cy = (rnd.nextDouble() - 0.5) * 10;
       final n = 4 + rnd.nextInt(4);
       for (var g = 0; g < n; g++) {
-        _grains.add(_Grain(
-          Offset(cx + (rnd.nextDouble() - 0.5) * 6,
-              cy + (rnd.nextDouble() - 0.5) * 4),
-          Offset(ux * speed + jx, uy * speed + jy),
-          rnd.nextDouble() * math.pi,
-          (rnd.nextDouble() - 0.5) * 6,
-          (2.6 + math.pow(rnd.nextDouble(), 2) * 5.4).toDouble(),
-          1.25 + rnd.nextDouble() * 0.7,
-        ));
+        _grains.add(
+          _Grain(
+            Offset(
+              cx + (rnd.nextDouble() - 0.5) * 6,
+              cy + (rnd.nextDouble() - 0.5) * 4,
+            ),
+            Offset(ux * speed + jx, uy * speed + jy),
+            rnd.nextDouble() * math.pi,
+            (rnd.nextDouble() - 0.5) * 6,
+            (2.6 + math.pow(rnd.nextDouble(), 2) * 5.4).toDouble(),
+            1.25 + rnd.nextDouble() * 0.7,
+          ),
+        );
       }
     }
   }
@@ -1572,11 +1804,12 @@ class _RiceBurstState extends State<_RiceBurst>
       builder: (context, _) => CustomPaint(
         size: _size,
         painter: _RiceBurstPainter(
-            grains: _grains,
-            origin: _origin,
-            tick: _tick,
-            // 最后 25% 整体淡出：米粒慢慢褪掉，而不是突然消失
-            fade: 1 - ((_c.value - 0.75) / 0.25).clamp(0.0, 1.0)),
+          grains: _grains,
+          origin: _origin,
+          tick: _tick,
+          // 最后 25% 整体淡出：米粒慢慢褪掉，而不是突然消失
+          fade: 1 - ((_c.value - 0.75) / 0.25).clamp(0.0, 1.0),
+        ),
       ),
     );
   }
@@ -1613,7 +1846,10 @@ class _RiceBurstPainter extends CustomPainter {
       canvas.translate(origin.dx + g.p.dx, origin.dy + g.p.dy);
       canvas.rotate(g.rot);
       final r = Rect.fromCenter(
-          center: Offset.zero, width: g.size * g.aspect, height: g.size);
+        center: Offset.zero,
+        width: g.size * g.aspect,
+        height: g.size,
+      );
       canvas.drawOval(r.shift(const Offset(0, 1.2)), shadow);
       canvas.drawOval(r, fill);
       canvas.drawOval(r, stroke);
@@ -1645,7 +1881,9 @@ class _AccountTabs extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Material(
-        color: selected ? WhaleColors.blue.withOpacity(0.16) : WhaleColors.surface,
+        color: selected
+            ? WhaleColors.blue.withOpacity(0.16)
+            : WhaleColors.surface,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
@@ -1730,8 +1968,9 @@ class _ProviderCard extends StatelessWidget {
     final statusColor = ok == null
         ? WhaleColors.textGrey
         : (ok ? WhaleColors.ok : WhaleColors.danger);
-    final statusText =
-        ok == null ? '未测试' : (ok ? 'Key 有效' : '连接失败（检查 Key/网络/代理）');
+    final statusText = ok == null
+        ? '未测试'
+        : (ok ? 'Key 有效' : '连接失败（检查 Key/网络/代理）');
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: 200),
@@ -1747,32 +1986,42 @@ class _ProviderCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.smart_toy_outlined,
-                  size: 20, color: WhaleColors.blue),
+              Icon(Icons.smart_toy_outlined, size: 20, color: WhaleColors.blue),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(account.name,
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w600)),
-                    Text(account.provider,
-                        style: TextStyle(
-                            fontSize: 11, color: WhaleColors.textGrey)),
+                    Text(
+                      account.name,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      account.provider,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
                   ],
                 ),
               ),
               if (busy)
                 const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
               else if (balance != null)
                 Text(
                   '${balance!.total} ${balance!.currency}',
                   style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w700),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
             ],
           ),
@@ -1780,28 +2029,33 @@ class _ProviderCard extends StatelessWidget {
           Row(
             children: [
               Icon(
-                  ok == true
-                      ? Icons.check_circle_outline
-                      : (ok == false
+                ok == true
+                    ? Icons.check_circle_outline
+                    : (ok == false
                           ? Icons.error_outline
                           : Icons.circle_outlined),
-                  size: 14,
-                  color: statusColor),
+                size: 14,
+                color: statusColor,
+              ),
               const SizedBox(width: 6),
-              Text(statusText,
-                  style: TextStyle(fontSize: 11, color: statusColor)),
+              Text(
+                statusText,
+                style: TextStyle(fontSize: 11, color: statusColor),
+              ),
             ],
           ),
           const SizedBox(height: 4),
-          Text('Key：${_mask(account.apiKey)}',
-              style:
-                  TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
+          Text(
+            'Key：${_mask(account.apiKey)}',
+            style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+          ),
           if (account.baseUrl.isNotEmpty)
-            Text('接口：${account.baseUrl}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    TextStyle(fontSize: 10, color: WhaleColors.textGrey)),
+            Text(
+              '接口：${account.baseUrl}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10, color: WhaleColors.textGrey),
+            ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -1821,8 +2075,7 @@ class _ProviderCard extends StatelessWidget {
                   minimumSize: const Size(0, 30),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: Text(onChatLabel,
-                    style: const TextStyle(fontSize: 12)),
+                child: Text(onChatLabel, style: const TextStyle(fontSize: 12)),
               ),
               TextButton(
                 onPressed: onEdit,
@@ -1862,12 +2115,15 @@ class _AccountEditPage extends StatefulWidget {
 }
 
 class _AccountEditPageState extends State<_AccountEditPage> {
-  late final TextEditingController _name =
-      TextEditingController(text: widget.existing?.name ?? '');
-  late final TextEditingController _prov =
-      TextEditingController(text: widget.existing?.provider ?? '');
-  late final TextEditingController _key =
-      TextEditingController(text: widget.existing?.apiKey ?? '');
+  late final TextEditingController _name = TextEditingController(
+    text: widget.existing?.name ?? '',
+  );
+  late final TextEditingController _prov = TextEditingController(
+    text: widget.existing?.provider ?? '',
+  );
+  late final TextEditingController _key = TextEditingController(
+    text: widget.existing?.apiKey ?? '',
+  );
   late String _url = widget.existing?.baseUrl ?? '';
 
   @override
@@ -1889,12 +2145,16 @@ class _AccountEditPageState extends State<_AccountEditPage> {
             for (var i = 0; i < kProviderPresets.length; i++)
               ListTile(
                 dense: true,
-                title: Text(kProviderPresets[i].name,
-                    style: const TextStyle(fontSize: 13)),
+                title: Text(
+                  kProviderPresets[i].name,
+                  style: const TextStyle(fontSize: 13),
+                ),
                 subtitle: kProviderPresets[i].baseUrl.isEmpty
                     ? null
-                    : Text(kProviderPresets[i].baseUrl,
-                        style: const TextStyle(fontSize: 10)),
+                    : Text(
+                        kProviderPresets[i].baseUrl,
+                        style: const TextStyle(fontSize: 10),
+                      ),
                 onTap: () => Navigator.pop(ctx, i),
               ),
           ],
@@ -1915,11 +2175,13 @@ class _AccountEditPageState extends State<_AccountEditPage> {
     if (prov.isEmpty || key.isEmpty) {
       ScaffoldMessenger.of(context)
         ..removeCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
-          content: Text('请填写模型提供商和 API Key'),
-          duration: Duration(milliseconds: 1600),
-          behavior: SnackBarBehavior.floating,
-        ));
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('请填写模型提供商和 API Key'),
+            duration: Duration(milliseconds: 1600),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       return;
     }
     var base = _url;
@@ -1945,11 +2207,11 @@ class _AccountEditPageState extends State<_AccountEditPage> {
     return Scaffold(
       backgroundColor: WhaleColors.bg,
       appBar: AppBar(
-        title: Text(widget.existing == null ? '添加账户' : '编辑账户',
-            style: const TextStyle(fontSize: 18)),
-        actions: [
-          TextButton(onPressed: _save, child: const Text('保存')),
-        ],
+        title: Text(
+          widget.existing == null ? '添加账户' : '编辑账户',
+          style: const TextStyle(fontSize: 18),
+        ),
+        actions: [TextButton(onPressed: _save, child: const Text('保存'))],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -2004,7 +2266,10 @@ class _AccountEditPageState extends State<_AccountEditPage> {
             '只保存到本机。连接测试只调用「列模型」接口，不会产生费用；'
             '对话能力取决于该提供商是否支持 OpenAI 兼容地址。',
             style: TextStyle(
-                fontSize: 11, color: WhaleColors.textGrey, height: 1.5),
+              fontSize: 11,
+              color: WhaleColors.textGrey,
+              height: 1.5,
+            ),
           ),
         ],
       ),

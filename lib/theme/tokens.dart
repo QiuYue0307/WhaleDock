@@ -1,0 +1,41 @@
+import 'package:flutter/animation.dart';
+
+/// 版式令牌：间距、圆角、动效时长集中在这里
+///
+/// 页面里散写数字会让密度逐渐失控（首页卡片越堆越密就是这么来的）。
+/// 新页面一律引用这里的令牌；老页面改造时顺带替换。
+class WD {
+  const WD._();
+
+  // 间距
+  static const double gap4 = 4;
+  static const double gap8 = 8;
+  static const double gap12 = 12;
+  static const double gap16 = 16;
+  static const double gap24 = 24;
+
+  /// 卡片之间的间距：比服务列表更松，避免一眼看着像挤在一起
+  static const double cardGap = 12;
+  static const double pagePadding = 16;
+
+  // 圆角
+  static const double cardRadius = 16;
+  static const double buttonRadius = 12;
+  static const double bubbleRadius = 14;
+
+  // 动效：切换 220ms、展开 260ms，统一 easeOutCubic，不硬切
+  static const Duration switchMs = Duration(milliseconds: 220);
+  static const Duration expandMs = Duration(milliseconds: 260);
+  static const Duration bubbleMs = Duration(milliseconds: 200);
+  static const Curve switchCurve = Curves.easeOutCubic;
+
+  // 字号
+  static const double fontAux = 12;
+  static const double fontBody = 14;
+  static const double fontStrong = 16;
+  static const double fontTitle = 20;
+  static const double fontNumber = 24;
+
+  /// 首屏卡片上限：超过就该收进二级页或合并
+  static const int maxCardsFirstScreen = 5;
+}

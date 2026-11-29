@@ -10,6 +10,8 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.system.Os
 import java.io.BufferedInputStream
 import java.io.File
@@ -24,6 +26,11 @@ class MainActivity : FlutterActivity() {
 
     private var pendingNotifyResult: MethodChannel.Result? = null
 
+    // 语音朗读：系统 TTS 引擎（懒创建，第一次朗读时才初始化）
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var ttsRate = 0.5f
+
     companion object {
         @Volatile
         var copiedBytes: Long = 0L
@@ -35,8 +42,86 @@ class MainActivity : FlutterActivity() {
         var copiedVia: String = ""
     }
 
+    /// 懒创建 TTS 引擎；已创建时直接回当前可用状态
+    private fun ensureTts(callback: (Boolean) -> Unit) {
+        if (tts != null) {
+            callback(ttsReady)
+            return
+        }
+        tts = TextToSpeech(applicationContext) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                try {
+                    tts?.language = Locale.SIMPLIFIED_CHINESE
+                    tts?.setSpeechRate(ttsRate)
+                } catch (_: Exception) {
+                    // 语言设置失败不致命：系统会用默认语音念，用户仍能听到
+                }
+            }
+            callback(ttsReady)
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
+        tts = null
+        ttsReady = false
+        super.onDestroy()
+    }
+
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+
+        // 语音朗读通道
+        //
+        // 不用 flutter_tts：它 4.2.5 的 Android 端用 Kotlin 2.2 元数据编译，
+        // 本项目模板的 Kotlin 版本较旧，构建时会直接报 incompatible metadata。
+        // 原生通道零依赖，与传感器通道同理。
+        MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/tts")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "init" -> ensureTts { ok -> result.success(ok) }
+                    "speak" -> {
+                        val text = (call.argument<String>("text") ?: "").trim()
+                        val rate = (call.argument<Double>("rate") ?: 0.5).toFloat()
+                        ttsRate = rate.coerceIn(0.2f, 1.0f)
+                        if (text.isEmpty()) {
+                            result.success(false)
+                        } else {
+                            ensureTts { ok ->
+                                if (!ok) {
+                                    result.success(false)
+                                } else {
+                                    val engineTts = tts
+                                    if (engineTts == null) {
+                                        result.success(false)
+                                    } else {
+                                        engineTts.setSpeechRate(ttsRate)
+                                        val id = "wd-" + System.currentTimeMillis()
+                                        engineTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+                                        result.success(true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "stop" -> {
+                        tts?.stop()
+                        result.success(true)
+                    }
+                    "setRate" -> {
+                        ttsRate = ((call.argument<Double>("rate") ?: 0.5).toFloat())
+                            .coerceIn(0.2f, 1.0f)
+                        tts?.setSpeechRate(ttsRate)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // 传感器事件流：陀螺仪 + 加速度计，供余额卡片的海面姿态与彩蛋触发用。
         // 用 EventChannel 而不是 pub 插件：插件版 sensors_plus 7.x 的 Gradle 脚本
         // 与当前 Flutter 3.24 不兼容，原生通道零依赖、行为稳定

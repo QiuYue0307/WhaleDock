@@ -9,7 +9,8 @@ class Store {
     return _p!;
   }
 
-  static Future<String> ghProxy() async => (await _prefs()).getString('gh_proxy') ?? '';
+  static Future<String> ghProxy() async =>
+      (await _prefs()).getString('gh_proxy') ?? '';
 
   /// npm 下载源（用于安装 DSH 依赖）
   static Future<String> npmRegistry() async =>
@@ -63,12 +64,11 @@ class Store {
     final p = await _prefs();
     await p.setString('balance_total', total);
     await p.setString('balance_currency', currency);
-    await p.setInt('balance_at',
-        DateTime.now().millisecondsSinceEpoch);
+    await p.setInt('balance_at', DateTime.now().millisecondsSinceEpoch);
   }
 
   static Future<({String total, String currency, DateTime at})?>
-      cachedBalance() async {
+  cachedBalance() async {
     final p = await _prefs();
     final total = p.getString('balance_total');
     if (total == null) return null;
@@ -108,7 +108,10 @@ class Store {
       (await _prefs()).getString('market_sort') ?? 'stars';
 
   static Future<void> setMarketPick(
-      String slug, String key, String sort) async {
+    String slug,
+    String key,
+    String sort,
+  ) async {
     final p = await _prefs();
     await p.setString('market_cat_slug', slug);
     await p.setString('market_cat_key', key);
@@ -119,4 +122,49 @@ class Store {
       (await _prefs()).getBool('runtime_built') ?? false;
   static Future<void> setRuntimeBuilt(bool v) async =>
       (await _prefs()).setBool('runtime_built', v);
+
+  /// 新手引导是否已看过：只看一次，之后可在选项页重看
+  static Future<bool> onboarded() async =>
+      (await _prefs()).getBool('onboarded') ?? false;
+  static Future<void> setOnboarded(bool v) async =>
+      (await _prefs()).setBool('onboarded', v);
+
+  /// 打开应用后是否自动启动 DSH：默认开，让「打开就能用」成为默认体验
+  static Future<bool> autoStart() async =>
+      (await _prefs()).getBool('auto_start') ?? true;
+  static Future<void> setAutoStart(bool v) async =>
+      (await _prefs()).setBool('auto_start', v);
+
+  /// 宠物：显示开关、大小（逻辑像素）、安静模式
+  static Future<bool> petEnabled() async =>
+      (await _prefs()).getBool('pet_enabled') ?? true;
+  static Future<void> setPetEnabled(bool v) async =>
+      (await _prefs()).setBool('pet_enabled', v);
+
+  static Future<double> petSize() async {
+    final v = (await _prefs()).getDouble('pet_size');
+    return (v ?? 72).clamp(56, 120).toDouble();
+  }
+
+  static Future<void> setPetSize(double v) async =>
+      (await _prefs()).setDouble('pet_size', v.clamp(56, 120).toDouble());
+
+  static Future<bool> petQuiet() async =>
+      (await _prefs()).getBool('pet_quiet') ?? false;
+  static Future<void> setPetQuiet(bool v) async =>
+      (await _prefs()).setBool('pet_quiet', v);
+
+  /// 语音朗读：开关与语速（0.2~1.0，默认 0.5）
+  static Future<bool> ttsEnabled() async =>
+      (await _prefs()).getBool('tts_enabled') ?? false;
+  static Future<void> setTtsEnabled(bool v) async =>
+      (await _prefs()).setBool('tts_enabled', v);
+
+  static Future<double> ttsRate() async {
+    final v = (await _prefs()).getDouble('tts_rate');
+    return (v ?? 0.5).clamp(0.2, 1.0).toDouble();
+  }
+
+  static Future<void> setTtsRate(double v) async =>
+      (await _prefs()).setDouble('tts_rate', v.clamp(0.2, 1.0).toDouble());
 }

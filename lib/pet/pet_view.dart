@@ -1,0 +1,286 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../theme.dart';
+
+/// 首页右下角浮动的鲸鲸
+///
+/// 组件只负责「表现」：呼吸、戳一下弹跳、冒气泡、长按交给父级。开关、大小、
+/// 安静模式都由父级读 Store 后当参数传进来——组件不碰存储，就不需要知道设置
+/// 页长什么样，挪到别的页面也能直接用。
+class PetOverlay extends StatefulWidget {
+  /// 宠物显示边长（逻辑像素），建议 56~120
+  final double size;
+
+  /// 安静模式：只做动作、不冒气泡
+  final bool quiet;
+
+  /// 长按回调（父级用来弹菜单/隐藏）
+  final VoidCallback? onLongPress;
+
+  const PetOverlay({
+    super.key,
+    required this.size,
+    this.quiet = false,
+    this.onLongPress,
+  });
+
+  @override
+  State<PetOverlay> createState() => _PetOverlayState();
+}
+
+class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
+  /// 待机呼吸：半个周期 1.5 秒，往返一次正好 3 秒
+  late final AnimationController _breath;
+  late final Animation<double> _breathScale;
+
+  /// 点击弹跳：200ms 一次，先弹大再回弹，不回弹到位就像被按扁了
+  late final AnimationController _pop;
+  late final Animation<double> _popScale;
+
+  /// 内置台词：短、带点懒散，和鲸鲸「吃白饭的大肥鱼」人设一致
+  static const List<String> _lines = [
+    '在的',
+    '摸鱼中',
+    '白饭还没到',
+    '戳我干嘛',
+    '让我缓缓',
+    '今天也不想上班',
+    '别急，慢慢来',
+    '本鲸听着呢',
+  ];
+
+  static final math.Random _rand = math.Random();
+
+  String _line = '';
+  bool _bubbleVisible = false;
+  Timer? _hideTimer;
+  String? _lastLine;
+
+  /// 气泡向哪边展开：宠物在屏幕右半边时往左展开，反之往右
+  /// 默认按首页「右下角」的摆法往左展开，首帧就是对的
+  bool _extendLeft = true;
+
+  /// 气泡在展开方向上实际可用的宽度，点的时候按宠物真实位置量出来
+  /// 拿不到时就退回「屏宽减两侧边距」，宁可窄一点也不让气泡顶出屏幕
+  double? _room;
+
+  @override
+  void initState() {
+    super.initState();
+    _breath = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat(reverse: true);
+    _breathScale = Tween<double>(
+      begin: 1.0,
+      end: 1.03,
+    ).animate(CurvedAnimation(parent: _breath, curve: Curves.easeInOut));
+    _pop = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+    );
+    _popScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1,
+          end: 1.10,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 40,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.10,
+          end: 0.97,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 30,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0.97,
+          end: 1,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 30,
+      ),
+    ]).animate(_pop);
+  }
+
+  @override
+  void didUpdateWidget(covariant PetOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 中途打开安静模式，就别把已经冒出来的气泡继续留在屏幕上
+    if (widget.quiet && !oldWidget.quiet) _dismissBubble();
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    _breath.dispose();
+    _pop.dispose();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    // 先弹跳：安静模式下也要有「摸到了」的反馈
+    _pop.forward(from: 0);
+    if (widget.quiet) return;
+    final geometry = _measureBubble();
+    _hideTimer?.cancel();
+    setState(() {
+      _line = _pickLine();
+      _bubbleVisible = true;
+      if (geometry != null) {
+        _extendLeft = geometry.extendLeft;
+        _room = geometry.room;
+      }
+    });
+    _hideTimer = Timer(const Duration(milliseconds: 3500), () {
+      if (mounted) setState(() => _bubbleVisible = false);
+    });
+  }
+
+  /// 量出宠物在屏幕上的位置：决定气泡往哪边展开、能有多宽
+  ({bool extendLeft, double room})? _measureBubble() {
+    final object = context.findRenderObject();
+    if (object is! RenderBox || !object.hasSize) return null;
+    final origin = object.localToGlobal(Offset.zero);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final extendLeft = origin.dx + object.size.width / 2 > screenWidth / 2;
+    // 两侧各留 12 的余量，气泡贴边但不顶到屏幕边
+    final room = extendLeft
+        ? origin.dx + object.size.width - 12
+        : screenWidth - origin.dx - 12;
+    return (extendLeft: extendLeft, room: room);
+  }
+
+  void _dismissBubble() {
+    _hideTimer?.cancel();
+    _hideTimer = null;
+    if (!_bubbleVisible) return;
+    setState(() => _bubbleVisible = false);
+  }
+
+  String _pickLine() {
+    final pool = _lines.where((line) => line != _lastLine).toList();
+    final next = pool[_rand.nextInt(pool.length)];
+    _lastLine = next;
+    return next;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: widget.size,
+      height: widget.size,
+      // 气泡画在宠物上方，超出自身范围也要能看见
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(child: _buildPet()),
+          _buildBubble(context),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPet() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _handleTap,
+      onLongPress: widget.onLongPress,
+      child: AnimatedBuilder(
+        animation: Listenable.merge(<Listenable>[_breath, _pop]),
+        builder: (context, child) {
+          // 呼吸和弹跳是两回事，乘在一起才不会互相覆盖
+          final scale = _breathScale.value * _popScale.value;
+          return Transform.scale(scale: scale, child: child);
+        },
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(widget.size * 0.3),
+          child: Image.asset(
+            'assets/jing.png',
+            width: widget.size,
+            height: widget.size,
+            fit: BoxFit.cover,
+            // 素材缺失时给个浅色占位：首页糊一块红屏比没有宠物更糟
+            errorBuilder: (context, error, stackTrace) => Container(
+              width: widget.size,
+              height: widget.size,
+              color: const Color(0xFFE8EEFF),
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.pets,
+                size: widget.size * 0.45,
+                color: const Color(0xFF9AA6C4),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBubble(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final room = _room ?? screenWidth - 32;
+    // 上限 220：再宽就不像宠物说话，倒像弹了个对话框
+    final maxWidth = math.min(220.0, math.max(40.0, room));
+    return Positioned(
+      bottom: widget.size + 6,
+      left: _extendLeft ? null : 0,
+      right: _extendLeft ? 0 : null,
+      // 只锚宠物的一条边：宠物在屏幕右侧时把气泡右边贴住宠物右边，气泡往
+      // 屏幕里长，不会被右边缘切掉；宽度再被 ConstrainedBox 按量出来的
+      // 可用空间卡住，所以窄屏、贴边摆放都不会顶出屏幕
+      child: IgnorePointer(
+        child: AnimatedOpacity(
+          opacity: _bubbleVisible ? 1 : 0,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          child: AnimatedScale(
+            scale: _bubbleVisible ? 1 : 0.94,
+            alignment: _extendLeft
+                ? Alignment.bottomRight
+                : Alignment.bottomLeft,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            // 宽度跟着文字走，最多两行；长句子省略，不靠撑宽气泡解决
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: WhaleColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: WhaleColors.divider),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x14000000),
+                      blurRadius: 8,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Text(
+                  _line,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.35,
+                    color: WhaleColors.textPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

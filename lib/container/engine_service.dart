@@ -46,8 +46,9 @@ class EngineService {
   static const id = 'dsh';
 
   /// 阶段变化：界面据此渲染「未启动 / 启动中 / 运行中」
-  final ValueNotifier<EnginePhase> phase =
-      ValueNotifier<EnginePhase>(EnginePhase.unknown);
+  final ValueNotifier<EnginePhase> phase = ValueNotifier<EnginePhase>(
+    EnginePhase.unknown,
+  );
 
   /// 工作台/附加服务状态变化时递增，相关页面监听它刷新
   final ValueNotifier<int> envTick = ValueNotifier<int>(0);
@@ -127,7 +128,8 @@ class EngineService {
       final log = await fullLog();
       hit = RegExp(r'link 兜底：mode=(\S+)').firstMatch(log);
       if (hit == null) {
-        await Future<void>.delayed(const Duration(milliseconds: 400));
+        // 只补两次短等待：日志落盘通常是毫秒级，等太久会白白拖慢启动
+        await Future<void>.delayed(const Duration(milliseconds: 180));
       }
     }
     if (hit == null) {
