@@ -16,7 +16,17 @@ import '../theme/tokens.dart';
 /// 布局照「聊天软件」而不是「控制台」来：问题在右、回答在左，
 /// 流式时末尾有光标，工具调用收成一行灰条，审批用底部弹层。
 class ChatPage extends StatefulWidget {
-  const ChatPage({super.key});
+  /// 嵌到主页里时不要自己的 Scaffold/AppBar，头部改成一行
+  final bool embedded;
+
+  /// 从侧栏点进来时直接打开某个会话
+  final String initialSessionId;
+
+  const ChatPage({
+    super.key,
+    this.embedded = false,
+    this.initialSessionId = '',
+  });
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -78,6 +88,10 @@ class _ChatPageState extends State<ChatPage> {
       if (url.isEmpty) return;
       await _c.start(url);
       _c.startSubagentPolling();
+      final want = widget.initialSessionId;
+      if (want.isNotEmpty && want != _c.sessionId) {
+        await _c.openSession(want);
+      }
     } catch (_) {
       // 连接失败由控制器展示，这里只保证界面不在「启动中」卡死
     } finally {
@@ -444,32 +458,68 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
-    final engineRunning = ServiceManager.instance.urlOf('dsh').isNotEmpty;
+    final content = _content();
+    if (widget.embedded) {
+      return Container(color: WhaleColors.bg, child: content);
+    }
     return Scaffold(
       backgroundColor: WhaleColors.bg,
       appBar: AppBar(
         title: Text(_c.title.isEmpty ? '对话' : _c.title),
-        actions: [
-          IconButton(
-            tooltip: '会话',
-            onPressed: _showSessions,
-            icon: const Icon(Icons.forum_outlined),
-          ),
-          if (_c.sending)
-            IconButton(
-              tooltip: '停止生成',
-              onPressed: _c.stop,
-              icon: const Icon(Icons.stop_circle_outlined),
-            ),
-        ],
+        actions: _headerActions(),
       ),
-      body: Column(
+      body: content,
+    );
+  }
+
+  List<Widget> _headerActions() => [
+    IconButton(
+      tooltip: '会话',
+      onPressed: _showSessions,
+      icon: const Icon(Icons.forum_outlined),
+    ),
+    if (_c.sending)
+      IconButton(
+        tooltip: '停止生成',
+        onPressed: _c.stop,
+        icon: const Icon(Icons.stop_circle_outlined),
+      ),
+  ];
+
+  Widget _content() {
+    final engineRunning = ServiceManager.instance.urlOf('dsh').isNotEmpty;
+    return Column(
+      children: [
+        if (widget.embedded) _embeddedHeader(),
+        if (_c.parentSessionId.isNotEmpty) _parentBar(),
+        if (_c.subagents.isNotEmpty) _subagentBar(),
+        if (_c.connecting || _c.error.isNotEmpty) _statusBar(),
+        Expanded(child: _booting ? _loading() : _body(engineRunning)),
+        _inputBar(),
+      ],
+    );
+  }
+
+  /// 嵌在主页时的头部：标题 + 会话/停止两个动作，不占 AppBar 高度
+  Widget _embeddedHeader() {
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.only(left: WD.pagePadding, right: WD.gap4),
+      child: Row(
         children: [
-          if (_c.parentSessionId.isNotEmpty) _parentBar(),
-          if (_c.subagents.isNotEmpty) _subagentBar(),
-          if (_c.connecting || _c.error.isNotEmpty) _statusBar(),
-          Expanded(child: _booting ? _loading() : _body(engineRunning)),
-          _inputBar(),
+          Expanded(
+            child: Text(
+              _c.title.isEmpty ? '对话' : _c.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: WD.fontBody,
+                fontWeight: FontWeight.w600,
+                color: WhaleColors.textPrimary,
+              ),
+            ),
+          ),
+          ..._headerActions(),
         ],
       ),
     );

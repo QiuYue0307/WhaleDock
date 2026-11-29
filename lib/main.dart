@@ -3,23 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'pages/dsh_page.dart';
+import 'pages/home_shell.dart';
 import 'pages/onboarding_page.dart';
 import 'pages/splash_page.dart';
-import 'pages/resources_page.dart';
-import 'pages/pet_settings_page.dart';
-import 'pages/settings_page.dart';
-import 'pages/workbench_page.dart';
-import 'pet/pet_view.dart';
-import 'container/dsh_service.dart';
 import 'container/engine_service.dart';
 import 'container/runtime_env.dart';
 import 'store.dart';
-import 'util/perm.dart';
-import 'runner.dart';
 import 'theme.dart';
-import 'widgets/dock_icon.dart';
-import 'widgets/nav_icons.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -180,7 +170,7 @@ class _SplashGateState extends State<SplashGate> {
         onDone: _finishOnboarding,
       );
     } else {
-      child = Shell(key: const ValueKey('shell'));
+      child = HomeShell(key: const ValueKey('shell'));
     }
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 320),
@@ -194,244 +184,6 @@ class _SplashGateState extends State<SplashGate> {
         ],
       ),
       child: child,
-    );
-  }
-}
-
-class Shell extends StatefulWidget {
-  const Shell({super.key});
-
-  @override
-  State<Shell> createState() => _ShellState();
-}
-
-class _ShellState extends State<Shell> {
-  int _index = 0;
-  int _workbenchTick = 0;
-  int _settingsTick = 0;
-
-  /// 工作台全屏时隐藏底部导航，把整屏让给网页
-  bool _workbenchFullscreen = false;
-
-  // 宠物：显示开关、大小、安静模式；藏起来后 1 小时内不显示（长按菜单触发）
-  bool _petOn = true;
-  double _petSize = 72;
-  bool _petQuiet = false;
-  DateTime? _petHiddenUntil;
-  Timer? _petTimer;
-
-  // 运行环境可用时使用实际实现，否则退回模拟数据，避免界面空白
-  final Runner _runner = RealRunner();
-
-  @override
-  void initState() {
-    super.initState();
-    RuntimeEnv.instance.trace('Shell initState');
-    _loadPet();
-  }
-
-  Future<void> _loadPet() async {
-    final on = await Store.petEnabled();
-    final size = await Store.petSize();
-    final quiet = await Store.petQuiet();
-    if (!mounted) return;
-    setState(() {
-      _petOn = on;
-      _petSize = size;
-      _petQuiet = quiet;
-    });
-  }
-
-  /// 长按宠物：藏 1 小时或者直接进设置
-  Future<void> _petMenu() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.visibility_off_outlined),
-              title: const Text('藏起来 1 小时'),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                setState(
-                  () => _petHiddenUntil = DateTime.now().add(
-                    const Duration(hours: 1),
-                  ),
-                );
-                _petTimer?.cancel();
-                _petTimer = Timer(const Duration(hours: 1), () {
-                  if (mounted) setState(() => _petHiddenUntil = null);
-                });
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.settings_outlined),
-              title: const Text('宠物设置'),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const PetSettingsPage(),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-    if (mounted) await _loadPet();
-  }
-
-  @override
-  void dispose() {
-    _petTimer?.cancel();
-    super.dispose();
-  }
-
-  void _goTo(int i) {
-    if (i == 0) _loadPet();
-    setState(() {
-      _index = i;
-      // 每次进入工作台重新连接，使刚启动的引擎也能接入
-      if (i == 1) _workbenchTick++;
-      // 进选项页时静默刷新一次余额（省掉每次手动；手动入口在彩蛋之后）
-      if (i == 2) _settingsTick++;
-    });
-  }
-
-  DateTime _lastBack = DateTime.fromMillisecondsSinceEpoch(0);
-
-  /// 返回键要先问工作台的网页能不能后退，所以持有它的 State
-  final GlobalKey<WorkbenchPageState> _wbKey = GlobalKey<WorkbenchPageState>();
-
-  Future<void> _handleBack() async {
-    // 工作台：返回先作用在网页上（能后退就后退，比如从登录页退回去）
-    if (_index == 1) {
-      // 工作台里返回只作用在网页上；已经在 DSH 主页（网页退到头）时
-      // 什么都不做——不刷新、不切页，避免看工作台时被误触打断
-      final wb = _wbKey.currentState;
-      final handled = await wb?.handleBack() ?? false;
-      if (handled) return;
-      // 工作台里一个页面都没有（引擎没起）：返回就当回首页，别让人卡住
-      if (wb != null && !wb.hasTabs) {
-        setState(() => _index = 0);
-      }
-      return;
-    }
-    // 选项页：返回就是回鲸坞页
-    if (_index == 2) {
-      setState(() => _index = 0);
-      return;
-    }
-    // 已经在首页：连按两次才退出，防止误触把后台掐掉
-    final now = DateTime.now();
-    if (now.difference(_lastBack) < const Duration(seconds: 2)) {
-      // 真正退出。引擎随应用进程退出，这是既定行为
-      SystemNavigator.pop();
-      return;
-    }
-    _lastBack = now;
-    ScaffoldMessenger.of(context)
-      ..removeCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('再按一次返回退出'),
-          duration: Duration(milliseconds: 1500),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _handleBack();
-      },
-      child: Scaffold(
-        body: SafeArea(
-          child: Stack(
-            children: [
-              IndexedStack(
-                index: _index,
-                children: [
-                  DshPage(
-                    runner: _runner,
-                    onOpenWorkbench: () => _goTo(1),
-                    onOpenResources: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ResourcesPage(
-                            onBack: () => Navigator.of(context).pop(),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  WorkbenchPage(
-                    key: _wbKey,
-                    refreshTick: _workbenchTick,
-                    onGoHome: () => _goTo(0),
-                    onFullscreenChanged: (v) =>
-                        setState(() => _workbenchFullscreen = v),
-                  ),
-                  SettingsPage(
-                    runner: _runner,
-                    refreshTick: _settingsTick,
-                    visible: _index == 2,
-                  ),
-                ],
-              ),
-              // 宠物浮在内容之上，但不挡输入：只在首页出现，且避开底部导航
-              if (_petOn && _petHiddenUntil == null && _index == 0)
-                Positioned(
-                  right: 12,
-                  bottom: 8,
-                  child: PetOverlay(
-                    size: _petSize,
-                    quiet: _petQuiet,
-                    onLongPress: _petMenu,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        bottomNavigationBar: (_index == 1 && _workbenchFullscreen)
-            ? null
-            : NavigationBar(
-                selectedIndex: _index,
-                onDestinationSelected: _goTo,
-                height: 64,
-                destinations: [
-                  NavigationDestination(
-                    icon: const WaveWhaleIcon(selected: false, size: 22),
-                    selectedIcon: const WaveWhaleIcon(selected: true, size: 22),
-                    label: '鲸坞',
-                  ),
-                  NavigationDestination(
-                    icon: const GridWorkbenchIcon(selected: false, size: 22),
-                    selectedIcon: const GridWorkbenchIcon(
-                      selected: true,
-                      size: 22,
-                    ),
-                    label: '工作台',
-                  ),
-                  NavigationDestination(
-                    icon: const GearSettingsIcon(selected: false, size: 22),
-                    selectedIcon: const GearSettingsIcon(
-                      selected: true,
-                      size: 22,
-                    ),
-                    label: '选项',
-                  ),
-                ],
-              ),
-      ),
     );
   }
 }
