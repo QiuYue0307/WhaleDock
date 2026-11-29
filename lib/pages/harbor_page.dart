@@ -330,6 +330,13 @@ class _HarborPageState extends State<HarborPage> {
                     ),
                     _divider(),
                     _row(
+                      Icons.subject_outlined,
+                      '引擎日志',
+                      'DSH 启动与运行输出',
+                      () => _push(const LogsPage()),
+                    ),
+                    _divider(),
+                    _row(
                       Icons.health_and_safety_outlined,
                       '诊断与日志',
                       '排查问题时看这里',

@@ -1039,7 +1039,9 @@ class _SettingsPageState extends State<SettingsPage>
         const SizedBox(height: 24),
         Center(
           child: Text(
-            'v$kAppVersion · 测试版',
+            kAppBuild > 0
+                ? 'v$kAppVersion · build $kAppBuild'
+                : 'v$kAppVersion',
             style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
           ),
         ),
@@ -1049,7 +1051,12 @@ class _SettingsPageState extends State<SettingsPage>
       clipBehavior: Clip.none,
       fit: StackFit.expand,
       children: [
-        content,
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: content,
+          ),
+        ),
         if (_bursting)
           Positioned.fill(
             child: IgnorePointer(
