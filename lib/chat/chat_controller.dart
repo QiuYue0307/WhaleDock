@@ -25,6 +25,30 @@ class ChatBubble {
   });
 }
 
+/// 引擎问的一个问题（对应 ask_user_question 工具）
+class ChatQuestion {
+  final String id;
+  final String header;
+  final String question;
+  final List<String> options;
+  final bool multiSelect;
+
+  const ChatQuestion({
+    required this.id,
+    required this.header,
+    required this.question,
+    required this.options,
+    required this.multiSelect,
+  });
+}
+
+class PendingQuestion {
+  final String eventId;
+  final List<ChatQuestion> questions;
+
+  const PendingQuestion({required this.eventId, required this.questions});
+}
+
 /// 引擎等着用户点「允许/拒绝」的一次工具调用
 class PendingApproval {
   final String eventId;
@@ -55,6 +79,7 @@ class ChatController extends ChangeNotifier {
   bool connecting = true;
   bool sending = false;
   PendingApproval? pendingApproval;
+  PendingQuestion? pendingQuestion;
 
   String _clientId = '';
   String _liveId = '';
@@ -125,12 +150,47 @@ class ChatController extends ChangeNotifier {
         frame['event']?.toString() == 'approval/request') {
       final req = frame['request'];
       final r = req is Map<String, dynamic> ? req : const <String, dynamic>{};
+      final display = r['displayReason'];
+      final zh = display is Map ? display['zh']?.toString() : null;
       pendingApproval = PendingApproval(
         eventId: frame['eventId']?.toString() ?? '',
         toolName: r['toolName']?.toString() ?? '工具',
-        reason: r['reason']?.toString() ?? '',
+        reason: (zh != null && zh.isNotEmpty)
+            ? zh
+            : (r['reason']?.toString() ?? ''),
       );
       _notify();
+      return;
+    }
+    if (type == 'waterfall' &&
+        frame['event']?.toString() == 'user-questions/request') {
+      final req = frame['request'];
+      final r = req is Map<String, dynamic> ? req : const <String, dynamic>{};
+      final raw = (r['questions'] as List?) ?? const [];
+      final list = <ChatQuestion>[];
+      for (final q in raw) {
+        if (q is! Map) continue;
+        final opts = <String>[];
+        for (final o in (q['options'] as List?) ?? const []) {
+          if (o is Map) opts.add(o['label']?.toString() ?? '');
+        }
+        list.add(
+          ChatQuestion(
+            id: q['id']?.toString() ?? '',
+            header: q['header']?.toString() ?? '',
+            question: q['question']?.toString() ?? '',
+            options: opts.where((e) => e.isNotEmpty).toList(),
+            multiSelect: q['multiSelect'] == true,
+          ),
+        );
+      }
+      if (list.isNotEmpty) {
+        pendingQuestion = PendingQuestion(
+          eventId: frame['eventId']?.toString() ?? '',
+          questions: list,
+        );
+        _notify();
+      }
     }
   }
 
@@ -417,18 +477,51 @@ class ChatController extends ChangeNotifier {
     _notify();
     if (p == null || _conn == null) return;
     try {
+      // 网关要求 value 恰好是 {clientId, eventId, outcome}，不能再套一层 args
       await _conn!.call('\$events/result', {
-        'args': {
-          'clientId': _clientId,
-          'eventId': p.eventId,
-          'outcome': {
-            'kind': 'result',
-            'value': allow ? 'allowed-once' : 'rejected',
-          },
+        'clientId': _clientId,
+        'eventId': p.eventId,
+        'outcome': {
+          'kind': 'result',
+          'value': allow ? 'allowed-once' : 'rejected',
         },
       });
     } catch (e) {
       _setError('回执失败：$e');
+    }
+  }
+
+  /// 回提问：按问题 id 提交选中的选项（可带自定义文字）
+  Future<void> answerQuestion(
+    Map<String, List<String>> selected,
+    Map<String, String> custom,
+  ) async {
+    final p = pendingQuestion;
+    pendingQuestion = null;
+    _notify();
+    if (p == null || _conn == null) return;
+    final answers = <Map<String, dynamic>>[];
+    for (final q in p.questions) {
+      final pick = selected[q.id] ?? const <String>[];
+      final text = custom[q.id] ?? '';
+      answers.add({
+        'id': q.id,
+        'selected': pick,
+        if (text.isNotEmpty) 'custom': text,
+      });
+    }
+    try {
+      await _conn!.call('\$events/result', {
+        'clientId': _clientId,
+        'eventId': p.eventId,
+        'outcome': {
+          'kind': 'result',
+          'value': {'answers': answers},
+        },
+      });
+      _setStatus('已回答');
+    } catch (e) {
+      _setError('回答失败：$e');
     }
   }
 
