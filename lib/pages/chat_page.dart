@@ -46,6 +46,7 @@ class _ChatPageState extends State<ChatPage> {
       final url = ServiceManager.instance.urlOf('dsh');
       if (url.isEmpty) return;
       await _c.start(url);
+      _c.startSubagentPolling();
     } catch (_) {
       // 连接失败由控制器展示，这里只保证界面不在「启动中」卡死
     } finally {
@@ -410,10 +411,133 @@ class _ChatPageState extends State<ChatPage> {
       ),
       body: Column(
         children: [
+          if (_c.parentSessionId.isNotEmpty) _parentBar(),
+          if (_c.subagents.isNotEmpty) _subagentBar(),
           if (_c.connecting || _c.error.isNotEmpty) _statusBar(),
           Expanded(child: _booting ? _loading() : _body(engineRunning)),
           _inputBar(),
         ],
+      ),
+    );
+  }
+
+  /// 当前对话本身是子代理：给一条返回上级的入口
+  Widget _parentBar() {
+    return InkWell(
+      onTap: _c.openParent,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+          horizontal: WD.pagePadding,
+          vertical: WD.gap8,
+        ),
+        color: WhaleColors.surface,
+        child: Row(
+          children: [
+            Icon(Icons.arrow_back, size: 16, color: WhaleColors.blue),
+            const SizedBox(width: 6),
+            Text(
+              '返回上级对话',
+              style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.blue),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 派出的子代理：一个胶囊，点开看谱系
+  Widget _subagentBar() {
+    final running = _c.subagents.where((s) => s.running).length;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          WD.pagePadding,
+          WD.gap8,
+          WD.pagePadding,
+          0,
+        ),
+        child: ActionChip(
+          avatar: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Icon(
+                Icons.account_tree_outlined,
+                size: 16,
+                color: WhaleColors.blue,
+              ),
+              if (running > 0)
+                Positioned(
+                  right: -1,
+                  top: -1,
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: WhaleColors.ok,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          label: Text(
+            running > 0
+                ? '${_c.subagents.length} 个子代理 · $running 个在跑'
+                : '${_c.subagents.length} 个子代理',
+            style: TextStyle(
+              fontSize: WD.fontAux,
+              color: WhaleColors.textPrimary,
+            ),
+          ),
+          onPressed: _showSubagents,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showSubagents() async {
+    await _c.refreshSubagents();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: _c.subagents.length,
+          itemBuilder: (_, i) {
+            final s = _c.subagents[i];
+            return ListTile(
+              leading: Icon(
+                s.running ? Icons.autorenew : Icons.alt_route,
+                size: 20,
+                color: s.running ? WhaleColors.ok : WhaleColors.textGrey,
+              ),
+              title: Text(
+                s.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: WD.fontBody,
+                  color: WhaleColors.textPrimary,
+                ),
+              ),
+              subtitle: Text(
+                s.running ? '进行中' : '已结束',
+                style: TextStyle(
+                  fontSize: WD.fontAux,
+                  color: WhaleColors.textGrey,
+                ),
+              ),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                await _c.openSession(s.id);
+              },
+            );
+          },
+        ),
       ),
     );
   }

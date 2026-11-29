@@ -25,13 +25,38 @@ class ChatBubble {
   });
 }
 
+/// 当前对话派出的一个子代理（轻量谱系：只看直接下级，点进去再看它的下级）
+class SubagentInfo {
+  final String id;
+  final String title;
+  final bool running;
+  final String parentId;
+
+  const SubagentInfo({
+    required this.id,
+    required this.title,
+    required this.running,
+    required this.parentId,
+  });
+}
+
 /// 会话列表里的一条（引擎只给 id/时间/运行状态，标题在投影里，暂不使用）
 class SessionBrief {
   final String id;
   final DateTime? updatedAt;
   final bool running;
+  final String parentId;
+  final String origin;
+  final String title;
 
-  const SessionBrief({required this.id, this.updatedAt, this.running = false});
+  const SessionBrief({
+    required this.id,
+    this.updatedAt,
+    this.running = false,
+    this.parentId = '',
+    this.origin = '',
+    this.title = '',
+  });
 }
 
 /// 引擎问的一个问题（对应 ask_user_question 工具）
@@ -92,6 +117,11 @@ class ChatController extends ChangeNotifier {
   PendingApproval? pendingApproval;
   PendingQuestion? pendingQuestion;
 
+  /// 当前对话派出的子代理，以及当前对话自己的上级
+  final List<SubagentInfo> subagents = [];
+  String parentSessionId = '';
+  Timer? _subTimer;
+
   String _clientId = '';
   String _liveId = '';
   int _liveSeq = 0;
@@ -147,7 +177,10 @@ class ChatController extends ChangeNotifier {
     _sending = false;
     sessionId = id;
     title = '';
+    parentSessionId = '';
+    subagents.clear();
     _notify();
+    unawaited(refreshSubagents());
     _follow = conn
         .stream('session/follow', {
           'request': {
@@ -184,6 +217,9 @@ class ChatController extends ChangeNotifier {
             id: id,
             updatedAt: at > 0 ? DateTime.fromMillisecondsSinceEpoch(at) : null,
             running: it['running'] == true,
+            parentId: it['parentSessionId']?.toString() ?? '',
+            origin: it['origin']?.toString() ?? '',
+            title: it['title']?.toString() ?? '',
           ),
         );
       }
@@ -209,6 +245,47 @@ class ChatController extends ChangeNotifier {
       _setError('新建对话失败：$e');
       return false;
     }
+  }
+
+  /// 开轮询：子代理是别的会话在跑，只能靠定时查列表得知状态
+  void startSubagentPolling() {
+    _subTimer ??= Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => refreshSubagents(),
+    );
+  }
+
+  /// 拉当前对话派出的子代理（直接下级）
+  Future<void> refreshSubagents() async {
+    final list = await listSessions();
+    if (_disposed || sessionId.isEmpty) return;
+    final next = <SubagentInfo>[];
+    for (final s in list) {
+      if (s.origin != 'subagent') continue;
+      if (s.parentId != sessionId) continue;
+      next.add(
+        SubagentInfo(
+          id: s.id,
+          title: s.title.isEmpty ? '子代理 ${s.id.substring(0, 8)}' : s.title,
+          running: s.running,
+          parentId: s.parentId,
+        ),
+      );
+    }
+    next.sort((a, b) {
+      if (a.running == b.running) return a.id.compareTo(b.id);
+      return a.running ? -1 : 1;
+    });
+    subagents
+      ..clear()
+      ..addAll(next);
+    _notify();
+  }
+
+  /// 回到上级对话（当前会话本身是子代理时可用）
+  Future<void> openParent() async {
+    if (parentSessionId.isEmpty) return;
+    await openSession(parentSessionId);
   }
 
   // ---------- 事件入口 ----------
@@ -293,8 +370,14 @@ class ChatController extends ChangeNotifier {
     bubbles.clear();
     _seq = 0;
     final header = frame['header'];
-    if (header is Map && header['title'] != null) {
-      title = header['title'].toString();
+    if (header is Map) {
+      parentSessionId = header['parentSessionId']?.toString() ?? '';
+      if (header['origin']?.toString() == 'subagent' && title.isEmpty) {
+        title = '子代理';
+      }
+      if (header['title'] != null) {
+        title = header['title'].toString();
+      }
     }
     final records = (frame['records'] as List?) ?? const [];
     for (final rec in records) {
@@ -627,6 +710,7 @@ class ChatController extends ChangeNotifier {
     _disposed = true;
     _follow?.cancel();
     _events?.cancel();
+    _subTimer?.cancel();
     _conn?.close();
     super.dispose();
   }
