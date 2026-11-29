@@ -18,6 +18,7 @@ import 'dsh_page.dart';
 import 'logs_page.dart';
 import 'onboarding_page.dart';
 import 'jobs_page.dart';
+import 'workspace_files_page.dart';
 import 'permission_page.dart';
 import 'pet_settings_page.dart';
 import 'pty_terminal_page.dart';
@@ -313,6 +314,13 @@ class _HarborPageState extends State<HarborPage> {
                       '存储与备份',
                       '占用、清理、导入导出',
                       () => _push(const StoragePage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.folder_open_outlined,
+                      '工作区文件',
+                      '浏览当前会话工作区',
+                      () => _push(const WorkspaceFilesPage()),
                     ),
                     _divider(),
                     _row(
