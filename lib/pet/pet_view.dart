@@ -162,7 +162,25 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
     setState(() => _bubbleVisible = false);
   }
 
+  /// 按时间给一句问候：一半概率走固定台词，一半走问候
+  String _timeGreeting() {
+    final h = DateTime.now().hour;
+    if (h < 5) return '这个点还不睡';
+    if (h < 9) return '早';
+    if (h < 13) return '中午好';
+    if (h < 19) return '下午好';
+    if (h < 23) return '晚上好';
+    return '快睡了';
+  }
+
   String _pickLine() {
+    if (_rand.nextInt(2) == 0) {
+      final g = _timeGreeting();
+      if (g != _lastLine) {
+        _lastLine = g;
+        return g;
+      }
+    }
     final pool = _lines.where((line) => line != _lastLine).toList();
     final next = pool[_rand.nextInt(pool.length)];
     _lastLine = next;

@@ -859,7 +859,11 @@ class ChatController extends ChangeNotifier {
 
   // ---------- 对外操作 ----------
 
-  Future<void> send(String text, {PickedImage? image}) async {
+  Future<void> send(
+    String text, {
+    PickedImage? image,
+    bool queueWhileBusy = false,
+  }) async {
     final t = text.trim();
     if ((t.isEmpty && image == null) || !ready) return;
     final content = <Map<String, dynamic>>[
@@ -872,7 +876,7 @@ class ChatController extends ChangeNotifier {
         },
     ];
     // 引擎正在跑这一轮时用 steer 插话：直接进下一步，不排队等整轮结束
-    final mode = _sending ? 'steer' : 'queue';
+    final mode = (_sending && !queueWhileBusy) ? 'steer' : 'queue';
     _sending = true;
     error = '';
     _pendingSends.add(t);
@@ -884,7 +888,9 @@ class ChatController extends ChangeNotifier {
         imageBytes: image?.bytes,
       ),
     );
-    _setStatus(mode == 'steer' ? '已插话' : '已发送，等待回复');
+    _setStatus(
+      mode == 'steer' ? '已插话' : (_sending ? '已排队，等本轮结束发送' : '已发送，等待回复'),
+    );
     try {
       await _conn!.call('session/prompt', {
         'request': {

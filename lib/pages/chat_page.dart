@@ -583,7 +583,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
-  void _send() {
+  void _send({bool queue = false}) {
     final text = _input.text;
     final image = _pendingImage;
     if (text.trim().isEmpty && image == null) return;
@@ -591,7 +591,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     _drafts.remove(_c.sessionId);
     _stickToBottom = true;
     setState(() => _pendingImage = null);
-    _c.send(text, image: image);
+    _c.send(text, image: image, queueWhileBusy: queue);
   }
 
   Future<void> _voiceInput() async {
@@ -988,12 +988,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final question = _c.pendingQuestion;
     final extra = (approval != null || question != null) ? 1 : 0;
     if (_c.bubbles.isEmpty && extra == 0) {
-      return Center(
-        child: Text(
-          '输入消息开始对话',
-          style: TextStyle(color: WhaleColors.textGrey, fontSize: WD.fontBody),
-        ),
-      );
+      return _suggestions();
     }
     return ListView.builder(
       controller: _scroll,
@@ -1213,6 +1208,61 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   /// 输入框上方状态条：计划模式 / 待办 / 目标
+  /// 新对话的空态：给几条能直接点的开头，比只写「输入消息开始对话」有用
+  Widget _suggestions() {
+    const items = ['看看当前工作区里有什么', '解释这个项目的目录结构', '写一个脚本整理下载目录'];
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.chat_bubble_outline,
+              size: 28,
+              color: WhaleColors.textGrey,
+            ),
+            const SizedBox(height: WD.gap12),
+            Text(
+              '输入消息开始对话',
+              style: TextStyle(
+                color: WhaleColors.textGrey,
+                fontSize: WD.fontBody,
+              ),
+            ),
+            const SizedBox(height: WD.gap16),
+            Wrap(
+              spacing: WD.gap8,
+              runSpacing: WD.gap8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final it in items)
+                  ActionChip(
+                    label: Text(
+                      it,
+                      style: TextStyle(
+                        fontSize: WD.fontAux,
+                        color: WhaleColors.textPrimary,
+                      ),
+                    ),
+                    backgroundColor: WhaleColors.surface,
+                    side: BorderSide(color: WhaleColors.divider),
+                    onPressed: () {
+                      _input.text = it;
+                      _input.selection = TextSelection.collapsed(
+                        offset: it.length,
+                      );
+                      setState(() {});
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _dockBar() {
     final chips = <Widget>[];
     if (_c.planMode) {
@@ -1393,16 +1443,14 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     size: 22,
                     color: WhaleColors.blue,
                   ),
-                  IconButton(
-                    tooltip: '语音输入',
-                    onPressed: canSend && !_voiceBusy ? _voiceInput : null,
-                    icon: Icon(
-                      _voiceBusy ? Icons.mic : Icons.mic_none,
-                      size: 22,
-                      color: _voiceBusy
-                          ? WhaleColors.textGrey
-                          : WhaleColors.blue,
-                    ),
+                ),
+                IconButton(
+                  tooltip: '语音输入',
+                  onPressed: canSend && !_voiceBusy ? _voiceInput : null,
+                  icon: Icon(
+                    _voiceBusy ? Icons.mic : Icons.mic_none,
+                    size: 22,
+                    color: _voiceBusy ? WhaleColors.textGrey : WhaleColors.blue,
                   ),
                 ),
                 Expanded(
