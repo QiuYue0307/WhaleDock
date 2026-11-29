@@ -184,6 +184,93 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  /// 会话列表：最近会话 + 新对话
+  Future<void> _showSessions() async {
+    final list = await _c.listSessions();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(
+                Icons.add_comment_outlined,
+                color: WhaleColors.blue,
+              ),
+              title: const Text('新对话'),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                await _c.newSession();
+              },
+            ),
+            Divider(height: 1, color: WhaleColors.divider),
+            if (list.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(WD.gap16),
+                child: Text(
+                  '还没有别的会话',
+                  style: TextStyle(
+                    fontSize: WD.fontAux,
+                    color: WhaleColors.textGrey,
+                  ),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: list.length,
+                  itemBuilder: (_, i) {
+                    final s = list[i];
+                    final at = s.updatedAt;
+                    final label = at == null
+                        ? s.id
+                        : '${_relative(at)} · ${s.id.substring(0, 8)}';
+                    return ListTile(
+                      leading: Icon(
+                        Icons.chat_bubble_outline,
+                        size: 20,
+                        color: s.id == _c.sessionId
+                            ? WhaleColors.blue
+                            : WhaleColors.textGrey,
+                      ),
+                      title: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: WD.fontBody,
+                          color: WhaleColors.textPrimary,
+                        ),
+                      ),
+                      trailing: s.running
+                          ? Icon(Icons.circle, size: 8, color: WhaleColors.ok)
+                          : null,
+                      onTap: () async {
+                        Navigator.of(ctx).pop();
+                        await _c.openSession(s.id);
+                      },
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _relative(DateTime at) {
+    final d = DateTime.now().difference(at);
+    if (d.inMinutes < 1) return '刚刚';
+    if (d.inHours < 1) return '${d.inMinutes} 分钟前';
+    if (d.inDays < 1) return '${d.inHours} 小时前';
+    return '${d.inDays} 天前';
+  }
+
   /// 消息长按菜单：复制；用户消息可以再发一次
   Future<void> _bubbleMenu(ChatBubble b) async {
     if (b.role == BubbleRole.tool) return;
@@ -308,6 +395,11 @@ class _ChatPageState extends State<ChatPage> {
       appBar: AppBar(
         title: Text(_c.title.isEmpty ? '对话' : _c.title),
         actions: [
+          IconButton(
+            tooltip: '会话',
+            onPressed: _showSessions,
+            icon: const Icon(Icons.forum_outlined),
+          ),
           if (_c.sending)
             IconButton(
               tooltip: '停止生成',

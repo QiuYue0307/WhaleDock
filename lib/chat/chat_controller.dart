@@ -25,6 +25,15 @@ class ChatBubble {
   });
 }
 
+/// 会话列表里的一条（引擎只给 id/时间/运行状态，标题在投影里，暂不使用）
+class SessionBrief {
+  final String id;
+  final DateTime? updatedAt;
+  final bool running;
+
+  const SessionBrief({required this.id, this.updatedAt, this.running = false});
+}
+
 /// 引擎问的一个问题（对应 ask_user_question 工具）
 class ChatQuestion {
   final String id;
@@ -77,7 +86,9 @@ class ChatController extends ChangeNotifier {
   String status = '';
   String error = '';
   bool connecting = true;
-  bool sending = false;
+  bool _sending = false;
+
+  bool get sending => _sending;
   PendingApproval? pendingApproval;
   PendingQuestion? pendingQuestion;
 
@@ -118,23 +129,85 @@ class ChatController extends ChangeNotifier {
       _events = conn
           .stream('\$events', <String, dynamic>{})
           .listen(_onGlobal, onError: (Object _) {});
-      _follow = conn
-          .stream('session/follow', {
-            'request': {
-              'address': {'kind': 'session', 'sessionId': sessionId},
-              'activate': true,
-              'assistantStream': true,
-            },
-          })
-          .listen(
-            _onFollow,
-            onError: (Object e) {
-              _setError('会话流断开：$e');
-            },
-          );
+      await openSession(sessionId);
     } catch (e) {
       connecting = false;
       _setError('$e');
+    }
+  }
+
+  /// 切换到某个会话：重新开 follow，历史由新快照给出
+  Future<void> openSession(String id) async {
+    final conn = _conn;
+    if (conn == null || id.isEmpty) return;
+    await _follow?.cancel();
+    bubbles.clear();
+    _seq = 0;
+    _liveId = '';
+    _sending = false;
+    sessionId = id;
+    title = '';
+    _notify();
+    _follow = conn
+        .stream('session/follow', {
+          'request': {
+            'address': {'kind': 'session', 'sessionId': id},
+            'activate': true,
+            'assistantStream': true,
+          },
+        })
+        .listen(
+          _onFollow,
+          onError: (Object e) {
+            _setError('会话流断开：$e');
+          },
+        );
+  }
+
+  /// 最近会话列表（引擎只给 id/时间/运行状态）
+  Future<List<SessionBrief>> listSessions() async {
+    final conn = _conn;
+    if (conn == null) return const [];
+    try {
+      final r = await conn.call('session/list', {
+        '_request': <String, dynamic>{},
+      });
+      final items = (r['items'] as List?) ?? const [];
+      final out = <SessionBrief>[];
+      for (final it in items) {
+        if (it is! Map) continue;
+        final id = it['sessionId']?.toString() ?? '';
+        if (id.isEmpty) continue;
+        final at = (it['updatedAt'] as num?)?.toInt() ?? 0;
+        out.add(
+          SessionBrief(
+            id: id,
+            updatedAt: at > 0 ? DateTime.fromMillisecondsSinceEpoch(at) : null,
+            running: it['running'] == true,
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// 开一段新对话（旧会话留在引擎里，随时能切回去）
+  Future<bool> newSession() async {
+    final conn = _conn;
+    if (conn == null) return false;
+    try {
+      final r = await conn.call('session/create', {
+        'request': <String, dynamic>{},
+      });
+      final id = r['sessionId']?.toString() ?? '';
+      if (id.isEmpty) return false;
+      await openSession(id);
+      return true;
+    } catch (e) {
+      _setError('新建对话失败：$e');
+      return false;
     }
   }
 
@@ -286,7 +359,7 @@ class ChatController extends ChangeNotifier {
       final live = _find(_liveId);
       if (live != null) live.streaming = false;
       _liveId = '';
-      sending = false;
+      _sending = false;
       _notify();
       return;
     }
@@ -405,7 +478,7 @@ class ChatController extends ChangeNotifier {
 
   void _onTurnEnd(Map<String, dynamic> data) {
     _setStatus('');
-    sending = false;
+    _sending = false;
     final reason = data['reason'];
     if (reason is Map && reason['kind']?.toString() == 'error') {
       final err = reason['error'];
@@ -427,7 +500,7 @@ class ChatController extends ChangeNotifier {
   Future<void> send(String text) async {
     final t = text.trim();
     if (t.isEmpty || !ready) return;
-    sending = true;
+    _sending = true;
     error = '';
     bubbles.add(
       ChatBubble(
@@ -450,7 +523,7 @@ class ChatController extends ChangeNotifier {
         },
       });
     } catch (e) {
-      sending = false;
+      _sending = false;
       _setError('发送失败：$e');
       _notify();
     }
@@ -466,7 +539,7 @@ class ChatController extends ChangeNotifier {
     } catch (e) {
       _setError('停止失败：$e');
     }
-    sending = false;
+    _sending = false;
     _notify();
   }
 
