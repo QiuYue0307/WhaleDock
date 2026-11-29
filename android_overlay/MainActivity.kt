@@ -143,6 +143,34 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
 
+        // 分享通道：把文字交给系统分享面板（不需要任何权限）
+        MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/share")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "text") {
+                    val text = call.argument<String>("text") ?: ""
+                    if (text.isEmpty()) {
+                        result.success(false)
+                    } else {
+                        try {
+                            val send = android.content.Intent(
+                                android.content.Intent.ACTION_SEND
+                            ).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, text)
+                            }
+                            startActivity(
+                                android.content.Intent.createChooser(send, "分享")
+                            )
+                            result.success(true)
+                        } catch (e: Throwable) {
+                            result.error("share", e.message, null)
+                        }
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
+
         // 选图通道：用系统文件选择器（ACTION_OPEN_DOCUMENT），不需要存储权限
         MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/picker")
             .setMethodCallHandler { call, result ->

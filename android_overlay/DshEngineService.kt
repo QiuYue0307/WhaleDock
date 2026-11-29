@@ -125,8 +125,15 @@ class DshEngineService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            android.content.Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return builder
             .setContentTitle("鲸坞")
+            .setContentIntent(openIntent)
             .setContentText(text)
             .setSmallIcon(applicationInfo.icon)
             .setOngoing(true)

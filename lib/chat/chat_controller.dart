@@ -28,6 +28,9 @@ class ChatBubble {
   /// 本地发送的图片（引擎回传的历史不带宽高信息，只展示本地这份）
   Uint8List? imageBytes;
 
+  /// 思考过程：默认折叠，点开才看
+  String reasoning;
+
   ChatBubble({
     required this.id,
     required this.role,
@@ -39,7 +42,36 @@ class ChatBubble {
     this.summary = false,
     this.detail = '',
     this.imageBytes,
+    this.reasoning = '',
   });
+}
+
+/// 模型目录里的一组供应商
+class ModelOption {
+  final String provider;
+  final String providerName;
+  final String model;
+  final String name;
+  final String description;
+  final List<ModelEffort> efforts;
+  final String defaultEffort;
+
+  const ModelOption({
+    required this.provider,
+    required this.providerName,
+    required this.model,
+    required this.name,
+    required this.description,
+    required this.efforts,
+    required this.defaultEffort,
+  });
+}
+
+class ModelEffort {
+  final String id;
+  final String name;
+
+  const ModelEffort({required this.id, required this.name});
 }
 
 /// 当前对话派出的一个子代理（轻量谱系：只看直接下级，点进去再看它的下级）
@@ -140,6 +172,18 @@ class ChatController extends ChangeNotifier {
   Timer? _subTimer;
 
   String _clientId = '';
+
+  /// 当前模型（来自 model/selection 事件；目录加载后可补显示名）
+  String currentProvider = '';
+  String currentModel = '';
+  String currentEffort = '';
+  String get currentModelLabel {
+    if (currentModel.isEmpty) return '';
+    final opt = _modelCache[currentProvider + '/' + currentModel];
+    return opt?.name ?? currentModel;
+  }
+
+  final Map<String, ModelOption> _modelCache = {};
   final List<String> _pendingSends = [];
   String _liveId = '';
   int _liveSeq = 0;
@@ -307,6 +351,81 @@ class ChatController extends ChangeNotifier {
     await openSession(parentSessionId);
   }
 
+  /// 拉模型目录：按供应商分组，附带每个模型可选思考档位
+  Future<List<ModelOption>> loadModelCatalog() async {
+    final conn = _conn;
+    if (conn == null) return const [];
+    try {
+      final r = await conn.call('session/modelCatalog', <String, dynamic>{});
+      final groups = (r['groups'] as List?) ?? const [];
+      final out = <ModelOption>[];
+      for (final g in groups) {
+        if (g is! Map) continue;
+        final provider = g['id']?.toString() ?? '';
+        final providerName = g['name']?.toString() ?? provider;
+        final models = (g['models'] as List?) ?? const [];
+        for (final m in models) {
+          if (m is! Map) continue;
+          final efforts = <ModelEffort>[];
+          var defaultEffort = '';
+          final reasoning = m['reasoning'];
+          if (reasoning is Map) {
+            defaultEffort = reasoning['defaultEffort']?.toString() ?? '';
+            for (final e in (reasoning['efforts'] as List?) ?? const []) {
+              if (e is Map) {
+                efforts.add(
+                  ModelEffort(
+                    id: e['id']?.toString() ?? '',
+                    name: e['name']?.toString() ?? '',
+                  ),
+                );
+              }
+            }
+          }
+          final opt = ModelOption(
+            provider: provider,
+            providerName: providerName,
+            model: m['id']?.toString() ?? '',
+            name: m['name']?.toString() ?? m['id']?.toString() ?? '',
+            description: m['description']?.toString() ?? '',
+            efforts: efforts,
+            defaultEffort: defaultEffort,
+          );
+          _modelCache[provider + '/' + opt.model] = opt;
+          out.add(opt);
+        }
+      }
+      _notify();
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// 切换当前对话的模型（工具权限与上下文不变，只换路由）
+  Future<bool> selectModel(ModelOption option, {String? effort}) async {
+    final conn = _conn;
+    if (conn == null || sessionId.isEmpty) return false;
+    try {
+      await conn.call('session/selectModel', {
+        'request': {
+          'sessionId': sessionId,
+          'provider': option.provider,
+          'model': option.model,
+          if ((effort ?? '').isNotEmpty) 'reasoningEffort': effort,
+        },
+      });
+      currentProvider = option.provider;
+      currentModel = option.model;
+      currentEffort = effort ?? currentEffort;
+      _notify();
+      return true;
+    } catch (e) {
+      _setError('切换模型失败：$e');
+      return false;
+    }
+  }
+
   // ---------- 事件入口 ----------
 
   void _onGlobal(Map<String, dynamic> frame) {
@@ -428,6 +547,17 @@ class ChatController extends ChangeNotifier {
       case 'tool/result':
         _addTool(d, true);
         break;
+      case 'model/selection':
+        final provider = d['provider']?.toString() ?? '';
+        final model = d['model']?.toString() ?? '';
+        final effort = d['reasoningEffort']?.toString() ?? '';
+        if (model.isNotEmpty) {
+          currentProvider = provider;
+          currentModel = model;
+          currentEffort = effort;
+          _notify();
+        }
+        break;
       case 'session/title':
         final t = d['title']?.toString() ?? '';
         if (t.isNotEmpty && t != title) {
@@ -480,7 +610,8 @@ class ChatController extends ChangeNotifier {
     if (type != 'chunk') return;
     final chunk = frame['chunk'];
     if (chunk is! Map<String, dynamic>) return;
-    if (chunk['type']?.toString() != 'text-delta') return;
+    final kind = chunk['type']?.toString() ?? '';
+    if (kind != 'text-delta' && kind != 'reasoning-delta') return;
     final delta = chunk['text']?.toString() ?? '';
     if (delta.isEmpty) return;
     final live =
@@ -495,7 +626,11 @@ class ChatController extends ChangeNotifier {
           bubbles.add(b);
           return b;
         })();
-    live.text += delta;
+    if (kind == 'reasoning-delta') {
+      live.reasoning += delta;
+    } else {
+      live.text += delta;
+    }
     _notify();
   }
 
@@ -553,9 +688,11 @@ class ChatController extends ChangeNotifier {
 
   void _addAssistant(Map<String, dynamic> data) {
     var text = '';
+    var reasoning = '';
     final message = data['message'];
     if (message is Map) {
       text = _partsText(message['content']);
+      reasoning = _partsTextOfType(message['content'], 'reasoning');
     }
     if (text.isEmpty) {
       final stream = data['stream'];
@@ -580,12 +717,13 @@ class ChatController extends ChangeNotifier {
         text = buf.toString();
       }
     }
-    if (text.isEmpty) return;
+    if (text.isEmpty && reasoning.isEmpty) return;
     bubbles.add(
       ChatBubble(
         id: 'a-${bubbles.length}',
         role: BubbleRole.assistant,
         text: text,
+        reasoning: reasoning,
       ),
     );
     _notify();
@@ -621,6 +759,17 @@ class ChatController extends ChangeNotifier {
       _notify();
       break;
     }
+  }
+
+  String _partsTextOfType(Object? content, String type) {
+    if (content is! List) return '';
+    final buf = StringBuffer();
+    for (final part in content) {
+      if (part is Map && part['type']?.toString() == type) {
+        buf.write(part['text']?.toString() ?? '');
+      }
+    }
+    return buf.toString().trim();
   }
 
   String _partsText(Object? content) {

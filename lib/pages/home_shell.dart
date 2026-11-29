@@ -47,6 +47,9 @@ class _HomeShellState extends State<HomeShell> {
   bool _refreshing = false;
   String _balanceNote = '';
 
+  /// 会话搜索词（只在本地过滤）
+  String _sessionQuery = '';
+
   // 宠物：显示开关、大小、安静模式；藏起来后 1 小时内不显示
   bool _petOn = true;
   double _petSize = 72;
@@ -107,6 +110,18 @@ class _HomeShellState extends State<HomeShell> {
                 _petTimer?.cancel();
                 _petTimer = Timer(const Duration(hours: 1), () {
                   if (mounted) setState(() => _petHiddenUntil = null);
+                });
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.add_comment_outlined),
+              title: const Text('新建对话'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                setState(() {
+                  _sessionId = '';
+                  _tab = 0;
+                  _chatTick++;
                 });
               },
             ),
@@ -382,6 +397,33 @@ class _HomeShellState extends State<HomeShell> {
           children: [
             _balanceCard(),
             Divider(height: 1, color: WhaleColors.divider),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                WD.pagePadding,
+                WD.gap8,
+                WD.pagePadding,
+                0,
+              ),
+              child: TextField(
+                onChanged: (v) => setState(() => _sessionQuery = v.trim()),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: '搜索会话',
+                  prefixIcon: Icon(
+                    Icons.search,
+                    size: 18,
+                    color: WhaleColors.textGrey,
+                  ),
+                  fillColor: WhaleColors.surface,
+                  filled: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(WD.buttonRadius),
+                    borderSide: BorderSide(color: WhaleColors.divider),
+                  ),
+                ),
+                style: TextStyle(fontSize: WD.fontAux),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 WD.pagePadding,
@@ -665,9 +707,28 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
     final now = DateTime.now();
+    final q = _sessionQuery.toLowerCase();
+    final filtered = q.isEmpty
+        ? _tree.sessions
+        : _tree.sessions
+              .where(
+                (x) =>
+                    x.title.toLowerCase().contains(q) ||
+                    x.id.toLowerCase().contains(q),
+              )
+              .toList();
+    if (filtered.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(WD.pagePadding),
+        child: Text(
+          '没有匹配的会话',
+          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        ),
+      );
+    }
     final children = <Widget>[];
     String? lastGroup;
-    for (final s in _tree.sessions) {
+    for (final s in filtered) {
       final group = _groupOf(s.at, now);
       if (group != lastGroup) {
         lastGroup = group;

@@ -12,6 +12,7 @@ import '../speech/tts.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../util/image_attach.dart';
+import '../util/share.dart';
 
 /// 原生对话页：直接连本机 DSH 引擎，不再套 WebView
 ///
@@ -68,7 +69,10 @@ class _ChatPageState extends State<ChatPage> {
   void _onScroll() {
     if (!_scroll.hasClients) return;
     final left = _scroll.position.maxScrollExtent - _scroll.position.pixels;
-    _stickToBottom = left < 64;
+    final stick = left < 64;
+    if (stick != _stickToBottom) {
+      setState(() => _stickToBottom = stick);
+    }
   }
 
   Future<void> _loadVoicePrefs() async {
@@ -146,6 +150,132 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   /// 引擎提问卡：选项是气泡式可点条，支持多选，可补一句自定义回答
+  /// 模型选择：按供应商分组列出可路由模型，选完可再挑思考档位
+  Future<void> _showModelPicker() async {
+    final models = await _c.loadModelCatalog();
+    if (!mounted) return;
+    if (models.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('没有可用的模型，请先在设置里接入模型')));
+      return;
+    }
+    final picked = await showModalBottomSheet<ModelOption>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.7,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  WD.pagePadding,
+                  0,
+                  WD.pagePadding,
+                  WD.gap8,
+                ),
+                child: Text(
+                  '选择模型',
+                  style: TextStyle(
+                    fontSize: WD.fontStrong,
+                    fontWeight: FontWeight.w600,
+                    color: WhaleColors.textPrimary,
+                  ),
+                ),
+              ),
+              for (final m in models)
+                ListTile(
+                  title: Text(m.name, style: TextStyle(fontSize: WD.fontBody)),
+                  subtitle: Text(
+                    m.description.isEmpty
+                        ? m.providerName
+                        : '${m.providerName} · ${m.description}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: WD.fontAux,
+                      color: WhaleColors.textGrey,
+                    ),
+                  ),
+                  trailing:
+                      m.provider == _c.currentProvider &&
+                          m.model == _c.currentModel
+                      ? Icon(
+                          Icons.check_circle,
+                          size: 18,
+                          color: WhaleColors.ok,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(ctx).pop(m),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    var effort = picked.defaultEffort;
+    if (picked.efforts.length > 1) {
+      effort = await _pickEffort(picked) ?? '';
+    }
+    if (!mounted) return;
+    final ok = await _c.selectModel(picked, effort: effort);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok ? '已切换到 ${picked.name}' : '切换模型失败'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<String?> _pickEffort(ModelOption option) async {
+    return showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                WD.pagePadding,
+                0,
+                WD.pagePadding,
+                WD.gap8,
+              ),
+              child: Text(
+                '思考档位',
+                style: TextStyle(
+                  fontSize: WD.fontStrong,
+                  fontWeight: FontWeight.w600,
+                  color: WhaleColors.textPrimary,
+                ),
+              ),
+            ),
+            for (final e in option.efforts)
+              ListTile(
+                title: Text(e.name, style: TextStyle(fontSize: WD.fontBody)),
+                trailing:
+                    e.id ==
+                        (_c.currentEffort.isEmpty
+                            ? option.defaultEffort
+                            : _c.currentEffort)
+                    ? Icon(Icons.check, size: 18, color: WhaleColors.ok)
+                    : null,
+                onTap: () => Navigator.of(ctx).pop(e.id),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _showSessions() async {
     final list = await _c.listSessions();
     if (!mounted) return;
@@ -331,6 +461,14 @@ class _ChatPageState extends State<ChatPage> {
                   TtsService.instance.speak(b.text);
                 },
               ),
+            ListTile(
+              leading: const Icon(Icons.ios_share),
+              title: const Text('分享'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                Share.text(b.text);
+              },
+            ),
             if (isUser)
               ListTile(
                 leading: const Icon(Icons.refresh),
@@ -392,6 +530,19 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   List<Widget> _headerActions() => [
+    if (_c.currentModelLabel.isNotEmpty)
+      TextButton(
+        onPressed: _showModelPicker,
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          minimumSize: const Size(0, 32),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: Text(
+          _c.currentModelLabel,
+          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.blue),
+        ),
+      ),
     IconButton(
       tooltip: '会话',
       onPressed: _showSessions,
@@ -413,7 +564,31 @@ class _ChatPageState extends State<ChatPage> {
         if (_c.parentSessionId.isNotEmpty) _parentBar(),
         if (_c.subagents.isNotEmpty) _subagentBar(),
         if (_c.connecting || _c.error.isNotEmpty) _statusBar(),
-        Expanded(child: _booting ? _loading() : _body(engineRunning)),
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _booting ? _loading() : _body(engineRunning),
+              ),
+              // 上翻历史时给一个回到底部的入口：新消息不会把正在读的位置顶走
+              if (!_stickToBottom && _c.bubbles.isNotEmpty)
+                Positioned(
+                  right: 16,
+                  bottom: 8,
+                  child: FloatingActionButton.small(
+                    heroTag: 'chat-bottom',
+                    backgroundColor: WhaleColors.surface,
+                    foregroundColor: WhaleColors.blue,
+                    onPressed: () {
+                      _stickToBottom = true;
+                      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+                    },
+                    child: const Icon(Icons.arrow_downward, size: 18),
+                  ),
+                ),
+            ],
+          ),
+        ),
         _inputBar(),
       ],
     );
@@ -777,8 +952,16 @@ class _ChatPageState extends State<ChatPage> {
         ),
         child: GestureDetector(
           onLongPress: () => _bubbleMenu(b),
-          child: b.streaming
-              ? _PacedText(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (b.reasoning.isNotEmpty) ...[
+                _ReasoningBox(text: b.reasoning),
+                const SizedBox(height: WD.gap8),
+              ],
+              if (b.streaming)
+                _PacedText(
                   text: b.text,
                   style: TextStyle(
                     fontSize: 14,
@@ -788,7 +971,8 @@ class _ChatPageState extends State<ChatPage> {
                         : WhaleColors.textPrimary,
                   ),
                 )
-              : Text(
+              else
+                Text(
                   b.text,
                   style: TextStyle(
                     fontSize: 14,
@@ -798,6 +982,8 @@ class _ChatPageState extends State<ChatPage> {
                         : WhaleColors.textPrimary,
                   ),
                 ),
+            ],
+          ),
         ),
       ),
     );
@@ -1207,6 +1393,73 @@ class _FadeIn extends StatelessWidget {
         child: Transform.translate(offset: Offset(0, 8 * (1 - v)), child: c),
       ),
       child: child,
+    );
+  }
+}
+
+/// 思考过程：默认收起成一行，点开看全文
+class _ReasoningBox extends StatefulWidget {
+  final String text;
+
+  const _ReasoningBox({required this.text});
+
+  @override
+  State<_ReasoningBox> createState() => _ReasoningBoxState();
+}
+
+class _ReasoningBoxState extends State<_ReasoningBox> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _open = !_open),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.psychology_outlined,
+                size: 14,
+                color: WhaleColors.textGrey,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '思考过程',
+                style: TextStyle(
+                  fontSize: WD.fontAux,
+                  color: WhaleColors.textGrey,
+                ),
+              ),
+              Icon(
+                _open ? Icons.expand_less : Icons.expand_more,
+                size: 16,
+                color: WhaleColors.textGrey,
+              ),
+            ],
+          ),
+        ),
+        AnimatedSize(
+          duration: WD.foldMs,
+          curve: WD.switchCurve,
+          alignment: Alignment.topLeft,
+          child: _open
+              ? Padding(
+                  padding: const EdgeInsets.only(top: WD.gap4),
+                  child: Text(
+                    widget.text,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.6,
+                      color: WhaleColors.textGrey,
+                    ),
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
     );
   }
 }
