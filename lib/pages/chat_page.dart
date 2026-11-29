@@ -12,6 +12,7 @@ import '../speech/tts.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../util/image_attach.dart';
+import '../util/perm.dart';
 import '../util/share.dart';
 
 /// 原生对话页：直接连本机 DSH 引擎，不再套 WebView
@@ -35,7 +36,7 @@ class ChatPage extends StatefulWidget {
   State<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends State<ChatPage> {
+class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final ChatController _c = ChatController();
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
@@ -57,9 +58,13 @@ class _ChatPageState extends State<ChatPage> {
   String _draftSession = '';
   bool _startingEngine = false;
 
+  bool _foreground = true;
+  bool _wasSending = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _c.addListener(_onChange);
     _scroll.addListener(_onScroll);
     _loadVoicePrefs();
@@ -119,6 +124,7 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted) return;
     setState(() {});
     _maybeAutoRead();
+    _maybeNotifyReply();
     // 切会话：先存旧草稿，再取新会话的草稿
     if (_c.sessionId != _draftSession) {
       if (_draftSession.isNotEmpty) _drafts[_draftSession] = _input.text;
@@ -505,7 +511,28 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+  }
+
+  /// 应用在后台时，回复落地就发一条系统通知；前台不打扰
+  void _maybeNotifyReply() {
+    if (_c.sending == _wasSending) return;
+    final finished = _wasSending && !_c.sending;
+    _wasSending = _c.sending;
+    if (!finished || _foreground) return;
+    if (_c.bubbles.isEmpty) return;
+    final last = _c.bubbles.last;
+    if (last.role != BubbleRole.assistant || last.failed) return;
+    final text = last.text.trim();
+    if (text.isEmpty) return;
+    final brief = text.length > 60 ? '${text.substring(0, 60)}…' : text;
+    Perm.notifyDone('DSH 有新回复', brief);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _c.removeListener(_onChange);
     _c.dispose();
     _input.dispose();
