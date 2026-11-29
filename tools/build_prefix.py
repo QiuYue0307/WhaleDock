@@ -24,8 +24,14 @@ BOOTSTRAP_URL = (
     "https://github.com/termux/termux-packages/releases/download/"
     "bootstrap-2026.11.15-r1%2Bapt.android-7/bootstrap-aarch64.zip"
 )
-REPO = "https://mirrors.ustc.edu.cn/termux/apt/termux-main"
-MIRROR = REPO + "/dists/stable/main/binary-aarch64/Packages"
+# 镜像不止一个：CI 上见过 USTC 直接 403（IP 限流），单一源会让整次构建白跑
+REPOS = [
+    "https://mirrors.ustc.edu.cn/termux/apt/termux-main",
+    "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main",
+    "https://mirrors.bfsu.edu.cn/termux/apt/termux-main",
+    "https://mirrors.aliyun.com/termux/apt/termux-main",
+]
+REPO = REPOS[0]
 # python3 必须随包：附加内容脚本（qqbot/catalog/plugins）与 Open WebUI 一类前端都用它，
 # 前缀里没有 python3 时那些脚本只能走兜底分支
 ROOT_PKGS = ["nodejs", "zstd", "libandroid-support", "libiconv", "python"]
@@ -54,7 +60,19 @@ def fetch(url, dest):
 def load_index(work):
     raw = work / "Packages"
     if not raw.exists():
-        fetch(MIRROR, raw)
+        last = None
+        for repo in REPOS:
+            try:
+                fetch(repo + "/dists/stable/main/binary-aarch64/Packages", raw)
+                # 记住能用的那个镜像：包也要从同一台拉，混用会对不上
+                global REPO
+                REPO = repo
+                break
+            except Exception as e:  # noqa: BLE001 - 换源继续试
+                last = e
+                print("  索引镜像不可用，换下一个：", repo, flush=True)
+        else:
+            raise RuntimeError("所有 Termux 镜像都不可用：%s" % last)
     txt = raw.read_bytes()
     entries = {}
     cur = {}

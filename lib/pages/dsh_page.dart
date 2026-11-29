@@ -266,28 +266,44 @@ class _DshPageState extends State<DshPage> {
         }
       }
 
-      final qqInstalled =
-          await Directory('$home/napcat').exists() ||
-          await Directory('$home/lagrange').exists() ||
-          await Directory('$home/LLBot').exists();
-      if (qqInstalled) {
-        final provider = await mark('.qq_provider');
-        final state = await mark('.qq_state');
-        extras.add(
-          ServiceStatus(
-            id: 'qq',
-            name: provider == 'napcat'
-                ? 'NapCat'
-                : (provider == 'snowluma' ? 'SnowLuma' : 'QQ 协议端'),
-            installed: true,
-            running: state == 'running',
-            pid: 0,
-            rss: 0,
-            ports: const [],
-            size: 0,
-            marker: state,
-          ),
-        );
+      // QQ 接入：装没装、叫什么名字都从服务清单来，不在界面里写死分支
+      final qqManifest = ServiceManager.instance.byId('qq');
+      if (qqManifest != null) {
+        var qqInstalled = false;
+        for (final d in qqManifest.detect) {
+          final rel = d['path'] ?? '';
+          if (rel.isEmpty) continue;
+          final type = d['type'] ?? 'dir';
+          final exists = type == 'file'
+              ? await File('$home/$rel').exists()
+              : await Directory('$home/$rel').exists();
+          if (exists) {
+            qqInstalled = true;
+            break;
+          }
+        }
+        // 远程协议端（选项页配了地址）也算已接入：卡片上给个入口
+        final remoteConfigured = (await Store.qqWs()).trim().isNotEmpty;
+        if (qqInstalled || remoteConfigured) {
+          final provider = await mark('.qq_provider');
+          final state = await mark('.qq_state');
+          final mapped = qqManifest.providerNames[provider];
+          extras.add(
+            ServiceStatus(
+              id: 'qq',
+              name: remoteConfigured && !qqInstalled
+                  ? 'QQ 接入（远程）'
+                  : (mapped ?? 'QQ 协议端'),
+              installed: true,
+              running: state == 'running',
+              pid: 0,
+              rss: 0,
+              ports: const [],
+              size: 0,
+              marker: remoteConfigured && state.isEmpty ? 'remote' : state,
+            ),
+          );
+        }
       }
       // AI 服务：llama.cpp（清单驱动；运行阶段由 ServiceManager 事件决定）
       // webui_port 落在 $HOME/.whaledock（dsh.json 的 state.dir），不在脚本目录
@@ -311,21 +327,38 @@ class _DshPageState extends State<DshPage> {
           ),
         );
       }
-      if (await File('$home/AstrBot/main.py').exists()) {
-        final state = await mark('.astrbot_state');
-        extras.add(
-          ServiceStatus(
-            id: 'astrbot',
-            name: 'AstrBot',
-            installed: true,
-            running: state == 'running',
-            pid: 0,
-            rss: 0,
-            ports: const [],
-            size: 0,
-            marker: state,
-          ),
-        );
+      // AstrBot：安装检测同样走清单里的 detect 规则
+      final astManifest = ServiceManager.instance.byId('astrbot');
+      if (astManifest != null) {
+        var astInstalled = astManifest.detect.isEmpty;
+        for (final d in astManifest.detect) {
+          final rel = d['path'] ?? '';
+          if (rel.isEmpty) continue;
+          final type = d['type'] ?? 'file';
+          final exists = type == 'dir'
+              ? await Directory('$home/$rel').exists()
+              : await File('$home/$rel').exists();
+          if (exists) {
+            astInstalled = true;
+            break;
+          }
+        }
+        if (astInstalled) {
+          final state = await mark('.astrbot_state');
+          extras.add(
+            ServiceStatus(
+              id: 'astrbot',
+              name: astManifest.name,
+              installed: true,
+              running: state == 'running',
+              pid: 0,
+              rss: 0,
+              ports: const [],
+              size: 0,
+              marker: state,
+            ),
+          );
+        }
       }
     } catch (_) {}
     if (!mounted) return;
