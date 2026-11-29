@@ -234,6 +234,8 @@ def add_internet_permission():
             '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n'
             '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>\n'
             '    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
+            '    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>\n'
+            '    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n'
             '    <application',
             1,
         )
@@ -247,6 +249,18 @@ def add_internet_permission():
                 '    <service\n'
                 '        android:name=".WorkService"\n'
                 '        android:exported="false"\n'
+                '        android:foregroundServiceType="dataSync" />\n'
+                '</application>',
+                1,
+            )
+        # 引擎前台 Service：独立进程，App 界面死掉它还在，下次打开只做重连
+        if 'DshEngineService' not in out:
+            out = out.replace(
+                '</application>',
+                '    <service\n'
+                '        android:name=".DshEngineService"\n'
+                '        android:exported="false"\n'
+                '        android:process=":engine"\n'
                 '        android:foregroundServiceType="dataSync" />\n'
                 '</application>',
                 1,

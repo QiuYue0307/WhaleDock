@@ -16,6 +16,7 @@ import 'diagnose_page.dart';
 import 'dsh_page.dart';
 import 'logs_page.dart';
 import 'onboarding_page.dart';
+import 'permission_page.dart';
 import 'pet_settings_page.dart';
 import 'pty_terminal_page.dart';
 import 'qq_settings_page.dart';
@@ -308,6 +309,13 @@ class _HarborPageState extends State<HarborPage> {
                       '存储与备份',
                       '占用、清理、导入导出',
                       () => _push(const StoragePage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.verified_user_outlined,
+                      '权限与后台',
+                      '通知、电池豁免、悬浮窗',
+                      () => _push(const PermissionPage()),
                     ),
                     _divider(),
                     _row(

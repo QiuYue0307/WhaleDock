@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'engine_daemon.dart';
 import 'runtime_env.dart';
 import '../util/log_archive.dart';
 import '../service/manager.dart';
@@ -71,7 +72,21 @@ class EngineService {
 
   String get url => ServiceManager.instance.urlOf(id);
   int get port => ServiceManager.instance.portOf(id);
-  String get logPath => ServiceManager.instance.logPathOf(id);
+
+  /// 服务模式下引擎的 stdout 由 Service 写进固定文件，直接读它
+  String _daemonLogPath = '';
+
+  String get logPath => _daemonLogPath.isNotEmpty
+      ? _daemonLogPath
+      : ServiceManager.instance.logPathOf(id);
+
+  Future<void> _ensureDaemonLogPath() async {
+    if (!EngineDaemon.enabled || _daemonLogPath.isNotEmpty) return;
+    try {
+      final home = await RuntimeEnv.instance.homePath();
+      _daemonLogPath = '$home/.dsh/ohwhale-web.log';
+    } catch (_) {}
+  }
 
   /// 服务表初始化（清单 + 冷启动对账）；重复调用无副作用
   Future<void> _ensureInit() async {
@@ -102,6 +117,10 @@ class EngineService {
     _userStop = false;
     final startedAt = DateTime.now();
     final stopwatch = Stopwatch()..start();
+    // 安卓上引擎由前台 Service 持有：App 关掉后它还活着，下次打开只做重连
+    if (EngineDaemon.enabled) {
+      return _startViaDaemon(startedAt, stopwatch);
+    }
     final r = await ServiceManager.instance.start(m);
     _syncPhase();
     // 复用上次遗留的进程时没有本次启动日志，跳过兼容层自证（那是上一次启动时验过的）
@@ -126,6 +145,55 @@ class EngineService {
       logPath: r.logPath,
       error: r.error,
     );
+  }
+
+  /// 服务模式启动：叫起前台 Service，然后靠标记等它就绪
+  Future<EngineResult> _startViaDaemon(
+    DateTime startedAt,
+    Stopwatch stopwatch,
+  ) async {
+    try {
+      await EngineDaemon.start();
+    } catch (e) {
+      return EngineResult(ok: false, error: '无法启动引擎服务：$e');
+    }
+    final ready = await _waitDaemonReady(const Duration(seconds: 40));
+    if (!ready) {
+      // 超时就让它停下来，别留一个半开状态
+      try {
+        await EngineDaemon.stop();
+      } catch (_) {}
+      return const EngineResult(ok: false, error: '引擎在 40 秒内没有就绪，可到日志页查看启动输出');
+    }
+    await ServiceManager.instance.reconcile();
+    _syncPhase();
+    await _ensureDaemonLogPath();
+    final problem = await _verifyLinkGuard(since: startedAt);
+    if (problem.isNotEmpty) {
+      try {
+        await EngineDaemon.stop();
+      } catch (_) {}
+      phase.value = EnginePhase.stopped;
+      return EngineResult(ok: false, error: problem);
+    }
+    lastStartMs = stopwatch.elapsedMilliseconds;
+    RuntimeEnv.instance.trace('引擎启动耗时 ${lastStartMs}ms（服务模式）');
+    return EngineResult(ok: true, logPath: logPath);
+  }
+
+  /// 等 Service 侧把 dsh_state 写成 running
+  ///
+  /// 引擎在另一个进程里，Dart 拿不到它的句柄，只能读标记；
+  /// 失败态（failed/missing）直接返回，不必傻等满 40 秒。
+  Future<bool> _waitDaemonReady(Duration timeout) async {
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      final state = (await RuntimeEnv.instance.marker('dsh_state')).trim();
+      if (state == 'running') return true;
+      if (state == 'failed' || state == 'missing') return false;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return false;
   }
 
   /// 启动后核对「会话发布的兼容层」是否真的生效
@@ -185,6 +253,22 @@ class EngineService {
     await _ensureInit();
     _userStop = true;
     phase.value = EnginePhase.stopped;
+    if (EngineDaemon.enabled) {
+      try {
+        await EngineDaemon.stop();
+      } catch (e) {
+        return EngineResult(ok: false, error: '停止引擎服务失败：$e');
+      }
+      // 等标记落定，界面与工作台都按它判断
+      for (var i = 0; i < 20; i++) {
+        final state = (await RuntimeEnv.instance.marker('dsh_state')).trim();
+        if (state == 'stopped' || state == 'exited' || state.isEmpty) break;
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
+      phase.value = EnginePhase.stopped;
+      envTick.value++;
+      return const EngineResult(ok: true);
+    }
     final m = _manifest;
     if (m == null) {
       return const EngineResult(ok: false, error: '服务清单缺失，请重新安装应用');
@@ -205,6 +289,7 @@ class EngineService {
 
   /// 最近 [lines] 行（失败弹窗只显示这么多，复制走完整日志文件）
   Future<String> tailLines(int lines) async {
+    await _ensureDaemonLogPath();
     final text = await fullLog();
     if (text.isEmpty) return '';
     final all = text.split('\n');
@@ -213,6 +298,7 @@ class EngineService {
   }
 
   Future<String> fullLog() async {
+    await _ensureDaemonLogPath();
     final path = logPath;
     if (path.isEmpty) return '';
     return LogArchive.tail(path, maxBytes: 1000000);

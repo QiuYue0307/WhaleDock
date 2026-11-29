@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
 import 'dsh_connection.dart';
+import '../util/image_attach.dart';
 
 /// 一条消息气泡
 enum BubbleRole { user, assistant, tool }
@@ -22,6 +25,9 @@ class ChatBubble {
   /// 工具调用的完整参数/输出，点开工具行时展示
   String detail;
 
+  /// 本地发送的图片（引擎回传的历史不带宽高信息，只展示本地这份）
+  Uint8List? imageBytes;
+
   ChatBubble({
     required this.id,
     required this.role,
@@ -32,6 +38,7 @@ class ChatBubble {
     this.failed = false,
     this.summary = false,
     this.detail = '',
+    this.imageBytes,
   });
 }
 
@@ -500,7 +507,28 @@ class ChatController extends ChangeNotifier {
     final kind = source is Map ? source['kind']?.toString() : '';
     if (kind == 'time-context' || kind == 'system') return;
     final text = _partsText(data['content']);
-    if (text.isEmpty) return;
+    final hasImage =
+        (data['content'] is List) &&
+        (data['content'] as List).any(
+          (p) => p is Map && p['type']?.toString() == 'image',
+        );
+    // 纯图片消息：本地已乐观显示过就跳过；别的客户端发的给一个文字占位
+    if (text.isEmpty) {
+      if (!hasImage) return;
+      final pendingImage = _pendingSends.isEmpty
+          ? null
+          : _pendingSends.removeAt(0);
+      if (pendingImage != null) return;
+      bubbles.add(
+        ChatBubble(
+          id: data['id']?.toString() ?? 'u-${bubbles.length}',
+          role: BubbleRole.user,
+          text: '[图片]',
+        ),
+      );
+      _notify();
+      return;
+    }
     // 本地已乐观显示过同一条：不重复。插话时上一条可能是助手气泡，
     // 所以先按待确认队列核销，再看最后一条是不是同一句话
     final pendingIdx = _pendingSends.indexOf(text.trim());
@@ -638,9 +666,18 @@ class ChatController extends ChangeNotifier {
 
   // ---------- 对外操作 ----------
 
-  Future<void> send(String text) async {
+  Future<void> send(String text, {PickedImage? image}) async {
     final t = text.trim();
-    if (t.isEmpty || !ready) return;
+    if ((t.isEmpty && image == null) || !ready) return;
+    final content = <Map<String, dynamic>>[
+      if (t.isNotEmpty) {'type': 'text', 'text': t},
+      if (image != null)
+        {
+          'type': 'image',
+          'mediaType': image.mime,
+          'data': base64Encode(image.bytes),
+        },
+    ];
     // 引擎正在跑这一轮时用 steer 插话：直接进下一步，不排队等整轮结束
     final mode = _sending ? 'steer' : 'queue';
     _sending = true;
@@ -651,6 +688,7 @@ class ChatController extends ChangeNotifier {
         id: 'local-${DateTime.now().microsecondsSinceEpoch}',
         role: BubbleRole.user,
         text: t,
+        imageBytes: image?.bytes,
       ),
     );
     _setStatus(mode == 'steer' ? '已插话' : '已发送，等待回复');
@@ -660,9 +698,7 @@ class ChatController extends ChangeNotifier {
           'requestId': 'wd-${DateTime.now().microsecondsSinceEpoch}',
           'sessionId': sessionId,
           'mode': mode,
-          'content': [
-            {'type': 'text', 'text': t},
-          ],
+          'content': content,
           'clientTimeZone': 'Asia/Shanghai',
         },
       });

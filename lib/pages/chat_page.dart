@@ -11,6 +11,7 @@ import '../store.dart';
 import '../speech/tts.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
+import '../util/image_attach.dart';
 
 /// 原生对话页：直接连本机 DSH 引擎，不再套 WebView
 ///
@@ -39,6 +40,9 @@ class _ChatPageState extends State<ChatPage> {
   final ScrollController _scroll = ScrollController();
 
   bool _booting = true;
+
+  /// 待发送的图片（发送后清空）
+  PickedImage? _pendingImage;
 
   /// 「朗读回复」开关（选项 › 语音）：开着时新回复落地就念
   bool _autoRead = false;
@@ -347,11 +351,19 @@ class _ChatPageState extends State<ChatPage> {
 
   void _send() {
     final text = _input.text;
-    if (text.trim().isEmpty) return;
+    final image = _pendingImage;
+    if (text.trim().isEmpty && image == null) return;
     _input.clear();
     _drafts.remove(_c.sessionId);
     _stickToBottom = true;
-    _c.send(text);
+    setState(() => _pendingImage = null);
+    _c.send(text, image: image);
+  }
+
+  Future<void> _pickImage() async {
+    final picked = await ImageAttach.pick();
+    if (!mounted || picked == null) return;
+    setState(() => _pendingImage = picked);
   }
 
   @override
@@ -721,13 +733,32 @@ class _ChatPageState extends State<ChatPage> {
               color: WhaleColors.blue,
               borderRadius: BorderRadius.circular(20),
             ),
-            child: Text(
-              b.text,
-              style: const TextStyle(
-                fontSize: 14,
-                height: 1.5,
-                color: Colors.white,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (b.imageBytes != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      b.imageBytes!,
+                      height: 160,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
+                  if (b.text.isNotEmpty) const SizedBox(height: 6),
+                ],
+                if (b.text.isNotEmpty)
+                  Text(
+                    b.text,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: Colors.white,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -858,13 +889,15 @@ class _ChatPageState extends State<ChatPage> {
   Widget _inputBar() {
     final canSend = _c.ready && !_booting;
     final hasText = _input.text.trim().isNotEmpty;
+    final hasImage = _pendingImage != null;
+    final canSubmit = canSend && (hasText || hasImage);
     // 一个按钮四种态：有字→发送（生成中则是插话），没字→生成中为停止
     final IconData icon;
     final VoidCallback? onTap;
     if (!canSend) {
       icon = Icons.arrow_upward;
       onTap = null;
-    } else if (hasText) {
+    } else if (canSubmit) {
       icon = _c.sending ? Icons.bolt : Icons.arrow_upward;
       onTap = _send;
     } else if (_c.sending) {
@@ -884,32 +917,84 @@ class _ChatPageState extends State<ChatPage> {
           WD.gap8,
         ),
         color: WhaleColors.surface,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: TextField(
-                controller: _input,
-                minLines: 1,
-                maxLines: 6,
-                textInputAction: TextInputAction.newline,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  hintText: canSend
-                      ? (_c.sending ? '插话会在下一步生效' : '和鲸鲸说点什么')
-                      : '引擎未就绪',
-                  isDense: true,
-                  filled: true,
-                  fillColor: WhaleColors.bg,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(28),
-                    borderSide: BorderSide(color: WhaleColors.divider),
-                  ),
+            if (hasImage)
+              Padding(
+                padding: const EdgeInsets.only(bottom: WD.gap8),
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.memory(
+                        _pendingImage!.bytes,
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            const SizedBox(width: 44, height: 44),
+                      ),
+                    ),
+                    const SizedBox(width: WD.gap8),
+                    Text(
+                      '待发送图片',
+                      style: TextStyle(
+                        fontSize: WD.fontAux,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: '移除',
+                      onPressed: () => setState(() => _pendingImage = null),
+                      icon: Icon(
+                        Icons.close,
+                        size: 18,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                IconButton(
+                  tooltip: '添加图片',
+                  onPressed: canSend ? _pickImage : null,
+                  icon: Icon(
+                    Icons.add_photo_alternate_outlined,
+                    size: 22,
+                    color: WhaleColors.blue,
+                  ),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    minLines: 1,
+                    maxLines: 6,
+                    textInputAction: TextInputAction.newline,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: canSend
+                          ? (_c.sending ? '插话会在下一步生效' : '和鲸鲸说点什么')
+                          : '引擎未就绪',
+                      isDense: true,
+                      filled: true,
+                      fillColor: WhaleColors.bg,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(28),
+                        borderSide: BorderSide(color: WhaleColors.divider),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: WD.gap8),
+                IconButton.filled(onPressed: onTap, icon: Icon(icon)),
+              ],
             ),
-            const SizedBox(width: WD.gap8),
-            IconButton.filled(onPressed: onTap, icon: Icon(icon)),
           ],
         ),
       ),
@@ -1042,8 +1127,8 @@ class _QuestionCardState extends State<_QuestionCard> {
 
 /// 平滑吐字：按到达速度追赶目标文本，最少 24 字/秒
 ///
-/// 不用「▍」光标：dsh-Go 的做法是按速率把字吐出来，长停顿只冒一个静点，
-/// 读起来比「整段突然出现 + 竖线闪烁」自然得多
+/// 不用「▍」光标：按速率把字吐出来，长停顿只冒一个静点，
+/// 读起来比「整段突然出现 + 竖线闪烁」自然
 class _PacedText extends StatefulWidget {
   final String text;
   final TextStyle style;

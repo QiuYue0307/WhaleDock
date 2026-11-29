@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../container/container_runner.dart';
+import '../container/engine_daemon.dart';
+import '../container/engine_service.dart';
+import '../container/runtime_env.dart';
 import '../theme.dart';
 
 /// 诊断：执行容器内的 diagnose.sh，只给「能不能干活」的结论
@@ -51,6 +54,29 @@ class _DiagnosePageState extends State<DiagnosePage> {
       final detail = RegExp(r'detail=(.*)$').firstMatch(line)?.group(1) ?? '';
       items.add(_DiagItem(kv['status'] ?? 'warn', kv['label'] ?? '', detail));
     }
+    // 引擎运行方式与上次启动耗时：脚本里拿不到，由应用侧补两条
+    try {
+      final state = (await RuntimeEnv.instance.marker('dsh_state')).trim();
+      items.insert(
+        0,
+        _DiagItem(
+          state == 'running' ? 'ok' : 'warn',
+          '引擎运行方式',
+          '${EngineDaemon.enabled ? '前台服务（可跨界面重连）' : '应用子进程'}'
+              ' · 状态 ${state.isEmpty ? '未知' : state}',
+        ),
+      );
+      items.insert(
+        1,
+        _DiagItem(
+          EngineService.lastStartMs > 0 ? 'ok' : 'warn',
+          '上次启动耗时',
+          EngineService.lastStartMs > 0
+              ? '${EngineService.lastStartMs} ms'
+              : '本次运行尚未启动过引擎',
+        ),
+      );
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _loading = false;
@@ -80,9 +106,10 @@ class _DiagnosePageState extends State<DiagnosePage> {
                 Text(it.label, style: const TextStyle(fontSize: 14)),
                 if (it.detail.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text(it.detail,
-                      style: TextStyle(
-                          fontSize: 11, color: WhaleColors.textGrey)),
+                  Text(
+                    it.detail,
+                    style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+                  ),
                 ],
               ],
             ),
@@ -117,74 +144,94 @@ class _DiagnosePageState extends State<DiagnosePage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.2)),
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.2),
+                  ),
                   SizedBox(height: 10),
-                  Text('正在体检…',
-                      style: TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
+                  Text(
+                    '正在体检…',
+                    style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+                  ),
                 ],
               ),
             )
           : ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (_items.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Material(
-                        color: WhaleColors.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 12),
-                          child: Row(
-                            children: [
-                              Text('正常 $okN',
-                                  style: TextStyle(
-                                      fontSize: 13, color: WhaleColors.ok)),
-                              const SizedBox(width: 14),
-                              Text('注意 $warnN',
-                                  style: TextStyle(
-                                      fontSize: 13, color: WhaleColors.warn)),
-                              const SizedBox(width: 14),
-                              Text('异常 $failN',
-                                  style: TextStyle(
-                                      fontSize: 13, color: WhaleColors.danger)),
-                            ],
-                          ),
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (_items.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Material(
+                      color: WhaleColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              '正常 $okN',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: WhaleColors.ok,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Text(
+                              '注意 $warnN',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: WhaleColors.warn,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Text(
+                              '异常 $failN',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: WhaleColors.danger,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  if (_err.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: WhaleColors.surface,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: SelectableText(_err,
-                          style: const TextStyle(
-                              fontSize: 12, fontFamily: 'monospace')),
-                    ),
-                  if (_items.isNotEmpty)
-                    Material(
+                  ),
+                if (_err.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
                       color: WhaleColors.surface,
                       borderRadius: BorderRadius.circular(12),
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < _items.length; i++) ...[
-                            _row(_items[i]),
-                            if (i != _items.length - 1)
-                              const Divider(
-                                  height: 1, indent: 52, endIndent: 12),
-                          ],
-                        ],
+                    ),
+                    child: SelectableText(
+                      _err,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontFamily: 'monospace',
                       ),
                     ),
-                ],
-              ),
+                  ),
+                if (_items.isNotEmpty)
+                  Material(
+                    color: WhaleColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < _items.length; i++) ...[
+                          _row(_items[i]),
+                          if (i != _items.length - 1)
+                            const Divider(height: 1, indent: 52, endIndent: 12),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

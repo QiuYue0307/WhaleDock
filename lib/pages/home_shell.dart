@@ -22,8 +22,8 @@ import 'workbench_page.dart';
 
 /// 主页外壳：顶部 DSH / 鲸坞 两页，左侧抽屉放余额、会话树与「选项」
 ///
-/// 跟 dsh-Go 学的两条：底部导航换成侧栏（手机竖屏时侧栏不占常驻空间），
-/// 打开应用直接进对话——不再有「先点启动」这一步。
+/// 布局取舍：导航收进侧栏（竖屏不占常驻空间），打开应用直接进对话，
+/// 不再需要「先点启动」这一步。
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 

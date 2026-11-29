@@ -26,6 +26,10 @@ class MainActivity : FlutterActivity() {
 
     private var pendingNotifyResult: MethodChannel.Result? = null
 
+    // 选图：等待系统选择器回传的一次结果
+    private var pendingPickResult: MethodChannel.Result? = null
+    private val pickImageRequest = 2001
+
     // 语音朗读：系统 TTS 引擎（懒创建，第一次朗读时才初始化）
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -40,6 +44,69 @@ class MainActivity : FlutterActivity() {
 
         @Volatile
         var copiedVia: String = ""
+    }
+
+    @Deprecated("Flutter 插件已迁移到 registerForActivityResult，本应用只用系统选择器")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        if (requestCode == pickImageRequest) {
+            val pending = pendingPickResult
+            pendingPickResult = null
+            if (pending == null) return
+            if (resultCode != android.app.Activity.RESULT_OK) {
+                pending.success(null)
+                return
+            }
+            val uri = data?.data
+            if (uri == null) {
+                pending.success(null)
+                return
+            }
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes == null || bytes.isEmpty()) {
+                    pending.success(null)
+                    return
+                }
+                // 图片进对话要 base64 编进消息，超过 12MB 的图会让一条消息大到没有意义
+                if (bytes.size > 12 * 1024 * 1024) {
+                    pending.error("tooLarge", "图片超过 12MB", null)
+                    return
+                }
+                val mime = contentResolver.getType(uri) ?: "image/*"
+                val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                pending.success(
+                    mapOf(
+                        "mime" to mime,
+                        "base64" to encoded
+                    )
+                )
+            } catch (e: Throwable) {
+                pending.error("readFailed", e.message, null)
+            }
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    /// 本应用是否已豁免电池优化（引擎保活的前提）
+    private fun isBatteryExempt(): Boolean {
+        return try {
+            val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+            pm.isIgnoringBatteryOptimizations(packageName)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun batteryLabel(): String = applicationInfo.loadLabel(packageManager).toString()
+
+    private fun startActivityWithPackage() {
+        startActivity(
+            android.content.Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:$packageName")
+            )
+        )
     }
 
     /// 懒创建 TTS 引擎；已创建时直接回当前可用状态
@@ -75,6 +142,33 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+
+        // 选图通道：用系统文件选择器（ACTION_OPEN_DOCUMENT），不需要存储权限
+        MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/picker")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pickImage" -> {
+                        if (pendingPickResult != null) {
+                            result.error("busy", "已有一个选择器在等待结果", null)
+                        } else {
+                            pendingPickResult = result
+                            try {
+                                val intent = android.content.Intent(
+                                    android.content.Intent.ACTION_OPEN_DOCUMENT
+                                ).apply {
+                                    addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                                    type = "image/*"
+                                }
+                                startActivityForResult(intent, pickImageRequest)
+                            } catch (e: Throwable) {
+                                pendingPickResult = null
+                                result.error("pickImage", e.message, null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
 
         // 语音朗读通道
         //
@@ -200,26 +294,84 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "openBatterySettings" -> {
+                        // 先请求「本应用」的电池优化豁免（系统会弹一个只针对鲸坞的确认框），
+                        // 打不开再退到电池优化列表，最后退到应用详情页。
+                        // 只跳列表的话用户还得自己找鲸坞，等于没帮上忙。
+                        val label = batteryLabel()
+                        val tries = listOf(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                android.net.Uri.parse("package:$packageName")
+                            ) to label,
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                            ) to "",
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:$packageName")
+                            ) to ""
+                        )
+                        var lastError: Throwable? = null
+                        var opened = false
+                        for ((intent, hint) in tries) {
+                            try {
+                                if (hint.isNotEmpty()) {
+                                    intent.putExtra("extra_package_name", hint)
+                                }
+                                startActivity(intent)
+                                opened = true
+                                break
+                            } catch (e: Throwable) {
+                                lastError = e
+                            }
+                        }
+                        if (opened) result.success(null)
+                        else result.error("openBatterySettings", lastError?.message, null)
+                    }
+                    "batteryExempt" -> result.success(isBatteryExempt())
+                    "openNotificationSettings" -> {
+                        try {
+                            val intent = android.content.Intent(
+                                android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                            ).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                            startActivity(intent)
+                            result.success(null)
+                        } catch (e: Throwable) {
+                            try {
+                                startActivityWithPackage()
+                                result.success(null)
+                            } catch (e2: Throwable) {
+                                result.error("openNotificationSettings", e2.message, null)
+                            }
+                        }
+                    }
+                    "overlayGranted" -> result.success(android.provider.Settings.canDrawOverlays(this))
+                    "requestOverlay" -> {
                         try {
                             startActivity(
                                 android.content.Intent(
-                                    android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:$packageName")
                                 )
                             )
                             result.success(null)
                         } catch (e: Throwable) {
                             try {
-                                startActivity(
-                                    android.content.Intent(
-                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        android.net.Uri.parse("package:$packageName")
-                                    )
-                                )
+                                startActivityWithPackage()
                                 result.success(null)
                             } catch (e2: Throwable) {
-                                result.error("openBatterySettings", e2.message, null)
+                                result.error("requestOverlay", e2.message, null)
                             }
                         }
+                    }
+                    "engineStart" -> {
+                        // 引擎归前台 Service（独立进程）所有；App 只负责叫它起来
+                        com.whaledock.DshEngineService.start(this)
+                        result.success(null)
+                    }
+                    "engineStop" -> {
+                        com.whaledock.DshEngineService.stop(this)
+                        result.success(null)
                     }
                     "startWork" -> {
                         val title = call.argument<String>("title") ?: "鲸坞正在工作"

@@ -5,12 +5,13 @@ import '../store.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../util/perm.dart';
+import '../widgets/permission_section.dart';
 
 /// 首次启动引导
 ///
-/// 和 dsh-Go 学的两点：一进来先让用户按需授权（通知/电池），同时把耗时的
-/// 运行环境搭建放到后台跑，并一直有文字说明在做什么——用户不需要盯进度条，
-/// 但任何时候都知道「现在在干嘛」。搭建完成才提示可以进入。
+/// 一进来先让用户按需授权（通知/电池），同时把耗时的运行环境搭建放到后台跑，
+/// 并一直有文字说明在做什么：用户不需要盯进度条，但任何时候都知道当前进度。
+/// 搭建完成才提示可以进入。
 class OnboardingPage extends StatefulWidget {
   final VoidCallback onDone;
 
@@ -21,7 +22,6 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  bool _notify = false;
   bool _built = false;
   bool _ready = false;
   bool _busy = false;
@@ -31,8 +31,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
   @override
   void initState() {
     super.initState();
-    // 一进来就开始搭建：与 dsh-Go 一致——用户还在看权限说明时，
-    // 运行环境已经在后台展开，搭好就能直接进，不用再等一次
+    // 一进来就开始搭建：用户还在看权限说明时，运行环境已经在后台展开，
+    // 搭好就能直接进，不用再等一次
     _refresh().then((_) {
       if (!mounted) return;
       if (!_ready) _build();
@@ -40,20 +40,13 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Future<void> _refresh() async {
-    final notify = await Perm.notifyGranted();
     final built = await Store.runtimeBuilt();
     final ready = await RuntimeEnv.instance.ready();
     if (!mounted) return;
     setState(() {
-      _notify = notify;
       _built = built;
       _ready = ready;
     });
-  }
-
-  Future<void> _askNotify() async {
-    await Perm.requestNotify();
-    await _refresh();
   }
 
   /// 搭建顺序与首页卡片一致：展开 → 自检 → 写「已搭建」标记
@@ -174,25 +167,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             const SizedBox(height: WD.gap24),
             _card(
               title: '权限',
-              children: [
-                _permissionRow(
-                  icon: Icons.notifications_none,
-                  title: '通知',
-                  subtitle: _notify ? '已允许：任务完成与出错时通知' : '允许后，搭建完成、引擎退出时能收到提醒',
-                  done: _notify,
-                  actionLabel: _notify ? '已允许' : '允许',
-                  onTap: _notify ? null : _askNotify,
-                ),
-                Divider(height: 1, color: WhaleColors.divider),
-                _permissionRow(
-                  icon: Icons.battery_saver_outlined,
-                  title: '电池与后台',
-                  subtitle: '把鲸坞设为不受限制，引擎才不会被系统杀掉',
-                  done: false,
-                  actionLabel: '去设置',
-                  onTap: Perm.openBatterySettings,
-                ),
-              ],
+              children: const [PermissionSection(card: false)],
             ),
             const SizedBox(height: WD.cardGap),
             _card(
@@ -317,59 +292,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
           ),
           ...children,
-        ],
-      ),
-    );
-  }
-
-  Widget _permissionRow({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool done,
-    required String actionLabel,
-    VoidCallback? onTap,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: WhaleColors.blue),
-          const SizedBox(width: WD.gap12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: WD.fontBody,
-                    fontWeight: FontWeight.w600,
-                    color: WhaleColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: WD.fontAux,
-                    color: WhaleColors.textGrey,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: WD.gap8),
-          TextButton(
-            onPressed: onTap,
-            child: Text(
-              done ? '已完成' : actionLabel,
-              style: TextStyle(
-                fontSize: WD.fontAux,
-                color: done ? WhaleColors.ok : WhaleColors.blue,
-              ),
-            ),
-          ),
         ],
       ),
     );

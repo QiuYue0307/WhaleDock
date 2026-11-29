@@ -30,16 +30,56 @@ class Perm {
     } catch (_) {}
   }
 
-  /// 电池优化列表：部分 ROM 打不开就退回应用详情页
-  static Future<void> openBatterySettings() async {
+  /// 请求「本应用」的电池优化豁免
+  ///
+  /// 原生侧按顺序尝试：只针对鲸坞的豁免确认框 → 电池优化列表 → 应用详情页。
+  /// 不再直接跳「所有应用」的列表，免得用户还要自己找鲸坞。
+  static Future<void> requestBatteryExempt() async {
     try {
       await _ch.invokeMethod<void>('openBatterySettings');
     } catch (_) {
       try {
         await launchUrl(
-            Uri.parse('package:${Platform.isAndroid ? 'com.whaledock' : ''}'));
+          Uri.parse('package:${Platform.isAndroid ? 'com.whaledock' : ''}'),
+        );
       } catch (_) {}
     }
+  }
+
+  /// 兼容旧调用名
+  static Future<void> openBatterySettings() => requestBatteryExempt();
+
+  /// 本应用是否已豁免电池优化；引擎保活的前提
+  static Future<bool> batteryExempt() async {
+    try {
+      final v = await _ch.invokeMethod<bool>('batteryExempt');
+      return v ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 本应用的通知设置页（不是「所有应用」的通知列表）
+  static Future<void> openNotificationSettings() async {
+    try {
+      await _ch.invokeMethod<void>('openNotificationSettings');
+    } catch (_) {}
+  }
+
+  /// 悬浮窗权限：宠物在 App 外显示、引擎保活提示都需要
+  static Future<bool> overlayGranted() async {
+    try {
+      final v = await _ch.invokeMethod<bool>('overlayGranted');
+      return v ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> requestOverlay() async {
+    try {
+      await _ch.invokeMethod<void>('requestOverlay');
+    } catch (_) {}
   }
 
   /// 任务开始：起前台服务，切后台也不会被冻结
