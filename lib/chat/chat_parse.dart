@@ -24,6 +24,24 @@ String partsTextOfType(Object? content, String type) {
   return buf.toString().trim();
 }
 
+/// 解析 todo/write 事件里的待办列表
+List<TodoItemLite> parseTodos(Object? raw) {
+  if (raw is! List) return const [];
+  final out = <TodoItemLite>[];
+  for (final t in raw) {
+    if (t is! Map) continue;
+    final content = t['content']?.toString() ?? '';
+    if (content.isEmpty) continue;
+    out.add(
+      TodoItemLite(
+        content: content,
+        status: t['status']?.toString() ?? 'pending',
+      ),
+    );
+  }
+  return out;
+}
+
 /// 解析 session/modelCatalog 的返回：供应商分组 → 扁平模型列表
 List<ModelOption> parseModelCatalog(Map<String, dynamic> raw) {
   final groups = (raw['groups'] as List?) ?? const [];

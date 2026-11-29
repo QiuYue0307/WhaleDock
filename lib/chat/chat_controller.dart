@@ -203,6 +203,10 @@ class ChatController extends ChangeNotifier {
 
   /// 输入框上方的状态：计划模式、待办、目标
   bool planMode = false;
+
+  /// 最近一次回复的 token 用量（引擎给了才有）
+  int inputTokens = 0;
+  int outputTokens = 0;
   List<TodoItemLite> todos = [];
   String goalObjective = '';
   String goalPhase = '';
@@ -399,6 +403,21 @@ class ChatController extends ChangeNotifier {
     await openSession(parentSessionId);
   }
 
+  /// 读会话投影：统计与轮次大纲（对话详情用）
+  Future<Map<String, dynamic>> loadProjections() async {
+    final conn = _conn;
+    if (conn == null || sessionId.isEmpty) return const {};
+    try {
+      final r = await conn.call('session/projections', {
+        'request': {'sessionId': sessionId},
+      });
+      final value = r['values'];
+      return value is Map<String, dynamic> ? value : const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// 重命名当前会话
   Future<bool> renameSession(String newTitle) async {
     final conn = _conn;
@@ -582,18 +601,8 @@ class ChatController extends ChangeNotifier {
         _addTool(d, true);
         break;
       case 'todo/write':
-        final list = d['todos'];
-        if (list is List) {
-          todos = [
-            for (final t in list)
-              if (t is Map)
-                TodoItemLite(
-                  content: t['content']?.toString() ?? '',
-                  status: t['status']?.toString() ?? 'pending',
-                ),
-          ];
-          _notify();
-        }
+        todos = parseTodos(d['todos']);
+        _notify();
         break;
       case 'goal/change':
         final op = d['operation']?.toString() ?? '';
@@ -753,6 +762,11 @@ class ChatController extends ChangeNotifier {
   }
 
   void _addAssistant(Map<String, dynamic> data) {
+    final usage = data['usage'];
+    if (usage is Map) {
+      inputTokens = (usage['inputTokens'] as num?)?.toInt() ?? inputTokens;
+      outputTokens = (usage['outputTokens'] as num?)?.toInt() ?? outputTokens;
+    }
     var text = '';
     var reasoning = '';
     final message = data['message'];

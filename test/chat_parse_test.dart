@@ -57,4 +57,22 @@ void main() {
     expect(out.first.defaultEffort, 'high');
     expect(out.last.efforts, isEmpty);
   });
+
+  test('parseTodos 过滤无内容项并按状态解析', () {
+    final raw = [
+      {'content': '写测试', 'status': 'in_progress'},
+      {'content': '', 'status': 'pending'},
+      {'content': '发布', 'status': 'completed'},
+    ];
+    final out = parseTodos(raw);
+    expect(out.length, 2);
+    expect(out.first.content, '写测试');
+    expect(out.first.active, isTrue);
+    expect(out.last.done, isTrue);
+  });
+
+  test('parseTodos 对非列表返回空', () {
+    expect(parseTodos(null), isEmpty);
+    expect(parseTodos({'x': 1}), isEmpty);
+  });
 }
