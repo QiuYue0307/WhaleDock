@@ -21,6 +21,7 @@ import 'task_dialog.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'pty_terminal_page.dart';
+import 'chat_page.dart';
 import '../runner.dart';
 import '../theme.dart';
 
@@ -58,6 +59,7 @@ class _DshPageState extends State<DshPage> {
 
   /// 中止前的启动已用时间，用于「已中止」弹窗
   Duration _abortElapsed = Duration.zero;
+
   /// 附加服务（QQ / AstrBot）状态：直接读 app-runtime 下的状态标记，不跑脚本
   List<ServiceStatus> _extras = [];
   bool _loading = true;
@@ -126,7 +128,9 @@ class _DshPageState extends State<DshPage> {
   @override
   void initState() {
     super.initState();
-    RuntimeEnv.instance.trace('DshPage initState（hash=${identityHashCode(this)}）');
+    RuntimeEnv.instance.trace(
+      'DshPage initState（hash=${identityHashCode(this)}）',
+    );
     // 更新状态是全局的说法，不是某个页面实例的：页面重建后第一帧就正确
     RuntimeEnv.updateDeclined.addListener(_onUpdateState);
     RuntimeEnv.updateRunning.addListener(_onUpdateState);
@@ -166,10 +170,8 @@ class _DshPageState extends State<DshPage> {
         builder: (ctx) => AlertDialog(
           title: Text(envDiff ? '检测到环境差异' : '检测到版本更新'),
           content: Text(
-            (envDiff
-                    ? '当前运行环境与随包版本不一致，需重新铺设。'
-                    : '当前运行环境有新版本可用。')
-                + '约需 1-3 分钟，占用约 1 GB 空间，期间请保持应用在前台。',
+            (envDiff ? '当前运行环境与随包版本不一致，需重新铺设。' : '当前运行环境有新版本可用。') +
+                '约需 1-3 分钟，占用约 1 GB 空间，期间请保持应用在前台。',
             style: const TextStyle(fontSize: 13, height: 1.5),
           ),
           actions: [
@@ -264,25 +266,28 @@ class _DshPageState extends State<DshPage> {
         }
       }
 
-      final qqInstalled = await Directory('$home/napcat').exists() ||
+      final qqInstalled =
+          await Directory('$home/napcat').exists() ||
           await Directory('$home/lagrange').exists() ||
           await Directory('$home/LLBot').exists();
       if (qqInstalled) {
         final provider = await mark('.qq_provider');
         final state = await mark('.qq_state');
-        extras.add(ServiceStatus(
-          id: 'qq',
-          name: provider == 'napcat'
-              ? 'NapCat'
-              : (provider == 'snowluma' ? 'SnowLuma' : 'QQ 协议端'),
-          installed: true,
-          running: state == 'running',
-          pid: 0,
-          rss: 0,
-          ports: const [],
-          size: 0,
-          marker: state,
-        ));
+        extras.add(
+          ServiceStatus(
+            id: 'qq',
+            name: provider == 'napcat'
+                ? 'NapCat'
+                : (provider == 'snowluma' ? 'SnowLuma' : 'QQ 协议端'),
+            installed: true,
+            running: state == 'running',
+            pid: 0,
+            rss: 0,
+            ports: const [],
+            size: 0,
+            marker: state,
+          ),
+        );
       }
       // AI 服务：llama.cpp（清单驱动；运行阶段由 ServiceManager 事件决定）
       // webui_port 落在 $HOME/.whaledock（dsh.json 的 state.dir），不在脚本目录
@@ -290,32 +295,37 @@ class _DshPageState extends State<DshPage> {
       _lastPort = int.tryParse(portRaw) ?? 0;
       final llamaState = await mark('.ai_llama_state');
       if (llamaState.isNotEmpty) {
-        extras.add(ServiceStatus(
-          id: 'llama',
-          name: 'llama.cpp',
-          installed: true,
-          running: ServiceManager.instance.phaseOf('llama') ==
-              ServicePhase.running,
-          pid: 0,
-          rss: 0,
-          ports: const [],
-          size: 0,
-          marker: llamaState,
-        ));
+        extras.add(
+          ServiceStatus(
+            id: 'llama',
+            name: 'llama.cpp',
+            installed: true,
+            running:
+                ServiceManager.instance.phaseOf('llama') ==
+                ServicePhase.running,
+            pid: 0,
+            rss: 0,
+            ports: const [],
+            size: 0,
+            marker: llamaState,
+          ),
+        );
       }
       if (await File('$home/AstrBot/main.py').exists()) {
         final state = await mark('.astrbot_state');
-        extras.add(ServiceStatus(
-          id: 'astrbot',
-          name: 'AstrBot',
-          installed: true,
-          running: state == 'running',
-          pid: 0,
-          rss: 0,
-          ports: const [],
-          size: 0,
-          marker: state,
-        ));
+        extras.add(
+          ServiceStatus(
+            id: 'astrbot',
+            name: 'AstrBot',
+            installed: true,
+            running: state == 'running',
+            pid: 0,
+            rss: 0,
+            ports: const [],
+            size: 0,
+            marker: state,
+          ),
+        );
       }
     } catch (_) {}
     if (!mounted) return;
@@ -338,8 +348,10 @@ class _DshPageState extends State<DshPage> {
   Future<void> _autoInit({bool fromLaunch = false}) {
     final inflight = _initFuture;
     if (inflight != null) {
-      RuntimeEnv.instance.trace('搭建已在执行中，忽略本次触发'
-          '（fromLaunch=$fromLaunch）');
+      RuntimeEnv.instance.trace(
+        '搭建已在执行中，忽略本次触发'
+        '（fromLaunch=$fromLaunch）',
+      );
       return inflight;
     }
     RuntimeEnv.instance.trace('开始搭建流程（fromLaunch=$fromLaunch）');
@@ -478,8 +490,10 @@ class _DshPageState extends State<DshPage> {
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
           title: const Text('运行环境已更新'),
-          content: const Text('运行环境已更新到当前版本，可以正常启动引擎',
-              style: TextStyle(fontSize: 13, height: 1.5)),
+          content: const Text(
+            '运行环境已更新到当前版本，可以正常启动引擎',
+            style: TextStyle(fontSize: 13, height: 1.5),
+          ),
           actions: [
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop(),
@@ -664,12 +678,12 @@ class _DshPageState extends State<DshPage> {
         builder: (ctx, setLocal) => AlertDialog(
           title: Row(
             children: [
-              Icon(ok ? Icons.check_circle : Icons.error,
-                  color: ok ? WhaleColors.ok : WhaleColors.danger),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(ok ? '运行环境已就绪' : '运行环境搭建失败'),
+              Icon(
+                ok ? Icons.check_circle : Icons.error,
+                color: ok ? WhaleColors.ok : WhaleColors.danger,
               ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(ok ? '运行环境已就绪' : '运行环境搭建失败')),
             ],
           ),
           content: SizedBox(
@@ -680,8 +694,7 @@ class _DshPageState extends State<DshPage> {
               children: [
                 Text(
                   ok ? '可以开始部署 DSH 引擎' : '可查看详情定位原因，或重试一次',
-                  style: TextStyle(
-                      fontSize: 13, color: WhaleColors.textGrey),
+                  style: TextStyle(fontSize: 13, color: WhaleColors.textGrey),
                 ),
                 if (!ok && log.trim().isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -712,7 +725,9 @@ class _DshPageState extends State<DshPage> {
             if (!ok && log.trim().isNotEmpty)
               TextButton.icon(
                 onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: maskSecrets(log)));
+                  await Clipboard.setData(
+                    ClipboardData(text: maskSecrets(log)),
+                  );
                   setLocal(() {});
                   if (mounted) _toast('已复制日志');
                 },
@@ -737,6 +752,13 @@ class _DshPageState extends State<DshPage> {
   }
 
   /// 改默认端口：写入 Store 与 .whaledock/port，下次启动从该端口起（被占自动顺延）
+  /// 打开原生对话页：直接连本机引擎，不经过工作台的 WebView
+  void _openChat() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ChatPage()));
+  }
+
   Future<void> _editDefaultPort() async {
     final current = await Store.defaultPort();
     if (!mounted) return;
@@ -754,23 +776,30 @@ class _DshPageState extends State<DshPage> {
               decoration: const InputDecoration(hintText: '3081'),
             ),
             const SizedBox(height: 8),
-            Text('范围 1024-65535；被占用时从该端口起自动顺延，卡片与工作台显示实际端口',
-                style: TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
+            Text(
+              '范围 1024-65535；被占用时从该端口起自动顺延，卡片与工作台显示实际端口',
+              style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+            ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
           FilledButton(
             onPressed: () {
               final n = int.tryParse(controller.text.trim());
               if (n == null || n < 1024 || n > 65535) {
                 ScaffoldMessenger.of(ctx)
                   ..removeCurrentSnackBar()
-                  ..showSnackBar(const SnackBar(
-                    content: Text('端口需在 1024-65535 之间'),
-                    duration: Duration(milliseconds: 1400),
-                    behavior: SnackBarBehavior.floating,
-                  ));
+                  ..showSnackBar(
+                    const SnackBar(
+                      content: Text('端口需在 1024-65535 之间'),
+                      duration: Duration(milliseconds: 1400),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
                 return;
               }
               Navigator.pop(ctx, n);
@@ -804,11 +833,13 @@ class _DshPageState extends State<DshPage> {
     if (key.isEmpty && mounted) {
       ScaffoldMessenger.of(context)
         ..removeCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
-          content: Text('尚未配置 API Key，可在「选项 → 账户」填写，否则部署后无法对话'),
-          duration: Duration(milliseconds: 2600),
-          behavior: SnackBarBehavior.floating,
-        ));
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('尚未配置 API Key，可在「选项 → 账户」填写，否则部署后无法对话'),
+            duration: Duration(milliseconds: 2600),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
     }
     await _runTask('部署 DSH', widget.runner.deploy, kind: _TaskKind.deploy);
     if (!mounted) return;
@@ -844,8 +875,10 @@ class _DshPageState extends State<DshPage> {
       if (mounted) setState(() {});
     });
     RealRunner.onLog = (chunk) {
-      final lines =
-          chunk.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty);
+      final lines = chunk
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty);
       if (lines.isEmpty) return;
       final last = lines.last;
       if (!mounted) return;
@@ -853,11 +886,7 @@ class _DshPageState extends State<DshPage> {
       setState(() => _taskLine = last);
     };
     // 动作本身抛异常时也要收尾，否则界面会一直停在「正在执行」且无法再发起任务
-    var result = TaskResult(
-      ok: false,
-      title: '$title 失败',
-      message: '任务未执行完成',
-    );
+    var result = TaskResult(ok: false, title: '$title 失败', message: '任务未执行完成');
     try {
       result = await action();
     } catch (e) {
@@ -873,8 +902,7 @@ class _DshPageState extends State<DshPage> {
     // 无论页面是否还在（用户可能已切走/销毁），前台服务和常驻通知都必须在任务结束时撤掉，
     // 否则会永久泄漏在通知栏并持续耗电
     Perm.stopWork();
-    Perm.notifyDone('鲸鲸已工作完毕',
-        result.ok ? '$title 完成' : '$title 失败');
+    Perm.notifyDone('鲸鲸已工作完毕', result.ok ? '$title 完成' : '$title 失败');
     if (!mounted) return;
     _taskTicker?.cancel();
     final elapsed = _taskStart == null
@@ -898,14 +926,19 @@ class _DshPageState extends State<DshPage> {
       _task = _TaskKind.none;
     });
     // 先弹结果再刷新：刷新要走运行环境查询，放在弹窗之前会让人以为「执行完卡住了」
-    await TaskResultDialog.show(context, result,
-        onRetry: () => _runTask(title, action));
+    await TaskResultDialog.show(
+      context,
+      result,
+      onRetry: () => _runTask(title, action),
+    );
     if (!mounted) return;
     // 弹窗关闭后刷新：部署刚完成时 status.sh 可能还没反映出最新状态
     await _reload();
     if (!mounted) return;
     // 状态查询本身可能失败，部署成功时按宿主侧标记立即点亮「启动」
-    if (title.contains('部署') && await RuntimeEnv.instance.deployed() && mounted) {
+    if (title.contains('部署') &&
+        await RuntimeEnv.instance.deployed() &&
+        mounted) {
       setState(() => _deployed = true);
     }
   }
@@ -941,15 +974,19 @@ class _DshPageState extends State<DshPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('停止 DSH 引擎'),
-        content: const Text('停止后正在进行的对话会中断，需要重新启动才能继续。',
-            style: TextStyle(fontSize: 13, height: 1.5)),
+        content: const Text(
+          '停止后正在进行的对话会中断，需要重新启动才能继续。',
+          style: TextStyle(fontSize: 13, height: 1.5),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('停止')),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('停止'),
+          ),
         ],
       ),
     );
@@ -1039,91 +1076,98 @@ class _DshPageState extends State<DshPage> {
     return Stack(
       children: [
         ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        children: [
-          // 标题区：右上角三横条，把资源、终端这些收进去，页面只留主线
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('鲸坞',
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          children: [
+            // 标题区：右上角三横条，把资源、终端这些收进去，页面只留主线
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '鲸坞',
                         style: TextStyle(
-                            fontSize: 26, fontWeight: FontWeight.w700)),
-                    SizedBox(height: 4),
-                    Text('把鲸鲸和她的伙伴们放进一个坞里',
-                        style:
-                            TextStyle(fontSize: 13, color: WhaleColors.textGrey)),
-                  ],
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        '把鲸鲸和她的伙伴们放进一个坞里',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              _MenuButton(
-                onResources: widget.onOpenResources,
-                onTerminal: () => _showTerminalHint(context),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-
-          if (_showBuildEntry) ...[
-            _buildEntryCard(),
-            const SizedBox(height: 12),
-          ],
-          if (_showUpdateEntry) ...[
-            _updateEntryCard(),
-            const SizedBox(height: 12),
-          ],
-          if (_showInitCard) ...[
-            _initCard(),
-            const SizedBox(height: 12),
-          ],
-
-          _HeroCard(
-            installed: installed,
-            running: running,
-            version: _deployed ? RuntimeEnv.dshVersion : '',
-            loading: _loading,
-            busy: _busy,
-            busyText: _busyText,
-            taskLine: _taskLine,
-            elapsed: _taskElapsedText,
-            port: EngineService.instance.port,
-            lastPort: _lastPort,
-            onDeploy: _deployWithKeyCheck,
-            onStart: _startEngine,
-            onStop: _stopEngine,
-            starting: _phase == EnginePhase.starting,
-            onAbort: _abortEngine,
-            onWorkbench: widget.onOpenWorkbench,
-            onEditPort: _editDefaultPort,
-          ),
-
-          if (extras.isNotEmpty) ...[
+                _MenuButton(
+                  onResources: widget.onOpenResources,
+                  onTerminal: () => _showTerminalHint(context),
+                ),
+              ],
+            ),
             const SizedBox(height: 20),
-            const Text('附加服务',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            for (final s in extras)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _ServiceTile(
-                  status: s,
-                  onToggle: () => _toggleService(s),
-                  onOpenWebUi: () => _openServiceWebUi(s),
-                ),
+
+            if (_showBuildEntry) ...[
+              _buildEntryCard(),
+              const SizedBox(height: 12),
+            ],
+            if (_showUpdateEntry) ...[
+              _updateEntryCard(),
+              const SizedBox(height: 12),
+            ],
+            if (_showInitCard) ...[_initCard(), const SizedBox(height: 12)],
+
+            _HeroCard(
+              installed: installed,
+              running: running,
+              version: _deployed ? RuntimeEnv.dshVersion : '',
+              loading: _loading,
+              busy: _busy,
+              busyText: _busyText,
+              taskLine: _taskLine,
+              elapsed: _taskElapsedText,
+              port: EngineService.instance.port,
+              lastPort: _lastPort,
+              onDeploy: _deployWithKeyCheck,
+              onStart: _startEngine,
+              onStop: _stopEngine,
+              starting: _phase == EnginePhase.starting,
+              onAbort: _abortEngine,
+              onWorkbench: widget.onOpenWorkbench,
+              onChat: _openChat,
+              onEditPort: _editDefaultPort,
+            ),
+
+            if (extras.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              const Text(
+                '附加服务',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
               ),
+              const SizedBox(height: 8),
+              for (final s in extras)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _ServiceTile(
+                    status: s,
+                    onToggle: () => _toggleService(s),
+                    onOpenWebUi: () => _openServiceWebUi(s),
+                  ),
+                ),
+            ],
+            // 底部留白：避免最后一张卡片被右下角的鲸鲸压住
+            const SizedBox(height: 72),
           ],
-          // 底部留白：避免最后一张卡片被右下角的鲸鲸压住
-          const SizedBox(height: 72),
-        ],
-      ),
+        ),
         // 常驻鲸鲸：自己管位置（可拖拽 + 吸附）
       ],
     );
   }
-
 
   Future<void> _toggleService(ServiceStatus s) async {
     if (_busy) return;
@@ -1162,37 +1206,35 @@ class _DshPageState extends State<DshPage> {
     final script = s.id == 'qq'
         ? 'qqbot.sh'
         : (s.id == 'astrbot'
-            ? 'astrbot.sh'
-            : (s.id == 'llama' ? 'llama.sh' : 'start.sh'));
+              ? 'astrbot.sh'
+              : (s.id == 'llama' ? 'llama.sh' : 'start.sh'));
     final action = s.running ? 'stop' : 'start';
     final engine = await Store.engine();
     final gh = await Store.ghProxy();
     final env = gh.isEmpty ? '' : 'WHALEDOCK_GH_PROXY=$gh ';
     final extra = s.id == 'qq' ? 'WHALEDOCK_QQ_PROVIDER=$engine ' : '';
-    await _runTask(
-      '${s.running ? '停止' : '启动'} ${s.name}',
-      () async {
-        final r = await ContainerRunner.instance.run(
-          '${env}${extra}cd \$FILES_DIR/app-runtime && bash $script $action',
-          timeout: const Duration(minutes: 10),
-          onChunk: RealRunner.onLog,
-        );
-        final failed = !r.ok || r.output.contains('[失败]');
-        if (!failed) {
-          EngineService.instance.envTick.value++;
-          await _reload();
-        }
-        await LogArchive.save(
-            s.id, s.running ? 'stop' : 'start', r.output);
-        await LogArchive.prune();
-        return TaskResult(
-          ok: !failed,
-          title: failed ? '${s.name} ${s.running ? '停止' : '启动'}失败' : '${s.name} 已${s.running ? '停止' : '启动'}',
-          message: failed ? '详见下方日志' : '完成',
-          log: r.output,
-        );
-      },
-    );
+    await _runTask('${s.running ? '停止' : '启动'} ${s.name}', () async {
+      final r = await ContainerRunner.instance.run(
+        '${env}${extra}cd \$FILES_DIR/app-runtime && bash $script $action',
+        timeout: const Duration(minutes: 10),
+        onChunk: RealRunner.onLog,
+      );
+      final failed = !r.ok || r.output.contains('[失败]');
+      if (!failed) {
+        EngineService.instance.envTick.value++;
+        await _reload();
+      }
+      await LogArchive.save(s.id, s.running ? 'stop' : 'start', r.output);
+      await LogArchive.prune();
+      return TaskResult(
+        ok: !failed,
+        title: failed
+            ? '${s.name} ${s.running ? '停止' : '启动'}失败'
+            : '${s.name} 已${s.running ? '停止' : '启动'}',
+        message: failed ? '详见下方日志' : '完成',
+        log: r.output,
+      );
+    });
   }
 
   /// 附加服务的 WebUI：NapCat 6099、SnowLuma 5099、AstrBot 6185
@@ -1221,11 +1263,13 @@ class _DshPageState extends State<DshPage> {
   void _toast(String msg) {
     final m = ScaffoldMessenger.of(context);
     m.removeCurrentSnackBar();
-    m.showSnackBar(SnackBar(
-      content: Text(msg),
-      duration: const Duration(milliseconds: 1400),
-      behavior: SnackBarBehavior.floating,
-    ));
+    m.showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        duration: const Duration(milliseconds: 1400),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Future<void> _runSmokeTest(BuildContext context) async {
@@ -1257,8 +1301,10 @@ class _DshPageState extends State<DshPage> {
       builder: (_) => AlertDialog(
         title: Row(
           children: [
-            Icon(result.ok ? Icons.check_circle : Icons.error,
-                color: result.ok ? WhaleColors.ok : WhaleColors.danger),
+            Icon(
+              result.ok ? Icons.check_circle : Icons.error,
+              color: result.ok ? WhaleColors.ok : WhaleColors.danger,
+            ),
             const SizedBox(width: 8),
             Text(result.ok ? (ready ? '运行环境就绪' : '前缀可用，运行时未展开') : '运行环境不可用'),
           ],
@@ -1268,7 +1314,11 @@ class _DshPageState extends State<DshPage> {
           child: SingleChildScrollView(
             child: SelectableText(
               report,
-              style: const TextStyle(fontSize: 11, fontFamily: 'monospace', height: 1.5),
+              style: const TextStyle(
+                fontSize: 11,
+                fontFamily: 'monospace',
+                height: 1.5,
+              ),
             ),
           ),
         ),
@@ -1279,11 +1329,13 @@ class _DshPageState extends State<DshPage> {
               if (!context.mounted) return;
               ScaffoldMessenger.of(context)
                 ..removeCurrentSnackBar()
-                ..showSnackBar(const SnackBar(
-                  content: Text('已复制自检报告'),
-                  duration: Duration(milliseconds: 1200),
-                  behavior: SnackBarBehavior.floating,
-                ));
+                ..showSnackBar(
+                  const SnackBar(
+                    content: Text('已复制自检报告'),
+                    duration: Duration(milliseconds: 1200),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
             },
             icon: const Icon(Icons.copy, size: 16),
             label: const Text('复制报告'),
@@ -1321,12 +1373,13 @@ class _DshPageState extends State<DshPage> {
         padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
         child: Row(
           children: [
-            Icon(Icons.system_update_alt,
-                size: 18, color: WhaleColors.blue),
+            Icon(Icons.system_update_alt, size: 18, color: WhaleColors.blue),
             const SizedBox(width: 8),
             Expanded(
-              child: Text('运行环境有新版本可用',
-                  style: TextStyle(fontSize: 12, color: WhaleColors.textGrey)),
+              child: Text(
+                '运行环境有新版本可用',
+                style: TextStyle(fontSize: 12, color: WhaleColors.textGrey),
+              ),
             ),
             TextButton(
               onPressed: _manualUpdate,
@@ -1368,12 +1421,13 @@ class _DshPageState extends State<DshPage> {
         padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
         child: Row(
           children: [
-            Icon(Icons.inventory_2_outlined,
-                size: 18, color: WhaleColors.blue),
+            Icon(Icons.inventory_2_outlined, size: 18, color: WhaleColors.blue),
             const SizedBox(width: 8),
             Expanded(
-              child: Text('运行环境尚未搭建，搭建完成后才能部署 DSH 引擎',
-                  style: TextStyle(fontSize: 12, color: WhaleColors.textGrey)),
+              child: Text(
+                '运行环境尚未搭建，搭建完成后才能部署 DSH 引擎',
+                style: TextStyle(fontSize: 12, color: WhaleColors.textGrey),
+              ),
             ),
             TextButton(
               onPressed: _autoInit,
@@ -1407,8 +1461,11 @@ class _DshPageState extends State<DshPage> {
           children: [
             Row(
               children: [
-                Icon(err == null ? Icons.auto_awesome : Icons.error_outline,
-                    size: 18, color: color),
+                Icon(
+                  err == null ? Icons.auto_awesome : Icons.error_outline,
+                  size: 18,
+                  color: color,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1435,15 +1492,21 @@ class _DshPageState extends State<DshPage> {
                 child: const LinearProgressIndicator(minHeight: 3),
               ),
               const SizedBox(height: 8),
-              Text('首次启动搭建运行环境中，完成后不再重复',
-                  style: TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
+              Text(
+                '首次启动搭建运行环境中，完成后不再重复',
+                style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+              ),
             ] else
               Row(
                 children: [
                   Expanded(
-                    child: Text(hint,
-                        style: TextStyle(
-                            fontSize: 11, color: WhaleColors.textGrey)),
+                    child: Text(
+                      hint,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
                   ),
                   TextButton(
                     onPressed: () => _runSmokeTest(context),
@@ -1463,9 +1526,12 @@ class _DshPageState extends State<DshPage> {
   }
 
   void _showTerminalHint(BuildContext context) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => PtyTerminalPage(onBack: () => Navigator.of(context).pop()),
-    ));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            PtyTerminalPage(onBack: () => Navigator.of(context).pop()),
+      ),
+    );
   }
 }
 
@@ -1495,6 +1561,9 @@ class _HeroCard extends StatelessWidget {
   final VoidCallback onStop;
   final VoidCallback onWorkbench;
 
+  /// 打开原生对话页
+  final VoidCallback onChat;
+
   /// 改默认端口（卡片右上角入口）
   final VoidCallback onEditPort;
 
@@ -1515,6 +1584,7 @@ class _HeroCard extends StatelessWidget {
     required this.onStart,
     required this.onStop,
     required this.onWorkbench,
+    required this.onChat,
     required this.onEditPort,
   });
 
@@ -1580,9 +1650,7 @@ class _HeroCard extends StatelessWidget {
         child: Stack(
           children: [
             // 动态等高线背景：运行中流动、停止时静止（静止图样仍保留层次）
-            Positioned.fill(
-              child: _CardContours(active: running || starting),
-            ),
+            Positioned.fill(child: _CardContours(active: running || starting)),
             Padding(
               // 内容整体上移 2px，视觉重心更靠上
               padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
@@ -1593,34 +1661,45 @@ class _HeroCard extends StatelessWidget {
                     children: [
                       Icon(Icons.waves, color: Colors.white, size: 20),
                       const SizedBox(width: 8),
-                      Text('DSH',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.5)),
+                      Text(
+                        'DSH',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
                       const Spacer(),
                       // 端口全状态显示：只写数字。停着的时候用上次的端口（记号里留着），
                       // 不能因为 EngineService.port 归零就不显示
                       if (portText.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(right: 2),
-                          child: Text(portText,
-                              style: TextStyle(
-                                  color: Colors.white.withOpacity(0.75),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.5)),
+                          child: Text(
+                            portText,
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.75),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
                         ),
                       IconButton(
                         onPressed: onEditPort,
-                        icon: const Icon(Icons.settings_ethernet,
-                            color: Colors.white70, size: 18),
+                        icon: const Icon(
+                          Icons.settings_ethernet,
+                          color: Colors.white70,
+                          size: 18,
+                        ),
                         tooltip: '默认端口',
                         visualDensity: VisualDensity.compact,
                         padding: EdgeInsets.zero,
-                        constraints:
-                            const BoxConstraints(minWidth: 26, minHeight: 26),
+                        constraints: const BoxConstraints(
+                          minWidth: 26,
+                          minHeight: 26,
+                        ),
                       ),
                       if (busy)
                         const SizedBox(
@@ -1638,7 +1717,9 @@ class _HeroCard extends StatelessWidget {
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.18),
                           borderRadius: BorderRadius.circular(20),
@@ -1659,23 +1740,25 @@ class _HeroCard extends StatelessWidget {
                             const SizedBox(width: 7),
                             AnimatedSwitcher(
                               duration: const Duration(milliseconds: 240),
-                              transitionBuilder: (child, anim) => FadeTransition(
-                                opacity: anim,
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin: const Offset(0, 0.25),
-                                    end: Offset.zero,
-                                  ).animate(anim),
-                                  child: child,
-                                ),
-                              ),
+                              transitionBuilder: (child, anim) =>
+                                  FadeTransition(
+                                    opacity: anim,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(0, 0.25),
+                                        end: Offset.zero,
+                                      ).animate(anim),
+                                      child: child,
+                                    ),
+                                  ),
                               child: Text(
                                 label,
                                 key: ValueKey(label),
                                 style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600),
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ],
@@ -1683,9 +1766,13 @@ class _HeroCard extends StatelessWidget {
                       ),
                       if (version.isNotEmpty) ...[
                         const SizedBox(width: 8),
-                        Text(version,
-                            style: const TextStyle(
-                                color: Colors.white70, fontSize: 11)),
+                        Text(
+                          version,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                          ),
+                        ),
                       ],
                     ],
                   ),
@@ -1695,36 +1782,39 @@ class _HeroCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(right: kWhaleReserve),
                     child: SizedBox(
-                    height: slotsH,
-                    child: (starting || busy)
-                        ? Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(3),
-                                child: LinearProgressIndicator(
-                                  minHeight: 3,
-                                  backgroundColor: Colors.white24,
-                                  valueColor:
-                                      const AlwaysStoppedAnimation(Colors.white),
+                      height: slotsH,
+                      child: (starting || busy)
+                          ? Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(3),
+                                  child: LinearProgressIndicator(
+                                    minHeight: 3,
+                                    backgroundColor: Colors.white24,
+                                    valueColor: const AlwaysStoppedAnimation(
+                                      Colors.white,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                taskLine.isNotEmpty
-                                    ? taskLine
-                                    : (busy
-                                        ? '$busyText${elapsed.isEmpty ? '' : ' · $elapsed'}'
-                                        : '正在启动'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: Colors.white70, fontSize: 10.5),
-                              ),
-                            ],
-                          )
-                        : null,
+                                const SizedBox(height: 4),
+                                Text(
+                                  taskLine.isNotEmpty
+                                      ? taskLine
+                                      : (busy
+                                            ? '$busyText${elapsed.isEmpty ? '' : ' · $elapsed'}'
+                                            : '正在启动'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 10.5,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : null,
                     ),
                   ),
                   Row(
@@ -1736,10 +1826,10 @@ class _HeroCard extends StatelessWidget {
                           onPressed: loading || busy
                               ? null
                               : (starting
-                                  ? onAbort
-                                  : (running
-                                      ? onStop
-                                      : (installed ? onStart : onDeploy))),
+                                    ? onAbort
+                                    : (running
+                                          ? onStop
+                                          : (installed ? onStart : onDeploy))),
                           style: FilledButton.styleFrom(
                             backgroundColor: Colors.white,
                             foregroundColor: starting
@@ -1756,30 +1846,34 @@ class _HeroCard extends StatelessWidget {
                             ),
                             child: Row(
                               key: ValueKey(
-                                  '$loading-$starting-$running-$installed'),
+                                '$loading-$starting-$running-$installed',
+                              ),
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                    loading
-                                        ? Icons.hourglass_empty
-                                        : (starting
+                                  loading
+                                      ? Icons.hourglass_empty
+                                      : (starting
                                             ? Icons.close_rounded
                                             : (running
-                                                ? Icons.stop_rounded
-                                                : (installed
-                                                    ? Icons.play_arrow
-                                                    : Icons.cloud_download_outlined))),
-                                    size: 18),
+                                                  ? Icons.stop_rounded
+                                                  : (installed
+                                                        ? Icons.play_arrow
+                                                        : Icons
+                                                              .cloud_download_outlined))),
+                                  size: 18,
+                                ),
                                 const SizedBox(width: 6),
                                 Text(
-                                    loading
-                                        ? '读取中'
-                                        : (starting
+                                  loading
+                                      ? '读取中'
+                                      : (starting
                                             ? '中止'
                                             : (running
-                                                ? '停止'
-                                                : (installed ? '启动' : '部署'))),
-                                    style: const TextStyle(fontSize: 13)),
+                                                  ? '停止'
+                                                  : (installed ? '启动' : '部署'))),
+                                  style: const TextStyle(fontSize: 13),
+                                ),
                               ],
                             ),
                           ),
@@ -1788,16 +1882,37 @@ class _HeroCard extends StatelessWidget {
                       if (running) ...[
                         const SizedBox(width: 8),
                         OutlinedButton(
+                          onPressed: onChat,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white54),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            '对话',
+                            style: TextStyle(fontSize: 13),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
                           onPressed: onWorkbench,
                           style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.white,
                             side: const BorderSide(color: Colors.white54),
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 10),
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          child: const Text('去工作台',
-                              style: TextStyle(fontSize: 13)),
+                          child: const Text(
+                            '去工作台',
+                            style: TextStyle(fontSize: 13),
+                          ),
                         ),
                       ],
                     ],
@@ -1810,7 +1925,6 @@ class _HeroCard extends StatelessWidget {
       ),
     );
   }
-
 }
 
 class _CircleAction extends StatelessWidget {
@@ -1862,11 +1976,14 @@ class _CircleAction extends StatelessWidget {
             children: [
               Icon(icon, color: WhaleColors.blue, size: 18),
               const SizedBox(width: 4),
-              Text(label,
-                  style: TextStyle(
-                      color: WhaleColors.blue,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600)),
+              Text(
+                label,
+                style: TextStyle(
+                  color: WhaleColors.blue,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
         ),
@@ -1905,18 +2022,25 @@ class _EntryRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title,
-                        style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w500)),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                     const SizedBox(height: 2),
-                    Text(subtitle,
-                        style: TextStyle(
-                            fontSize: 11, color: WhaleColors.textGrey)),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right,
-                  color: WhaleColors.textGrey, size: 18),
+              Icon(Icons.chevron_right, color: WhaleColors.textGrey, size: 18),
             ],
           ),
         ),
@@ -1942,14 +2066,17 @@ class _ServiceTile extends StatelessWidget {
           children: [
             Icon(Icons.extension_outlined, color: WhaleColors.blue, size: 20),
             const SizedBox(width: 12),
-            Expanded(child: Text(status.name, style: const TextStyle(fontSize: 14))),
+            Expanded(
+              child: Text(status.name, style: const TextStyle(fontSize: 14)),
+            ),
             // 附加服务同样只说「未启动」：已停与从没启动过对用户是同一件事
-            Text(status.running ? '运行中' : '未启动',
-                style: TextStyle(
-                    fontSize: 12,
-                    color: status.running
-                        ? WhaleColors.ok
-                        : WhaleColors.textGrey)),
+            Text(
+              status.running ? '运行中' : '未启动',
+              style: TextStyle(
+                fontSize: 12,
+                color: status.running ? WhaleColors.ok : WhaleColors.textGrey,
+              ),
+            ),
             const SizedBox(width: 4),
             if (status.running)
               IconButton(
@@ -1972,10 +2099,7 @@ class _ServiceTile extends StatelessWidget {
 class _MenuButton extends StatelessWidget {
   final VoidCallback onResources;
   final VoidCallback onTerminal;
-  const _MenuButton({
-    required this.onResources,
-    required this.onTerminal,
-  });
+  const _MenuButton({required this.onResources, required this.onTerminal});
 
   @override
   Widget build(BuildContext context) {
@@ -1988,7 +2112,6 @@ class _MenuButton extends StatelessWidget {
       onSelected: (v) {
         if (v == 1) onResources();
         if (v == 2) onTerminal();
-
       },
       itemBuilder: (_) => const [
         PopupMenuItem<int>(
@@ -1999,7 +2122,6 @@ class _MenuButton extends StatelessWidget {
           value: 2,
           child: _MenuLine(icon: Icons.terminal, label: '终端'),
         ),
-
       ],
     );
   }
@@ -2063,16 +2185,20 @@ class _EngineLogDialogState extends State<_EngineLogDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.message,
-                style: TextStyle(
-                    fontSize: 12, color: WhaleColors.textGrey)),
+            Text(
+              widget.message,
+              style: TextStyle(fontSize: 12, color: WhaleColors.textGrey),
+            ),
             if (widget.hint.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(widget.hint,
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: WhaleColors.warn,
-                      height: 1.4)),
+              Text(
+                widget.hint,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: WhaleColors.warn,
+                  height: 1.4,
+                ),
+              ),
             ],
             const SizedBox(height: 10),
             Container(
@@ -2084,8 +2210,10 @@ class _EngineLogDialogState extends State<_EngineLogDialog> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: widget.tail.trim().isEmpty
-                  ? const Text('（没有日志输出）',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)))
+                  ? const Text(
+                      '（没有日志输出）',
+                      style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                    )
                   : SingleChildScrollView(
                       child: SelectableText(
                         widget.tail,
@@ -2110,11 +2238,13 @@ class _EngineLogDialogState extends State<_EngineLogDialog> {
             setState(() => _copied = true);
             ScaffoldMessenger.of(context)
               ..removeCurrentSnackBar()
-              ..showSnackBar(const SnackBar(
-                content: Text('已复制完整日志（密钥已打码）'),
-                duration: Duration(milliseconds: 1400),
-                behavior: SnackBarBehavior.floating,
-              ));
+              ..showSnackBar(
+                const SnackBar(
+                  content: Text('已复制完整日志（密钥已打码）'),
+                  duration: Duration(milliseconds: 1400),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
           },
           icon: Icon(_copied ? Icons.check : Icons.copy, size: 16),
           label: Text(_copied ? '已复制' : '复制全部日志'),
@@ -2142,8 +2272,10 @@ class _CardContours extends StatefulWidget {
 
 class _CardContoursState extends State<_CardContours>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(seconds: 8));
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
+  );
 
   @override
   void initState() {
@@ -2171,9 +2303,8 @@ class _CardContoursState extends State<_CardContours>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _c,
-      builder: (context, _) => CustomPaint(
-        painter: _ContourPainter(phase: _c.value),
-      ),
+      builder: (context, _) =>
+          CustomPaint(painter: _ContourPainter(phase: _c.value)),
     );
   }
 }
@@ -2193,10 +2324,18 @@ class _ContourPainter extends CustomPainter {
       final baseY = size.height * (0.62 + i * 0.075);
       final path = Path()..moveTo(-size.width * 0.1, baseY);
       final amp = size.height * 0.035;
-      for (var x = -size.width * 0.1; x < size.width * 1.1; x += size.width * 0.25) {
+      for (
+        var x = -size.width * 0.1;
+        x < size.width * 1.1;
+        x += size.width * 0.25
+      ) {
         final t = (x / size.width + phase) * 2 * 3.1415926 + i * 0.6;
-        path.quadraticBezierTo(x + size.width * 0.125,
-            baseY + amp * math.sin(t), x + size.width * 0.25, baseY);
+        path.quadraticBezierTo(
+          x + size.width * 0.125,
+          baseY + amp * math.sin(t),
+          x + size.width * 0.25,
+          baseY,
+        );
       }
       canvas.drawPath(path, paint);
     }

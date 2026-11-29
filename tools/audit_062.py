@@ -109,9 +109,11 @@ CHECKS = [
         ("present", r"Future<void> _remove", "lib/pages/models_page.dart"),
         ("present", r"Future<void> _add", "lib/pages/models_page.dart"),
     ]),
-    (27, "兜底聊天页", [
-        ("present", r"chat/completions", "lib/pages/chat_page.dart"),
-        ("present", r"data:", "lib/pages/chat_page.dart"),
+    (27, "原生对话页（DSH 协议直连）", [
+        ("present", r"session/prompt", "lib/chat/chat_controller.dart"),
+        ("present", r"assistant-stream", "lib/chat/chat_controller.dart"),
+        ("present", r"remote\.mux", "lib/chat/dsh_connection.dart"),
+        ("present", r"ChatPage", "lib/pages/chat_page.dart"),
     ]),
     (28, "本地算力走服务清单", [
         ("present", r"ServiceManager.instance.start", "lib/pages/dsh_page.dart"),

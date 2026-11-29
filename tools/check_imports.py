@@ -103,6 +103,17 @@ def check_missing_definitions(path, src, defined, wide):
     return problems
 
 
+def strip_strings(src):
+    """去掉字符串字面量内容，避免把 map 键（如 `'_request'`）当成私有成员。
+
+    协议里的键名本来就可能带下划线；检查器的目标是「用了没声明的私有成员」，
+    字符串里的内容不属于标识符，先抹掉再扫。
+    """
+    src = re.sub(r"'([^'\\]|\\.)*'", "''", src)
+    src = re.sub(r'"([^"\\]|\\.)*"', '""', src)
+    return src
+
+
 def check_private_members(path, src):
     """检查私有成员是否在同文件内有声明。
 
@@ -111,7 +122,8 @@ def check_private_members(path, src):
     """
     body = strip_comments(src)
     lines = body.split('\n')
-    used = {m.group(1) for m in re.finditer(r'(?<![\w.])(_[a-z]\w*)\b', body)}
+    scan = strip_strings(body)
+    used = {m.group(1) for m in re.finditer(r'(?<![\w.])(_[a-z]\w*)\b', scan)}
     problems = []
     for name in sorted(used):
         declared = False

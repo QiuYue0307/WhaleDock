@@ -1,0 +1,467 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'dsh_connection.dart';
+
+/// 一条消息气泡
+enum BubbleRole { user, assistant, tool }
+
+class ChatBubble {
+  final String id;
+  final BubbleRole role;
+  String text;
+  String tool;
+  bool streaming;
+  bool failed;
+
+  ChatBubble({
+    required this.id,
+    required this.role,
+    this.text = '',
+    this.tool = '',
+    this.streaming = false,
+    this.failed = false,
+  });
+}
+
+/// 引擎等着用户点「允许/拒绝」的一次工具调用
+class PendingApproval {
+  final String eventId;
+  final String toolName;
+  final String reason;
+
+  const PendingApproval({
+    required this.eventId,
+    required this.toolName,
+    required this.reason,
+  });
+}
+
+/// 原生对话的控制器：连引擎、拉快照、发消息、收流式增量、回审批
+///
+/// 不做本地持久化：历史以引擎的会话快照为准，每次打开重新拉一遍，
+/// 避免「界面记一套、引擎记一套」两边对不上。
+class ChatController extends ChangeNotifier {
+  DshConnection? _conn;
+  StreamSubscription<Map<String, dynamic>>? _follow;
+  StreamSubscription<Map<String, dynamic>>? _events;
+
+  final List<ChatBubble> bubbles = [];
+  String sessionId = '';
+  String title = '';
+  String status = '';
+  String error = '';
+  bool connecting = true;
+  bool sending = false;
+  PendingApproval? pendingApproval;
+
+  String _clientId = '';
+  String _liveId = '';
+  int _liveSeq = 0;
+  int _seq = 0;
+  bool _disposed = false;
+
+  bool get ready => _conn != null && sessionId.isNotEmpty;
+
+  Future<void> start(String launchUrl) async {
+    _setStatus('正在连接引擎');
+    try {
+      final conn = await DshConnection.open(launchUrl);
+      if (_disposed) {
+        conn.close();
+        return;
+      }
+      _conn = conn;
+      // 复用最近的会话；没有就新建一个
+      final list = await conn.call('session/list', {
+        '_request': <String, dynamic>{},
+      });
+      final items = (list['items'] as List?) ?? const [];
+      if (items.isNotEmpty && items.first is Map) {
+        sessionId = (items.first as Map)['sessionId']?.toString() ?? '';
+      }
+      if (sessionId.isEmpty) {
+        final created = await conn.call('session/create', {
+          'request': <String, dynamic>{},
+        });
+        sessionId = created['sessionId']?.toString() ?? '';
+      }
+      if (sessionId.isEmpty) throw StateError('引擎没有返回会话');
+      connecting = false;
+      _setStatus('');
+      _events = conn
+          .stream('\$events', <String, dynamic>{})
+          .listen(_onGlobal, onError: (Object _) {});
+      _follow = conn
+          .stream('session/follow', {
+            'request': {
+              'address': {'kind': 'session', 'sessionId': sessionId},
+              'activate': true,
+              'assistantStream': true,
+            },
+          })
+          .listen(
+            _onFollow,
+            onError: (Object e) {
+              _setError('会话流断开：$e');
+            },
+          );
+    } catch (e) {
+      connecting = false;
+      _setError('$e');
+    }
+  }
+
+  // ---------- 事件入口 ----------
+
+  void _onGlobal(Map<String, dynamic> frame) {
+    final type = frame['type']?.toString() ?? '';
+    if (type == 'ready') {
+      _clientId = frame['clientId']?.toString() ?? '';
+      return;
+    }
+    if (type == 'waterfall' &&
+        frame['event']?.toString() == 'approval/request') {
+      final req = frame['request'];
+      final r = req is Map<String, dynamic> ? req : const <String, dynamic>{};
+      pendingApproval = PendingApproval(
+        eventId: frame['eventId']?.toString() ?? '',
+        toolName: r['toolName']?.toString() ?? '工具',
+        reason: r['reason']?.toString() ?? '',
+      );
+      _notify();
+    }
+  }
+
+  void _onFollow(Map<String, dynamic> frame) {
+    final type = frame['type']?.toString() ?? '';
+    switch (type) {
+      case 'snapshot':
+        _applySnapshot(frame);
+        break;
+      case 'event':
+        final ev = frame['event'];
+        if (ev is Map<String, dynamic>) {
+          final seq = (ev['seq'] as num?)?.toInt() ?? 0;
+          if (seq > 0 && seq <= _seq) return;
+          if (seq > _seq) _seq = seq;
+          _applyEvent(ev);
+        }
+        break;
+      case 'assistant-stream':
+        final sub = frame['frame'];
+        if (sub is Map<String, dynamic>) _applyStreamFrame(sub);
+        break;
+    }
+  }
+
+  void _applySnapshot(Map<String, dynamic> frame) {
+    bubbles.clear();
+    _seq = 0;
+    final header = frame['header'];
+    if (header is Map && header['title'] != null) {
+      title = header['title'].toString();
+    }
+    final records = (frame['records'] as List?) ?? const [];
+    for (final rec in records) {
+      if (rec is! Map) continue;
+      final ev = rec['event'] ?? rec;
+      if (ev is! Map<String, dynamic>) continue;
+      final seq = (ev['seq'] as num?)?.toInt() ?? 0;
+      if (seq > _seq) _seq = seq;
+      _applyEvent(ev);
+    }
+    _notify();
+  }
+
+  void _applyEvent(Map<String, dynamic> ev) {
+    final type = ev['type']?.toString() ?? '';
+    final data = ev['data'];
+    final d = data is Map<String, dynamic> ? data : const <String, dynamic>{};
+    switch (type) {
+      case 'user/message':
+        _addUser(d);
+        break;
+      case 'assistant/message':
+      case 'assistant/attempt':
+        _addAssistant(d);
+        break;
+      case 'tool/call':
+        _addTool(d, false);
+        break;
+      case 'tool/result':
+        _addTool(d, true);
+        break;
+      case 'session/title':
+        final t = d['title']?.toString() ?? '';
+        if (t.isNotEmpty && t != title) {
+          title = t;
+          _notify();
+        }
+        break;
+      case 'turn/start':
+        _setStatus('正在思考');
+        break;
+      case 'turn/end':
+        _onTurnEnd(d);
+        break;
+    }
+  }
+
+  // ---------- 增量流 ----------
+
+  void _applyStreamFrame(Map<String, dynamic> frame) {
+    final type = frame['type']?.toString() ?? '';
+    if (type == 'start') {
+      _liveId = 'live-${++_liveSeq}';
+      bubbles.add(
+        ChatBubble(id: _liveId, role: BubbleRole.assistant, streaming: true),
+      );
+      _setStatus('');
+      _notify();
+      return;
+    }
+    if (type == 'end') {
+      final live = _find(_liveId);
+      if (live != null) live.streaming = false;
+      _liveId = '';
+      sending = false;
+      _notify();
+      return;
+    }
+    if (type != 'chunk') return;
+    final chunk = frame['chunk'];
+    if (chunk is! Map<String, dynamic>) return;
+    if (chunk['type']?.toString() != 'text-delta') return;
+    final delta = chunk['text']?.toString() ?? '';
+    if (delta.isEmpty) return;
+    final live =
+        _find(_liveId) ??
+        (() {
+          _liveId = 'live-${++_liveSeq}';
+          final b = ChatBubble(
+            id: _liveId,
+            role: BubbleRole.assistant,
+            streaming: true,
+          );
+          bubbles.add(b);
+          return b;
+        })();
+    live.text += delta;
+    _notify();
+  }
+
+  // ---------- 消息解析 ----------
+
+  /// 用户消息：只认真正的用户输入，跳过引擎注入的时间上下文
+  void _addUser(Map<String, dynamic> data) {
+    final source = data['source'];
+    final kind = source is Map ? source['kind']?.toString() : '';
+    if (kind == 'time-context' || kind == 'system') return;
+    final text = _partsText(data['content']);
+    if (text.isEmpty) return;
+    // 本地已乐观显示过同一条：不重复
+    if (bubbles.isNotEmpty &&
+        bubbles.last.role == BubbleRole.user &&
+        bubbles.last.text.trim() == text.trim()) {
+      return;
+    }
+    bubbles.add(
+      ChatBubble(
+        id: data['id']?.toString() ?? 'u-${bubbles.length}',
+        role: BubbleRole.user,
+        text: text,
+      ),
+    );
+    _notify();
+  }
+
+  void _addAssistant(Map<String, dynamic> data) {
+    var text = '';
+    final message = data['message'];
+    if (message is Map) {
+      text = _partsText(message['content']);
+    }
+    if (text.isEmpty) {
+      final stream = data['stream'];
+      if (stream is List) {
+        final buf = StringBuffer();
+        for (final item in stream) {
+          if (item is! Map) continue;
+          if (item['type']?.toString() == 'text-chunks') {
+            final texts = item['texts'];
+            if (texts is List) {
+              for (final t in texts) {
+                buf.write(t);
+              }
+            }
+            continue;
+          }
+          final chunk = item['chunk'];
+          if (chunk is Map && chunk['type']?.toString() == 'text-delta') {
+            buf.write(chunk['text']?.toString() ?? '');
+          }
+        }
+        text = buf.toString();
+      }
+    }
+    if (text.isEmpty) return;
+    bubbles.add(
+      ChatBubble(
+        id: 'a-${bubbles.length}',
+        role: BubbleRole.assistant,
+        text: text,
+      ),
+    );
+    _notify();
+  }
+
+  void _addTool(Map<String, dynamic> data, bool isResult) {
+    final name = (data['name'] ?? data['toolName'] ?? data['tool'] ?? '工具')
+        .toString();
+    if (isResult) return; // 结果不单独成条，工具条本身已经说明发生了什么
+    bubbles.add(
+      ChatBubble(
+        id: 't-${bubbles.length}',
+        role: BubbleRole.tool,
+        tool: name,
+        text: '',
+      ),
+    );
+    _notify();
+  }
+
+  String _partsText(Object? content) {
+    if (content is! List) return '';
+    final buf = StringBuffer();
+    for (final part in content) {
+      if (part is Map && part['type']?.toString() == 'text') {
+        buf.write(part['text']?.toString() ?? '');
+      }
+    }
+    return buf.toString().trim();
+  }
+
+  void _onTurnEnd(Map<String, dynamic> data) {
+    _setStatus('');
+    sending = false;
+    final reason = data['reason'];
+    if (reason is Map && reason['kind']?.toString() == 'error') {
+      final err = reason['error'];
+      final msg = err is Map ? (err['message']?.toString() ?? '引擎报错') : '引擎报错';
+      bubbles.add(
+        ChatBubble(
+          id: 'e-${bubbles.length}',
+          role: BubbleRole.assistant,
+          text: msg,
+          failed: true,
+        ),
+      );
+    }
+    _notify();
+  }
+
+  // ---------- 对外操作 ----------
+
+  Future<void> send(String text) async {
+    final t = text.trim();
+    if (t.isEmpty || !ready) return;
+    sending = true;
+    error = '';
+    bubbles.add(
+      ChatBubble(
+        id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+        role: BubbleRole.user,
+        text: t,
+      ),
+    );
+    _setStatus('已发送，等待回复');
+    try {
+      await _conn!.call('session/prompt', {
+        'request': {
+          'requestId': 'wd-${DateTime.now().microsecondsSinceEpoch}',
+          'sessionId': sessionId,
+          'mode': 'queue',
+          'content': [
+            {'type': 'text', 'text': t},
+          ],
+          'clientTimeZone': 'Asia/Shanghai',
+        },
+      });
+    } catch (e) {
+      sending = false;
+      _setError('发送失败：$e');
+      _notify();
+    }
+  }
+
+  Future<void> stop() async {
+    if (_conn == null) return;
+    try {
+      await _conn!.call('session/cancel', {
+        'request': {'sessionId': sessionId},
+      });
+      _setStatus('已停止');
+    } catch (e) {
+      _setError('停止失败：$e');
+    }
+    sending = false;
+    _notify();
+  }
+
+  /// 回审批：允许一次或拒绝
+  Future<void> answerApproval(bool allow) async {
+    final p = pendingApproval;
+    pendingApproval = null;
+    _notify();
+    if (p == null || _conn == null) return;
+    try {
+      await _conn!.call('\$events/result', {
+        'args': {
+          'clientId': _clientId,
+          'eventId': p.eventId,
+          'outcome': {
+            'kind': 'result',
+            'value': allow ? 'allowed-once' : 'rejected',
+          },
+        },
+      });
+    } catch (e) {
+      _setError('回执失败：$e');
+    }
+  }
+
+  // ---------- 内部 ----------
+
+  ChatBubble? _find(String id) {
+    if (id.isEmpty) return null;
+    for (final b in bubbles) {
+      if (b.id == id) return b;
+    }
+    return null;
+  }
+
+  void _setStatus(String s) {
+    status = s;
+    _notify();
+  }
+
+  void _setError(String s) {
+    error = s;
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _follow?.cancel();
+    _events?.cancel();
+    _conn?.close();
+    super.dispose();
+  }
+}

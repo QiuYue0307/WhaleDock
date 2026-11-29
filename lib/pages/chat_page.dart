@@ -1,245 +1,390 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
-import '../model/provider_account.dart';
+import '../chat/chat_controller.dart';
+import '../container/engine_service.dart';
+import '../service/manager.dart';
 import '../theme.dart';
-import '../util/http.dart';
+import '../theme/tokens.dart';
 
-/// 通用对话页：给没有自带界面的供应商用（OpenAI 兼容接口）
+/// 原生对话页：直接连本机 DSH 引擎，不再套 WebView
 ///
-/// 有原生 WebUI 的服务（llama-server、Open WebUI 一类）仍然打开它们自己的界面；
-/// 这里只负责「只有 API、没有界面」的那一类，版式照官方聊天页来：
-/// 左对齐的回答、右对齐的提问、底部输入条、顶部型号与清空。
+/// 布局照「聊天软件」而不是「控制台」来：问题在右、回答在左，
+/// 流式时末尾有光标，工具调用收成一行灰条，审批用底部弹层。
 class ChatPage extends StatefulWidget {
-  final ProviderAccount account;
-  final String model;
-
-  const ChatPage({super.key, required this.account, this.model = ''});
+  const ChatPage({super.key});
 
   @override
   State<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatMessage {
-  _ChatMessage(this.role, this.text);
-  final String role; // user / assistant
-  String text;
-}
-
 class _ChatPageState extends State<ChatPage> {
-  final _messages = <_ChatMessage>[];
-  final _input = TextEditingController();
-  final _scroll = ScrollController();
-  late String _model = widget.model;
-  bool _sending = false;
-  String _error = '';
+  final ChatController _c = ChatController();
+  final TextEditingController _input = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+
+  bool _booting = true;
+  bool _approvalShown = false;
+  bool _startingEngine = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_onChange);
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    setState(() => _booting = true);
+    try {
+      await ServiceManager.instance.init();
+      if (EngineService.instance.phase.value != EnginePhase.running) {
+        await EngineService.instance.reconcile();
+      }
+      final url = ServiceManager.instance.urlOf('dsh');
+      if (url.isEmpty) return;
+      await _c.start(url);
+    } catch (_) {
+      // 连接失败由控制器展示，这里只保证界面不在「启动中」卡死
+    } finally {
+      if (mounted) setState(() => _booting = false);
+    }
+  }
+
+  Future<void> _startEngine() async {
+    if (_startingEngine) return;
+    setState(() => _startingEngine = true);
+    await EngineService.instance.start();
+    if (!mounted) return;
+    setState(() => _startingEngine = false);
+    await _boot();
+  }
+
+  void _onChange() {
+    if (!mounted) return;
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+    final p = _c.pendingApproval;
+    if (p != null && !_approvalShown) {
+      _approvalShown = true;
+      _showApproval(p).whenComplete(() => _approvalShown = false);
+    }
+  }
+
+  Future<void> _showApproval(PendingApproval p) async {
+    final allow = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(WD.gap16, 0, WD.gap16, WD.gap16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${p.toolName} 需要你的确认',
+                style: TextStyle(
+                  fontSize: WD.fontStrong,
+                  fontWeight: FontWeight.w600,
+                  color: WhaleColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: WD.gap8),
+              Text(
+                p.reason.isEmpty ? '引擎请求执行一次工具调用' : p.reason,
+                style: TextStyle(
+                  fontSize: WD.fontBody,
+                  height: 1.5,
+                  color: WhaleColors.textGrey,
+                ),
+              ),
+              const SizedBox(height: WD.gap16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      child: const Text('拒绝'),
+                    ),
+                  ),
+                  const SizedBox(width: WD.gap12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      child: const Text('允许一次'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (allow != null) await _c.answerApproval(allow);
+  }
+
+  void _send() {
+    final text = _input.text;
+    if (text.trim().isEmpty) return;
+    _input.clear();
+    _c.send(text);
+  }
 
   @override
   void dispose() {
+    _c.removeListener(_onChange);
+    _c.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  void _jumpToEnd() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        _scroll.animateTo(_scroll.position.maxScrollExtent + 120,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic);
-      }
-    });
-  }
-
-  Future<void> _send() async {
-    final text = _input.text.trim();
-    if (text.isEmpty || _sending) return;
-    _input.clear();
-    setState(() {
-      _messages.add(_ChatMessage('user', text));
-      _error = '';
-      _sending = true;
-    });
-    final reply = _ChatMessage('assistant', '');
-    setState(() => _messages.add(reply));
-    _jumpToEnd();
-
-    final client = await newHttpClient();
-    try {
-      final base = widget.account.baseUrl.endsWith('/')
-          ? widget.account.baseUrl.substring(0, widget.account.baseUrl.length - 1)
-          : widget.account.baseUrl;
-      final req = await client.postUrl(Uri.parse('$base/chat/completions'));
-      req.headers.contentType = ContentType.json;
-      req.headers.set('Authorization', 'Bearer ${widget.account.apiKey}');
-      req.write(jsonEncode({
-        'model': _model.isEmpty ? widget.account.provider : _model,
-        'stream': true,
-        'messages': [
-          for (final m in _messages)
-            if (m.text.isNotEmpty) {'role': m.role, 'content': m.text},
-        ],
-      }));
-      final resp = await req.close();
-      if (resp.statusCode != 200) {
-        final body = await resp.transform(utf8.decoder).join();
-        setState(() {
-          _sending = false;
-          _error = '请求失败（HTTP ${resp.statusCode}）：${body.length > 160 ? body.substring(0, 160) : body}';
-        });
-        return;
-      }
-      // SSE：逐行读 data: {...}，把增量拼到同一条回答上
-      final lines = resp.transform(utf8.decoder).transform(const LineSplitter());
-      await for (final line in lines) {
-        if (!line.startsWith('data:')) continue;
-        final payload = line.substring(5).trim();
-        if (payload == '[DONE]') break;
-        try {
-          final j = jsonDecode(payload) as Map<String, dynamic>;
-          final choices = j['choices'] as List?;
-          if (choices == null || choices.isEmpty) continue;
-          final delta = (choices.first as Map)['delta'] as Map?;
-          final piece = delta?['content'];
-          if (piece is String && piece.isNotEmpty) {
-            if (!mounted) return;
-            setState(() => reply.text += piece);
-            _jumpToEnd();
-          }
-        } catch (_) {
-          // 单行不合法就跳过：流里的心跳行不该中断整轮
-        }
-      }
-      if (mounted) setState(() => _sending = false);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _sending = false;
-        _error = '无法连接：$e';
-      });
-    } finally {
-      client.close(force: true);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    final engineRunning = ServiceManager.instance.urlOf('dsh').isNotEmpty;
     return Scaffold(
       backgroundColor: WhaleColors.bg,
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.account.name, style: const TextStyle(fontSize: 15)),
-            Text(
-              _model.isEmpty ? widget.account.provider : _model,
-              style: TextStyle(
-                  fontSize: 11, color: WhaleColors.textGrey),
-            ),
-          ],
-        ),
+        title: Text(_c.title.isEmpty ? '对话' : _c.title),
         actions: [
-          IconButton(
-            tooltip: '清空对话',
-            icon: const Icon(Icons.delete_outline, size: 20),
-            onPressed: _messages.isEmpty
-                ? null
-                : () => setState(() {
-                      _messages.clear();
-                      _error = '';
-                    }),
-          ),
+          if (_c.sending)
+            IconButton(
+              tooltip: '停止生成',
+              onPressed: _c.stop,
+              icon: const Icon(Icons.stop_circle_outlined),
+            ),
         ],
       ),
       body: Column(
         children: [
-          Expanded(
-            child: _messages.isEmpty
-                ? Center(
-                    child: Text('发送一句话开始',
-                        style: TextStyle(
-                            fontSize: 12, color: WhaleColors.textGrey)),
-                  )
-                : ListView.builder(
-                    controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                    itemCount: _messages.length,
-                    itemBuilder: (context, i) => _bubble(_messages[i]),
-                  ),
-          ),
-          if (_error.isNotEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              color: WhaleColors.danger.withOpacity(0.08),
-              child: Text(_error,
-                  style: TextStyle(
-                      fontSize: 11, color: WhaleColors.danger, height: 1.5)),
-            ),
-          SafeArea(
-            top: false,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-              color: WhaleColors.surface,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _input,
-                      minLines: 1,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _send(),
-                      decoration: const InputDecoration(
-                        hintText: '输入消息',
-                        isDense: true,
-                        border: InputBorder.none,
-                      ),
-                      style: const TextStyle(fontSize: 13, height: 1.4),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton(
-                    onPressed: _sending ? null : _send,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.arrow_upward, size: 20),
-                  ),
-                ],
+          if (_c.connecting || _c.error.isNotEmpty) _statusBar(),
+          Expanded(child: _booting ? _loading() : _body(engineRunning)),
+          _inputBar(),
+        ],
+      ),
+    );
+  }
+
+  Widget _loading() => Center(
+    child: SizedBox(
+      width: 22,
+      height: 22,
+      child: CircularProgressIndicator(
+        strokeWidth: 2.4,
+        color: WhaleColors.blue,
+      ),
+    ),
+  );
+
+  Widget _statusBar() {
+    final err = _c.error;
+    if (err.isNotEmpty) {
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(
+          WD.pagePadding,
+          WD.gap8,
+          WD.pagePadding,
+          0,
+        ),
+        padding: const EdgeInsets.all(WD.gap12),
+        decoration: BoxDecoration(
+          color: WhaleColors.surface,
+          borderRadius: BorderRadius.circular(WD.buttonRadius),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.error_outline, size: 18, color: WhaleColors.danger),
+            const SizedBox(width: WD.gap8),
+            Expanded(
+              child: Text(
+                err,
+                style: TextStyle(
+                  fontSize: WD.fontAux,
+                  color: WhaleColors.textGrey,
+                ),
               ),
             ),
+            TextButton(onPressed: _boot, child: const Text('重试')),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: WD.gap8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: WhaleColors.blue,
+            ),
+          ),
+          const SizedBox(width: WD.gap8),
+          Text(
+            _c.status.isEmpty ? '正在连接引擎' : _c.status,
+            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
           ),
         ],
       ),
     );
   }
 
-  Widget _bubble(_ChatMessage m) {
-    final mine = m.role == 'user';
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        constraints: const BoxConstraints(maxWidth: 300),
-        decoration: BoxDecoration(
-          color: mine ? WhaleColors.blue : WhaleColors.surface,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: SelectableText(
-          m.text.isEmpty ? '…' : m.text,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.5,
-            color: mine ? Colors.white : WhaleColors.textPrimary,
+  Widget _body(bool engineRunning) {
+    if (!engineRunning) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(WD.pagePadding),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.power_settings_new,
+                size: 40,
+                color: WhaleColors.textGrey,
+              ),
+              const SizedBox(height: WD.gap12),
+              Text(
+                'DSH 引擎还没运行',
+                style: TextStyle(
+                  fontSize: WD.fontStrong,
+                  color: WhaleColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: WD.gap4),
+              Text(
+                '启动之后就能在这里直接对话',
+                style: TextStyle(
+                  fontSize: WD.fontAux,
+                  color: WhaleColors.textGrey,
+                ),
+              ),
+              const SizedBox(height: WD.gap16),
+              FilledButton(
+                onPressed: _startingEngine ? null : _startEngine,
+                child: Text(_startingEngine ? '正在启动…' : '启动引擎'),
+              ),
+            ],
           ),
+        ),
+      );
+    }
+    if (_c.bubbles.isEmpty) {
+      return Center(
+        child: Text(
+          '先聊一句试试',
+          style: TextStyle(color: WhaleColors.textGrey, fontSize: WD.fontBody),
+        ),
+      );
+    }
+    return ListView.builder(
+      controller: _scroll,
+      padding: const EdgeInsets.symmetric(vertical: WD.gap8),
+      itemCount: _c.bubbles.length,
+      itemBuilder: (_, i) => _bubble(_c.bubbles[i]),
+    );
+  }
+
+  Widget _bubble(ChatBubble b) {
+    if (b.role == BubbleRole.tool) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          WD.pagePadding,
+          2,
+          WD.pagePadding,
+          2,
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.build_outlined, size: 14, color: WhaleColors.textGrey),
+            const SizedBox(width: 6),
+            Text(
+              '正在使用 ${b.tool}',
+              style: TextStyle(
+                fontSize: WD.fontAux,
+                color: WhaleColors.textGrey,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final isUser = b.role == BubbleRole.user;
+    final maxWidth = MediaQuery.of(context).size.width * 0.78;
+    return Align(
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        margin: EdgeInsets.fromLTRB(
+          isUser ? 48 : WD.pagePadding,
+          WD.gap4,
+          isUser ? WD.pagePadding : 48,
+          WD.gap4,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: isUser ? WhaleColors.blue : WhaleColors.surface,
+          borderRadius: BorderRadius.circular(WD.bubbleRadius),
+        ),
+        child: Text(
+          b.streaming ? '${b.text} ▍' : b.text,
+          style: TextStyle(
+            fontSize: WD.fontBody,
+            height: 1.5,
+            color: isUser
+                ? Colors.white
+                : (b.failed ? WhaleColors.danger : WhaleColors.textPrimary),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _inputBar() {
+    final canSend = _c.ready && !_booting;
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
+          WD.pagePadding,
+          WD.gap8,
+          WD.pagePadding,
+          WD.gap8,
+        ),
+        color: WhaleColors.surface,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _input,
+                minLines: 1,
+                maxLines: 5,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => canSend ? _send() : null,
+                decoration: InputDecoration(
+                  hintText: canSend ? '和鲸鲸说点什么' : '引擎未就绪',
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(WD.buttonRadius),
+                    borderSide: BorderSide(color: WhaleColors.divider),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: WD.gap8),
+            IconButton.filled(
+              onPressed: canSend ? _send : null,
+              icon: const Icon(Icons.arrow_upward),
+            ),
+          ],
         ),
       ),
     );
