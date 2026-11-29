@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../store.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../util/perm.dart';
@@ -27,6 +28,7 @@ class PermissionSectionState extends State<PermissionSection>
   bool _notify = false;
   bool _battery = false;
   bool _loaded = false;
+  bool _notifyReply = true;
 
   @override
   void initState() {
@@ -50,6 +52,7 @@ class PermissionSectionState extends State<PermissionSection>
   Future<void> refresh() async {
     final notify = await Perm.notifyGranted();
     final battery = await Perm.batteryExempt();
+    final notifyReply = await Store.notifyReply();
     if (!mounted) return;
     setState(() {
       _notify = notify;
@@ -89,6 +92,25 @@ class PermissionSectionState extends State<PermissionSection>
         pendingText: '点按后弹出只针对鲸坞的系统确认框',
         onAsk: _askBattery,
         onManage: _askBattery,
+      ),
+      _divider(),
+      SwitchListTile(
+        dense: true,
+        value: _notifyReply,
+        onChanged: (v) async {
+          setState(() => _notifyReply = v);
+          await Store.setNotifyReply(v);
+        },
+        secondary: Icon(
+          Icons.notifications_active_outlined,
+          size: 20,
+          color: WhaleColors.blue,
+        ),
+        title: Text('后台回复通知', style: TextStyle(fontSize: WD.fontBody)),
+        subtitle: Text(
+          '应用不在前台时，回复完成后发一条通知',
+          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        ),
       ),
       ListTile(
         dense: true,

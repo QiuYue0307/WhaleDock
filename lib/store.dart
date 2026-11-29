@@ -154,6 +154,12 @@ class Store {
   static Future<void> setPetQuiet(bool v) async =>
       (await _prefs()).setBool('pet_quiet', v);
 
+  /// 应用在后台时，回复完成是否发系统通知
+  static Future<bool> notifyReply() async =>
+      (await _prefs()).getBool('notify_reply') ?? true;
+  static Future<void> setNotifyReply(bool v) async =>
+      (await _prefs()).setBool('notify_reply', v);
+
   /// 最近打开的会话：后台任务等页面按它取上下文
   static Future<String> lastSessionId() async =>
       (await _prefs()).getString('last_session_id') ?? '';

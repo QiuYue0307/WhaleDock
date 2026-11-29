@@ -751,7 +751,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final text = last.text.trim();
     if (text.isEmpty) return;
     final brief = text.length > 60 ? '${text.substring(0, 60)}…' : text;
-    Perm.notifyDone('DSH 有新回复', brief);
+    Store.notifyReply().then((on) {
+      if (on) Perm.notifyDone('DSH 有新回复', brief);
+    });
   }
 
   @override
