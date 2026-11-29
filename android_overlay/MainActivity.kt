@@ -42,6 +42,27 @@ class MainActivity : FlutterActivity() {
         var copiedVia: String = ""
     }
 
+    /// 本应用是否已豁免电池优化（引擎保活的前提）
+    private fun isBatteryExempt(): Boolean {
+        return try {
+            val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+            pm.isIgnoringBatteryOptimizations(packageName)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun batteryLabel(): String = applicationInfo.loadLabel(packageManager).toString()
+
+    private fun startActivityWithPackage() {
+        startActivity(
+            android.content.Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:$packageName")
+            )
+        )
+    }
+
     /// 懒创建 TTS 引擎；已创建时直接回当前可用状态
     private fun ensureTts(callback: (Boolean) -> Unit) {
         if (tts != null) {
@@ -200,26 +221,84 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "openBatterySettings" -> {
+                        // 先请求「本应用」的电池优化豁免（系统会弹一个只针对鲸坞的确认框），
+                        // 打不开再退到电池优化列表，最后退到应用详情页。
+                        // 只跳列表的话用户还得自己找鲸坞，等于没帮上忙。
+                        val label = batteryLabel()
+                        val tries = listOf(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                android.net.Uri.parse("package:$packageName")
+                            ) to label,
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                            ) to "",
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:$packageName")
+                            ) to ""
+                        )
+                        var lastError: Throwable? = null
+                        var opened = false
+                        for ((intent, hint) in tries) {
+                            try {
+                                if (hint.isNotEmpty()) {
+                                    intent.putExtra("extra_package_name", hint)
+                                }
+                                startActivity(intent)
+                                opened = true
+                                break
+                            } catch (e: Throwable) {
+                                lastError = e
+                            }
+                        }
+                        if (opened) result.success(null)
+                        else result.error("openBatterySettings", lastError?.message, null)
+                    }
+                    "batteryExempt" -> result.success(isBatteryExempt())
+                    "openNotificationSettings" -> {
+                        try {
+                            val intent = android.content.Intent(
+                                android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                            ).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                            startActivity(intent)
+                            result.success(null)
+                        } catch (e: Throwable) {
+                            try {
+                                startActivityWithPackage()
+                                result.success(null)
+                            } catch (e2: Throwable) {
+                                result.error("openNotificationSettings", e2.message, null)
+                            }
+                        }
+                    }
+                    "overlayGranted" -> result.success(android.provider.Settings.canDrawOverlays(this))
+                    "requestOverlay" -> {
                         try {
                             startActivity(
                                 android.content.Intent(
-                                    android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:$packageName")
                                 )
                             )
                             result.success(null)
                         } catch (e: Throwable) {
                             try {
-                                startActivity(
-                                    android.content.Intent(
-                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        android.net.Uri.parse("package:$packageName")
-                                    )
-                                )
+                                startActivityWithPackage()
                                 result.success(null)
                             } catch (e2: Throwable) {
-                                result.error("openBatterySettings", e2.message, null)
+                                result.error("requestOverlay", e2.message, null)
                             }
                         }
+                    }
+                    "engineStart" -> {
+                        // 引擎归前台 Service（独立进程）所有；App 只负责叫它起来
+                        com.whaledock.DshEngineService.start(this)
+                        result.success(null)
+                    }
+                    "engineStop" -> {
+                        com.whaledock.DshEngineService.stop(this)
+                        result.success(null)
                     }
                     "startWork" -> {
                         val title = call.argument<String>("title") ?: "鲸坞正在工作"

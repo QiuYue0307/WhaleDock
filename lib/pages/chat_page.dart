@@ -1042,8 +1042,8 @@ class _QuestionCardState extends State<_QuestionCard> {
 
 /// 平滑吐字：按到达速度追赶目标文本，最少 24 字/秒
 ///
-/// 不用「▍」光标：dsh-Go 的做法是按速率把字吐出来，长停顿只冒一个静点，
-/// 读起来比「整段突然出现 + 竖线闪烁」自然得多
+/// 不用「▍」光标：按速率把字吐出来，长停顿只冒一个静点，
+/// 读起来比「整段突然出现 + 竖线闪烁」自然
 class _PacedText extends StatefulWidget {
   final String text;
   final TextStyle style;

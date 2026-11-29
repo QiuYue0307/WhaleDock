@@ -8,9 +8,9 @@ import '../util/perm.dart';
 
 /// 首次启动引导
 ///
-/// 和 dsh-Go 学的两点：一进来先让用户按需授权（通知/电池），同时把耗时的
-/// 运行环境搭建放到后台跑，并一直有文字说明在做什么——用户不需要盯进度条，
-/// 但任何时候都知道「现在在干嘛」。搭建完成才提示可以进入。
+/// 一进来先让用户按需授权（通知/电池），同时把耗时的运行环境搭建放到后台跑，
+/// 并一直有文字说明在做什么：用户不需要盯进度条，但任何时候都知道当前进度。
+/// 搭建完成才提示可以进入。
 class OnboardingPage extends StatefulWidget {
   final VoidCallback onDone;
 
@@ -20,8 +20,11 @@ class OnboardingPage extends StatefulWidget {
   State<OnboardingPage> createState() => _OnboardingPageState();
 }
 
-class _OnboardingPageState extends State<OnboardingPage> {
+class _OnboardingPageState extends State<OnboardingPage>
+    with WidgetsBindingObserver {
   bool _notify = false;
+  bool _battery = false;
+  bool _overlay = false;
   bool _built = false;
   bool _ready = false;
   bool _busy = false;
@@ -31,21 +34,38 @@ class _OnboardingPageState extends State<OnboardingPage> {
   @override
   void initState() {
     super.initState();
-    // 一进来就开始搭建：与 dsh-Go 一致——用户还在看权限说明时，
-    // 运行环境已经在后台展开，搭好就能直接进，不用再等一次
+    WidgetsBinding.instance.addObserver(this);
+    // 一进来就开始搭建：用户还在看权限说明时，运行环境已经在后台展开，
+    // 搭好就能直接进，不用再等一次
     _refresh().then((_) {
       if (!mounted) return;
       if (!_ready) _build();
     });
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// 从系统设置页回来时重读一遍权限：用户可能刚在那边允许过
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
   Future<void> _refresh() async {
     final notify = await Perm.notifyGranted();
+    final battery = await Perm.batteryExempt();
+    final overlay = await Perm.overlayGranted();
     final built = await Store.runtimeBuilt();
     final ready = await RuntimeEnv.instance.ready();
     if (!mounted) return;
     setState(() {
       _notify = notify;
+      _battery = battery;
+      _overlay = overlay;
       _built = built;
       _ready = ready;
     });
@@ -178,19 +198,41 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 _permissionRow(
                   icon: Icons.notifications_none,
                   title: '通知',
-                  subtitle: _notify ? '已允许：任务完成与出错时通知' : '允许后，搭建完成、引擎退出时能收到提醒',
+                  subtitle: _notify ? '已允许：任务完成与出错时能通知' : '允许后，搭建完成、引擎退出时能收到提醒',
                   done: _notify,
                   actionLabel: _notify ? '已允许' : '允许',
-                  onTap: _notify ? null : _askNotify,
+                  onTap: _notify ? Perm.openNotificationSettings : _askNotify,
                 ),
                 Divider(height: 1, color: WhaleColors.divider),
                 _permissionRow(
                   icon: Icons.battery_saver_outlined,
-                  title: '电池与后台',
-                  subtitle: '把鲸坞设为不受限制，引擎才不会被系统杀掉',
+                  title: '电池优化豁免',
+                  subtitle: _battery
+                      ? '已豁免：引擎可在后台持续运行'
+                      : '只针对鲸坞的系统确认框，允许后引擎不会被系统回收',
+                  done: _battery,
+                  actionLabel: _battery ? '已豁免' : '去允许',
+                  onTap: Perm.requestBatteryExempt,
+                ),
+                Divider(height: 1, color: WhaleColors.divider),
+                _permissionRow(
+                  icon: Icons.picture_in_picture_alt_outlined,
+                  title: '显示在其他应用上层',
+                  subtitle: _overlay
+                      ? '已允许：宠物可浮在桌面上'
+                      : '宠物在 App 外显示时需要；不开启也能正常使用',
+                  done: _overlay,
+                  actionLabel: _overlay ? '已允许' : '去允许',
+                  onTap: Perm.requestOverlay,
+                ),
+                Divider(height: 1, color: WhaleColors.divider),
+                _permissionRow(
+                  icon: Icons.settings_outlined,
+                  title: '后台运行说明',
+                  subtitle: '厂商省电策略会杀进程，可在应用详情里单独放宽',
                   done: false,
-                  actionLabel: '去设置',
-                  onTap: Perm.openBatterySettings,
+                  actionLabel: '应用详情',
+                  onTap: Perm.openAppSettings,
                 ),
               ],
             ),
