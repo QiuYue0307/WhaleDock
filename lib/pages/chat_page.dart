@@ -51,6 +51,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   /// 语音识别进行中：按钮换成实心麦克风并禁用
   bool _voiceBusy = false;
 
+  String _savedSession = '';
+
   /// 「朗读回复」开关（选项 › 语音）：开着时新回复落地就念
   bool _autoRead = false;
   String _lastReadId = '';
@@ -128,6 +130,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void _onChange() {
     if (!mounted) return;
     setState(() {});
+    if (_c.sessionId.isNotEmpty && _c.sessionId != _savedSession) {
+      _savedSession = _c.sessionId;
+      Store.setLastSessionId(_savedSession);
+    }
     _maybeAutoRead();
     _maybeNotifyReply();
     // 切会话：先存旧草稿，再取新会话的草稿

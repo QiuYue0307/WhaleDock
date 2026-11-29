@@ -127,21 +127,26 @@ class _OnboardingPageState extends State<OnboardingPage> {
     return Scaffold(
       backgroundColor: WhaleColors.bg,
       body: SafeArea(
-        child: Column(
-          children: [
-            _header(),
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: WD.stdMs,
-                switchInCurve: WD.switchCurve,
-                child: KeyedSubtree(
-                  key: ValueKey(_step),
-                  child: _stepBody(canEnter),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              children: [
+                _header(),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: WD.stdMs,
+                    switchInCurve: WD.switchCurve,
+                    child: KeyedSubtree(
+                      key: ValueKey(_step),
+                      child: _stepBody(canEnter),
+                    ),
+                  ),
                 ),
-              ),
+                _bottomBar(canEnter),
+              ],
             ),
-            _bottomBar(canEnter),
-          ],
+          ),
         ),
       ),
     );

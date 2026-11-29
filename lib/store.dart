@@ -154,6 +154,18 @@ class Store {
   static Future<void> setPetQuiet(bool v) async =>
       (await _prefs()).setBool('pet_quiet', v);
 
+  /// 最近打开的会话：后台任务等页面按它取上下文
+  static Future<String> lastSessionId() async =>
+      (await _prefs()).getString('last_session_id') ?? '';
+  static Future<void> setLastSessionId(String id) async {
+    final p = await _prefs();
+    if (id.isEmpty) {
+      await p.remove('last_session_id');
+    } else {
+      await p.setString('last_session_id', id);
+    }
+  }
+
   /// 自动启动失败次数：连续失败两次就停手，等用户手动启动
   static Future<int> autoStartFails() async =>
       (await _prefs()).getInt('auto_start_fails') ?? 0;
