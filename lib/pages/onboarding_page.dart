@@ -173,14 +173,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
             const SizedBox(height: WD.gap24),
             _card(
-              title: '先开两扇门',
+              title: '权限',
               children: [
                 _permissionRow(
                   icon: Icons.notifications_none,
                   title: '通知',
-                  subtitle: _notify
-                      ? '已允许：任务完成与出错时能提醒你'
-                      : '允许后，搭建完成、引擎退出时能收到提醒',
+                  subtitle: _notify ? '已允许：任务完成与出错时通知' : '允许后，搭建完成、引擎退出时能收到提醒',
                   done: _notify,
                   actionLabel: _notify ? '已允许' : '允许',
                   onTap: _notify ? null : _askNotify,
@@ -221,7 +219,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                                   ? '已就绪，可以进入了'
                                   : (_busy
                                         ? (_status.isEmpty ? '正在搭建' : _status)
-                                        : '首次使用需要展开一次运行环境，约 1~3 分钟'),
+                                        : '首次启动需展开运行环境，约 1 至 3 分钟'),
                               style: TextStyle(
                                 fontSize: WD.fontBody,
                                 color: WhaleColors.textPrimary,
@@ -242,7 +240,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         ),
                         const SizedBox(height: WD.gap8),
                         Text(
-                          '搭建时可以先看下面的说明，不用守着这一页',
+                          '搭建期间可继续浏览其他页面',
                           style: TextStyle(
                             fontSize: WD.fontAux,
                             color: WhaleColors.textGrey,
@@ -269,7 +267,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                               ? _enter
                               : (_busy ? null : _build),
                           child: Text(
-                            canEnter ? '进入鲸坞' : (_busy ? '正在搭建…' : '重新搭建'),
+                            canEnter ? '进入鲸坞' : (_busy ? '正在搭建' : '重新搭建'),
                           ),
                         ),
                       ),
@@ -283,7 +281,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               child: TextButton(
                 onPressed: _busy ? null : _skip,
                 child: Text(
-                  canEnter ? '以后再说' : '先跳过，我稍后在首页搭建',
+                  canEnter ? '以后再说' : '跳过，稍后在鲸坞页搭建',
                   style: TextStyle(
                     fontSize: WD.fontAux,
                     color: WhaleColors.textGrey,

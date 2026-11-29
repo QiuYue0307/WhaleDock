@@ -61,7 +61,7 @@ class _QqSettingsPageState extends State<QqSettingsPage> {
     if (raw.isEmpty) {
       setState(() {
         _testOk = false;
-        _testResult = '先填地址，例如 ws://192.168.1.10:3001';
+        _testResult = '请填写地址，例如 ws://192.168.1.10:3001';
       });
       return;
     }
@@ -81,7 +81,7 @@ class _QqSettingsPageState extends State<QqSettingsPage> {
       setState(() {
         _testing = false;
         _testOk = false;
-        _testResult = '地址格式不对';
+        _testResult = '地址格式无法识别';
       });
       return;
     }
@@ -89,7 +89,7 @@ class _QqSettingsPageState extends State<QqSettingsPage> {
       setState(() {
         _testing = false;
         _testOk = false;
-        _testResult = '地址里没有主机名';
+        _testResult = '地址缺少主机名';
       });
       return;
     }
@@ -194,7 +194,7 @@ class _QqSettingsPageState extends State<QqSettingsPage> {
                   children: [
                     OutlinedButton(
                       onPressed: _testing ? null : _test,
-                      child: Text(_testing ? '测试中…' : '测试连接'),
+                      child: Text(_testing ? '测试中' : '测试连接'),
                     ),
                     const SizedBox(width: WD.gap12),
                     FilledButton(onPressed: _save, child: const Text('保存')),

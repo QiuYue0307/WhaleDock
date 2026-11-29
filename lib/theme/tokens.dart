@@ -23,9 +23,14 @@ class WD {
   static const double buttonRadius = 12;
   static const double bubbleRadius = 14;
 
-  // 动效：切换 220ms、展开 260ms，统一 easeOutCubic，不硬切
+  // 动效：按压 90 / 快 160 / 标准 240 / 折叠 280 / 胶囊 340，统一 easeOutCubic
+  static const Duration pressMs = Duration(milliseconds: 90);
+  static const Duration fastMs = Duration(milliseconds: 160);
   static const Duration switchMs = Duration(milliseconds: 220);
+  static const Duration stdMs = Duration(milliseconds: 240);
   static const Duration expandMs = Duration(milliseconds: 260);
+  static const Duration foldMs = Duration(milliseconds: 280);
+  static const Duration capsuleMs = Duration(milliseconds: 340);
   static const Duration bubbleMs = Duration(milliseconds: 200);
   static const Curve switchCurve = Curves.easeOutCubic;
 

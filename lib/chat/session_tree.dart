@@ -57,12 +57,14 @@ class SessionTreeController extends ChangeNotifier {
         if ((it['parentSessionId']?.toString() ?? '').isNotEmpty) continue;
         final at = (it['updatedAt'] as num?)?.toInt() ?? 0;
         final rawTitle = it['title']?.toString() ?? '';
-        out.add(SessionNode(
-          id: id,
-          title: rawTitle.isEmpty ? '新对话' : rawTitle,
-          at: at > 0 ? DateTime.fromMillisecondsSinceEpoch(at) : null,
-          running: it['running'] == true,
-        ));
+        out.add(
+          SessionNode(
+            id: id,
+            title: rawTitle.isEmpty ? '新对话' : rawTitle,
+            at: at > 0 ? DateTime.fromMillisecondsSinceEpoch(at) : null,
+            running: it['running'] == true,
+          ),
+        );
       }
       out.sort((a, b) {
         final x = a.at?.millisecondsSinceEpoch ?? 0;
@@ -74,7 +76,7 @@ class SessionTreeController extends ChangeNotifier {
         ..addAll(out);
       hint = out.isEmpty ? '还没有对话' : '';
     } catch (e) {
-      hint = '读不到会话：$e';
+      hint = '无法读取会话：$e';
     } finally {
       loading = false;
       _notify();

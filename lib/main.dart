@@ -11,9 +11,23 @@ import 'container/runtime_env.dart';
 import 'store.dart';
 import 'theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _applyOrientation();
   runApp(const WhaleDockApp());
+}
+
+/// 横屏优先：整套布局按「左边栏 + 右主区」设计，竖屏只是兜底
+Future<void> _applyOrientation() async {
+  final landscapeOnly = await Store.landscapeOnly();
+  await SystemChrome.setPreferredOrientations(
+    landscapeOnly
+        ? const [
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ]
+        : DeviceOrientation.values,
+  );
 }
 
 class WhaleDockApp extends StatefulWidget {
@@ -100,6 +114,9 @@ class _SplashGateState extends State<SplashGate> {
   bool _splashDone = false;
   bool _onboarding = false;
 
+  /// 开屏等待引擎就绪：没有可等的东西（首次引导/未搭建/关了自动启动）时立刻完成
+  late final Future<void> _engineWait = _waitEngineReady();
+
   @override
   void initState() {
     super.initState();
@@ -122,6 +139,18 @@ class _SplashGateState extends State<SplashGate> {
         );
       } catch (_) {}
       if (!_onboarding) unawaited(_autoStartEngine());
+    } catch (_) {}
+  }
+
+  Future<void> _waitEngineReady() async {
+    try {
+      if (!await Store.runtimeBuilt()) return;
+      if (!await Store.autoStart()) return;
+      final deadline = DateTime.now().add(const Duration(seconds: 12));
+      while (DateTime.now().isBefore(deadline)) {
+        if (EngineService.instance.phase.value == EnginePhase.running) return;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
     } catch (_) {}
   }
 
@@ -159,6 +188,7 @@ class _SplashGateState extends State<SplashGate> {
     if (!_splashDone) {
       child = SplashPage(
         key: const ValueKey('splash'),
+        wait: _engineWait,
         onDone: () {
           RuntimeEnv.instance.trace('splash 结束，切换到下一屏');
           _finishSplash();

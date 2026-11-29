@@ -49,3 +49,13 @@ if [ "$bad" = 0 ]; then
 fi
 echo "先修掉再推"
 exit 1
+
+# 6. const 构造里引用主题色 getter / 方法引用：编译期报 Not a constant expression
+#    （这两类在 CI 上整轮红过一次：home_shell 的 const AccountingPage(onBack: _popPage)）
+if grep -rn "const [A-Za-z_][A-Za-z0-9_]*([^)]*WhaleColors\." lib >/dev/null 2>&1; then
+  fail "const 构造里引用了 WhaleColors（getter 不是常量）：$(grep -rln 'const [A-Za-z_][A-Za-z0-9_]*(.*WhaleColors\.' lib | tr '\n' ' ')"
+fi
+if grep -rnE "const [A-Za-z0-9_]+\([^)]*(onBack|onDone|onTap): _" lib >/dev/null 2>&1; then
+  fail "const 构造里传了方法引用（不是常量）：$(grep -rlE 'const [A-Za-z0-9_]+\([^)]*(onBack|onDone|onTap): _' lib | tr '\n' ' ')"
+fi
+

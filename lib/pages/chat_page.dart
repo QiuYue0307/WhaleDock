@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -38,8 +39,6 @@ class _ChatPageState extends State<ChatPage> {
   final ScrollController _scroll = ScrollController();
 
   bool _booting = true;
-  bool _approvalShown = false;
-  bool _questionShown = false;
 
   /// 「朗读回复」开关（选项 › 语音）：开着时新回复落地就念
   bool _autoRead = false;
@@ -123,15 +122,9 @@ class _ChatPageState extends State<ChatPage> {
       if (!_scroll.hasClients || !_stickToBottom) return;
       _scroll.jumpTo(_scroll.position.maxScrollExtent);
     });
-    final p = _c.pendingApproval;
-    if (p != null && !_approvalShown) {
-      _approvalShown = true;
-      _showApproval(p).whenComplete(() => _approvalShown = false);
-    }
-    final q = _c.pendingQuestion;
-    if (q != null && !_questionShown) {
-      _questionShown = true;
-      _showQuestions(q).whenComplete(() => _questionShown = false);
+    // 审批/提问改成流内卡片：不再弹窗，滚到底就能看到
+    if (_c.pendingApproval != null || _c.pendingQuestion != null) {
+      _stickToBottom = true;
     }
   }
 
@@ -149,109 +142,6 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   /// 引擎提问卡：选项是气泡式可点条，支持多选，可补一句自定义回答
-  Future<void> _showQuestions(PendingQuestion p) async {
-    final selected = <String, Set<String>>{
-      for (final q in p.questions) q.id: <String>{},
-    };
-    final customs = <String, String>{};
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(WD.gap16, 0, WD.gap16, WD.gap16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '引擎想问你',
-                  style: TextStyle(
-                    fontSize: WD.fontStrong,
-                    fontWeight: FontWeight.w600,
-                    color: WhaleColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: WD.gap12),
-                for (final q in p.questions) ...[
-                  if (q.header.isNotEmpty)
-                    Text(
-                      q.header,
-                      style: TextStyle(
-                        fontSize: WD.fontAux,
-                        color: WhaleColors.textGrey,
-                      ),
-                    ),
-                  Text(
-                    q.question,
-                    style: TextStyle(
-                      fontSize: WD.fontBody,
-                      height: 1.5,
-                      color: WhaleColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: WD.gap8),
-                  Wrap(
-                    spacing: WD.gap8,
-                    runSpacing: WD.gap8,
-                    children: [
-                      for (final opt in q.options)
-                        FilterChip(
-                          label: Text(opt),
-                          selected: selected[q.id]!.contains(opt),
-                          onSelected: (v) => setLocal(() {
-                            if (q.multiSelect) {
-                              if (v) {
-                                selected[q.id]!.add(opt);
-                              } else {
-                                selected[q.id]!.remove(opt);
-                              }
-                            } else {
-                              selected[q.id]!
-                                ..clear()
-                                ..add(opt);
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: WD.gap8),
-                  TextField(
-                    onChanged: (v) => customs[q.id] = v,
-                    decoration: InputDecoration(
-                      hintText: '其他（可选）',
-                      isDense: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(WD.buttonRadius),
-                        borderSide: BorderSide(color: WhaleColors.divider),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: WD.gap12),
-                ],
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => Navigator.of(ctx).pop(true),
-                    child: const Text('提交'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (ok == true) {
-      await _c.answerQuestion({
-        for (final q in p.questions) q.id: selected[q.id]!.toList(),
-      }, customs);
-    }
-  }
-
-  /// 会话列表：最近会话 + 新对话
   Future<void> _showSessions() async {
     final list = await _c.listSessions();
     if (!mounted) return;
@@ -338,6 +228,77 @@ class _ChatPageState extends State<ChatPage> {
     return '${d.inDays} 天前';
   }
 
+  /// 审批卡：流内展示，不再弹窗
+  Widget _approvalCard(PendingApproval p) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(
+        WD.pagePadding,
+        WD.gap12,
+        WD.pagePadding,
+        WD.gap4,
+      ),
+      padding: const EdgeInsets.all(WD.gap12),
+      decoration: BoxDecoration(
+        color: WhaleColors.surface,
+        borderRadius: BorderRadius.circular(WD.cardRadius),
+        border: Border.all(color: WhaleColors.warn.withOpacity(0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.shield_outlined, size: 18, color: WhaleColors.warn),
+              const SizedBox(width: WD.gap8),
+              Expanded(
+                child: Text(
+                  '${p.toolName} 需要确认',
+                  style: TextStyle(
+                    fontSize: WD.fontBody,
+                    fontWeight: FontWeight.w600,
+                    color: WhaleColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (p.reason.isNotEmpty) ...[
+            const SizedBox(height: WD.gap8),
+            Text(
+              p.reason,
+              style: TextStyle(
+                fontSize: WD.fontAux,
+                height: 1.5,
+                color: WhaleColors.textGrey,
+              ),
+            ),
+          ],
+          const SizedBox(height: WD.gap12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _c.answerApproval(false),
+                  child: const Text('拒绝'),
+                ),
+              ),
+              const SizedBox(width: WD.gap12),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => _c.answerApproval(true),
+                  child: const Text('允许一次'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _questionCard(PendingQuestion p) =>
+      _QuestionCard(pending: p, onSubmit: _c.answerQuestion);
+
   /// 消息长按菜单：复制；用户消息可以再发一次
   Future<void> _bubbleMenu(ChatBubble b) async {
     if (b.role == BubbleRole.tool) return;
@@ -382,60 +343,6 @@ class _ChatPageState extends State<ChatPage> {
         ),
       ),
     );
-  }
-
-  Future<void> _showApproval(PendingApproval p) async {
-    final allow = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(WD.gap16, 0, WD.gap16, WD.gap16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${p.toolName} 需要你的确认',
-                style: TextStyle(
-                  fontSize: WD.fontStrong,
-                  fontWeight: FontWeight.w600,
-                  color: WhaleColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: WD.gap8),
-              Text(
-                p.reason.isEmpty ? '引擎请求执行一次工具调用' : p.reason,
-                style: TextStyle(
-                  fontSize: WD.fontBody,
-                  height: 1.5,
-                  color: WhaleColors.textGrey,
-                ),
-              ),
-              const SizedBox(height: WD.gap16),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(ctx).pop(false),
-                      child: const Text('拒绝'),
-                    ),
-                  ),
-                  const SizedBox(width: WD.gap12),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.of(ctx).pop(true),
-                      child: const Text('允许一次'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (allow != null) await _c.answerApproval(allow);
   }
 
   void _send() {
@@ -746,17 +653,20 @@ class _ChatPageState extends State<ChatPage> {
               const SizedBox(height: WD.gap16),
               FilledButton(
                 onPressed: _startingEngine ? null : _startEngine,
-                child: Text(_startingEngine ? '正在启动…' : '启动引擎'),
+                child: Text(_startingEngine ? '正在启动' : '启动引擎'),
               ),
             ],
           ),
         ),
       );
     }
-    if (_c.bubbles.isEmpty) {
+    final approval = _c.pendingApproval;
+    final question = _c.pendingQuestion;
+    final extra = (approval != null || question != null) ? 1 : 0;
+    if (_c.bubbles.isEmpty && extra == 0) {
       return Center(
         child: Text(
-          '先聊一句试试',
+          '输入消息开始对话',
           style: TextStyle(color: WhaleColors.textGrey, fontSize: WD.fontBody),
         ),
       );
@@ -764,12 +674,20 @@ class _ChatPageState extends State<ChatPage> {
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.symmetric(vertical: WD.gap8),
-      itemCount: _c.bubbles.length,
-      itemBuilder: (_, i) => _bubble(_c.bubbles[i]),
+      itemCount: _c.bubbles.length + extra,
+      itemBuilder: (_, i) {
+        if (i < _c.bubbles.length) return _bubble(_c.bubbles[i]);
+        if (approval != null) return _approvalCard(approval);
+        if (question != null) return _questionCard(question);
+        return const SizedBox.shrink();
+      },
     );
   }
 
-  Widget _bubble(ChatBubble b) {
+  Widget _bubble(ChatBubble b) =>
+      _FadeIn(key: ValueKey(b.id), child: _bubbleBody(b));
+
+  Widget _bubbleBody(ChatBubble b) {
     if (b.summary) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: WD.gap8),
@@ -828,14 +746,27 @@ class _ChatPageState extends State<ChatPage> {
         ),
         child: GestureDetector(
           onLongPress: () => _bubbleMenu(b),
-          child: Text(
-            b.streaming && b.text.isEmpty ? '…' : b.text,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.6,
-              color: b.failed ? WhaleColors.danger : WhaleColors.textPrimary,
-            ),
-          ),
+          child: b.streaming
+              ? _PacedText(
+                  text: b.text,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.6,
+                    color: b.failed
+                        ? WhaleColors.danger
+                        : WhaleColors.textPrimary,
+                  ),
+                )
+              : Text(
+                  b.text,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.6,
+                    color: b.failed
+                        ? WhaleColors.danger
+                        : WhaleColors.textPrimary,
+                  ),
+                ),
         ),
       ),
     );
@@ -965,11 +896,13 @@ class _ChatPageState extends State<ChatPage> {
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   hintText: canSend
-                      ? (_c.sending ? '插一句话，会在下一步生效' : '和鲸鲸说点什么')
+                      ? (_c.sending ? '插话会在下一步生效' : '和鲸鲸说点什么')
                       : '引擎未就绪',
                   isDense: true,
+                  filled: true,
+                  fillColor: WhaleColors.bg,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(WD.buttonRadius),
+                    borderRadius: BorderRadius.circular(28),
                     borderSide: BorderSide(color: WhaleColors.divider),
                   ),
                 ),
@@ -980,6 +913,215 @@ class _ChatPageState extends State<ChatPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 流内提问卡：选项是可点条，支持多选，可补一句自定义回答
+class _QuestionCard extends StatefulWidget {
+  final PendingQuestion pending;
+  final Future<void> Function(
+    Map<String, List<String>> selected,
+    Map<String, String> custom,
+  )
+  onSubmit;
+
+  const _QuestionCard({required this.pending, required this.onSubmit});
+
+  @override
+  State<_QuestionCard> createState() => _QuestionCardState();
+}
+
+class _QuestionCardState extends State<_QuestionCard> {
+  final Map<String, Set<String>> _selected = {};
+  final Map<String, String> _custom = {};
+
+  @override
+  void initState() {
+    super.initState();
+    for (final q in widget.pending.questions) {
+      _selected[q.id] = <String>{};
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(
+        WD.pagePadding,
+        WD.gap12,
+        WD.pagePadding,
+        WD.gap4,
+      ),
+      padding: const EdgeInsets.all(WD.gap12),
+      decoration: BoxDecoration(
+        color: WhaleColors.surface,
+        borderRadius: BorderRadius.circular(WD.cardRadius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '需要确认的问题',
+            style: TextStyle(
+              fontSize: WD.fontAux,
+              fontWeight: FontWeight.w600,
+              color: WhaleColors.textGrey,
+            ),
+          ),
+          const SizedBox(height: WD.gap8),
+          for (final q in widget.pending.questions) ...[
+            if (q.header.isNotEmpty)
+              Text(
+                q.header,
+                style: TextStyle(
+                  fontSize: WD.fontAux,
+                  color: WhaleColors.textGrey,
+                ),
+              ),
+            Text(
+              q.question,
+              style: TextStyle(
+                fontSize: WD.fontBody,
+                height: 1.5,
+                color: WhaleColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: WD.gap8),
+            Wrap(
+              spacing: WD.gap8,
+              runSpacing: WD.gap8,
+              children: [
+                for (final opt in q.options)
+                  FilterChip(
+                    label: Text(opt),
+                    selected: _selected[q.id]!.contains(opt),
+                    onSelected: (v) => setState(() {
+                      if (q.multiSelect) {
+                        v
+                            ? _selected[q.id]!.add(opt)
+                            : _selected[q.id]!.remove(opt);
+                      } else {
+                        _selected[q.id]!
+                          ..clear()
+                          ..add(opt);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: WD.gap8),
+            TextField(
+              onChanged: (v) => _custom[q.id] = v,
+              decoration: InputDecoration(
+                hintText: '其他（可选）',
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(WD.buttonRadius),
+                  borderSide: BorderSide(color: WhaleColors.divider),
+                ),
+              ),
+            ),
+            const SizedBox(height: WD.gap12),
+          ],
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () => widget.onSubmit({
+                for (final q in widget.pending.questions)
+                  q.id: _selected[q.id]!.toList(),
+              }, _custom),
+              child: const Text('提交'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 平滑吐字：按到达速度追赶目标文本，最少 24 字/秒
+///
+/// 不用「▍」光标：dsh-Go 的做法是按速率把字吐出来，长停顿只冒一个静点，
+/// 读起来比「整段突然出现 + 竖线闪烁」自然得多
+class _PacedText extends StatefulWidget {
+  final String text;
+  final TextStyle style;
+
+  const _PacedText({required this.text, required this.style});
+
+  @override
+  State<_PacedText> createState() => _PacedTextState();
+}
+
+class _PacedTextState extends State<_PacedText> {
+  String _shown = '';
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PacedText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) _start();
+  }
+
+  void _start() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(milliseconds: 55), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      final target = widget.text.length;
+      if (_shown.length >= target) {
+        t.cancel();
+        return;
+      }
+      final remaining = target - _shown.length;
+      // 落后越多追得越快，但每帧至少 1 字（约 18 字/秒保底）
+      final step = (remaining / 6).ceil().clamp(1, 14);
+      final next = _shown.length + step;
+      setState(() {
+        _shown = widget.text.substring(0, next > target ? target : next);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final waiting = widget.text.isEmpty;
+    return Text(waiting ? '…' : _shown, style: widget.style);
+  }
+}
+
+/// 新气泡淡入 + 上移 8，动效令牌里的标准时长
+class _FadeIn extends StatelessWidget {
+  final Widget child;
+
+  const _FadeIn({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: WD.stdMs,
+      curve: WD.switchCurve,
+      builder: (context, v, c) => Opacity(
+        opacity: v,
+        child: Transform.translate(offset: Offset(0, 8 * (1 - v)), child: c),
+      ),
+      child: child,
     );
   }
 }

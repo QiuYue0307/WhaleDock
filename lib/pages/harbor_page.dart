@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../container/dsh_service.dart';
 import '../service/manager.dart';
+import '../container/runtime_env.dart';
 import '../service/manifest.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -39,6 +42,9 @@ class _HarborPageState extends State<HarborPage> {
   /// 远程 QQ 是否配过地址：配过才在附加服务里给它一张卡
   String _qqWs = '';
 
+  /// 已安装的服务（只给装过的出启动卡片）
+  List<ServiceManifest> _visibleManifests = [];
+
   @override
   void initState() {
     super.initState();
@@ -48,12 +54,20 @@ class _HarborPageState extends State<HarborPage> {
 
   Future<void> _loadPrefs() async {
     final ws = await Store.qqWs();
+    final visible = <ServiceManifest>[];
+    for (final m in ServiceManager.instance.manifests) {
+      if (m.id == 'dsh' || !m.showCard) continue;
+      if (await _installed(m)) visible.add(m);
+    }
     if (!mounted) return;
-    setState(() => _qqWs = ws.trim());
+    setState(() {
+      _qqWs = ws.trim();
+      _visibleManifests = visible;
+    });
   }
 
   void _onTick() {
-    if (mounted) setState(() {});
+    if (mounted) _loadPrefs();
   }
 
   @override
@@ -110,210 +124,241 @@ class _HarborPageState extends State<HarborPage> {
 
   @override
   Widget build(BuildContext context) {
-    final manifests = ServiceManager.instance.manifests
-        .where((m) => m.id != 'dsh' && m.showCard)
-        .toList();
+    final manifests = _visibleManifests;
     return ListenableBuilder(
       listenable: ServiceManager.instance.tick,
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.fromLTRB(
-          WD.pagePadding,
-          WD.gap12,
-          WD.pagePadding,
-          WD.gap24,
-        ),
-        children: [
-          Text(
-            '鲸坞',
-            style: TextStyle(
-              fontSize: WD.fontTitle,
-              fontWeight: FontWeight.w700,
-              color: WhaleColors.textPrimary,
+      // 横屏下内容居中限宽：一行拉太长难读，居中后像一本翻开的册子
+      builder: (context, _) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              WD.pagePadding,
+              WD.gap12,
+              WD.pagePadding,
+              WD.gap24,
             ),
-          ),
-          const SizedBox(height: WD.gap4),
-          Text(
-            '附加服务与全部功能',
-            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
-          ),
-          const SizedBox(height: WD.gap16),
-          if (_busy)
-            Padding(
-              padding: const EdgeInsets.only(bottom: WD.gap12),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: WhaleColors.blue,
-                    ),
-                  ),
-                  const SizedBox(width: WD.gap8),
-                  Text(
-                    _busyText,
-                    style: TextStyle(
-                      fontSize: WD.fontAux,
-                      color: WhaleColors.textGrey,
-                    ),
-                  ),
-                ],
+            children: [
+              Text(
+                '鲸坞',
+                style: TextStyle(
+                  fontSize: WD.fontTitle,
+                  fontWeight: FontWeight.w700,
+                  color: WhaleColors.textPrimary,
+                ),
               ),
-            ),
-          if (manifests.isEmpty && _qqWs.isEmpty)
-            _card(
-              child: Text(
-                '附加服务都在设置里安装；装好后这里会出现启动卡片',
+              const SizedBox(height: WD.gap4),
+              Text(
+                '附加服务与全部功能',
                 style: TextStyle(
                   fontSize: WD.fontAux,
                   color: WhaleColors.textGrey,
                 ),
               ),
-            )
-          else
-            for (final m in manifests) ...[
-              _serviceCard(m),
-              const SizedBox(height: WD.cardGap),
-            ],
-          if (_qqWs.isNotEmpty) ...[
-            _remoteQqCard(),
-            const SizedBox(height: WD.cardGap),
-          ],
-          const SizedBox(height: WD.gap8),
-          Text(
-            '全部功能',
-            style: TextStyle(
-              fontSize: WD.fontAux,
-              fontWeight: FontWeight.w600,
-              color: WhaleColors.textGrey,
-            ),
-          ),
-          const SizedBox(height: WD.gap8),
-          _card(
-            child: Column(
-              children: [
-                _row(
-                  Icons.settings_suggest_outlined,
-                  '引擎与运行环境',
-                  '部署、日志、端口与自检',
-                  () {
-                    _push(
-                      DshPage(
-                        runner: RealRunner(),
-                        onOpenWorkbench: _openWorkbench,
-                        onOpenResources: () => _push(
-                          ResourcesPage(
-                            onBack: () {
-                              Navigator.of(context).pop();
-                            },
-                          ),
+              const SizedBox(height: WD.gap16),
+              if (_busy)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: WD.gap12),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: WhaleColors.blue,
                         ),
                       ),
-                    );
-                  },
+                      const SizedBox(width: WD.gap8),
+                      Text(
+                        _busyText,
+                        style: TextStyle(
+                          fontSize: WD.fontAux,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                _divider(),
-                _row(
-                  Icons.extension_outlined,
-                  '资源与插件',
-                  '插件市场、已装插件、镜像',
-                  () => _push(
-                    ResourcesPage(
-                      onBack: () {
-                        Navigator.of(context).pop();
-                      },
+              if (manifests.isEmpty && _qqWs.isEmpty)
+                _card(
+                  child: Text(
+                    '附加服务安装后显示于此',
+                    style: TextStyle(
+                      fontSize: WD.fontAux,
+                      color: WhaleColors.textGrey,
                     ),
                   ),
-                ),
-                _divider(),
-                _row(
-                  Icons.desktop_windows_outlined,
-                  '网页工作台',
-                  '内嵌 DSH 网页版',
-                  _openWorkbench,
-                ),
-                _divider(),
-                _row(
-                  Icons.terminal,
-                  '终端',
-                  '工作区里的 shell',
-                  () => _push(
-                    PtyTerminalPage(
-                      onBack: () {
-                        Navigator.of(context).pop();
-                      },
-                    ),
-                  ),
-                ),
-                _divider(),
-                _row(
-                  Icons.receipt_long_outlined,
-                  '账本',
-                  '按余额观测的消费记录',
-                  () => _push(
-                    AccountingPage(
-                      onBack: () {
-                        Navigator.of(context).pop();
-                      },
-                    ),
-                  ),
-                ),
-                _divider(),
-                _row(
-                  Icons.pets_outlined,
-                  '宠物',
-                  '浮在首页的小鲸鲸',
-                  () => _push(const PetSettingsPage()),
-                ),
-                _divider(),
-                _row(
-                  Icons.record_voice_over_outlined,
-                  '语音',
-                  '朗读与语速',
-                  () => _push(const SpeechSettingsPage()),
-                ),
-                _divider(),
-                _row(Icons.forum_outlined, 'QQ 接入', '连接远程 OneBot', () async {
-                  await _push(const QqSettingsPage());
-                  await _loadPrefs();
-                }),
-                _divider(),
-                _row(
-                  Icons.inventory_2_outlined,
-                  '存储与备份',
-                  '占用、清理、导入导出',
-                  () => _push(const StoragePage()),
-                ),
-                _divider(),
-                _row(
-                  Icons.health_and_safety_outlined,
-                  '诊断与日志',
-                  '排查问题时看这里',
-                  () => _push(const DiagnosePage()),
-                ),
-                _divider(),
-                _row(
-                  Icons.auto_awesome_outlined,
-                  '新手引导',
-                  '重看权限与搭建说明',
-                  () => _push(
-                    OnboardingPage(onDone: () => Navigator.of(context).pop()),
-                  ),
-                ),
-                _divider(),
-                _row(
-                  Icons.info_outline,
-                  '关于',
-                  '版本、许可与致谢',
-                  () => _push(const AboutPage()),
-                ),
+                )
+              else
+                for (final m in manifests) ...[
+                  _serviceCard(m),
+                  const SizedBox(height: WD.cardGap),
+                ],
+              if (_qqWs.isNotEmpty) ...[
+                _remoteQqCard(),
+                const SizedBox(height: WD.cardGap),
               ],
-            ),
+              const SizedBox(height: WD.gap8),
+              Text(
+                '全部功能',
+                style: TextStyle(
+                  fontSize: WD.fontAux,
+                  fontWeight: FontWeight.w600,
+                  color: WhaleColors.textGrey,
+                ),
+              ),
+              const SizedBox(height: WD.gap8),
+              _card(
+                child: Column(
+                  children: [
+                    _row(
+                      Icons.settings_suggest_outlined,
+                      '引擎与运行环境',
+                      '部署、日志、端口与自检',
+                      () {
+                        _push(
+                          DshPage(
+                            runner: RealRunner(),
+                            onOpenWorkbench: _openWorkbench,
+                            onOpenResources: () => _push(
+                              ResourcesPage(
+                                onBack: () {
+                                  Navigator.of(context).pop();
+                                },
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.extension_outlined,
+                      '资源与插件',
+                      '插件市场、已装插件、镜像',
+                      () => _push(
+                        ResourcesPage(
+                          onBack: () {
+                            Navigator.of(context).pop();
+                          },
+                        ),
+                      ),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.desktop_windows_outlined,
+                      '网页工作台',
+                      '内嵌 DSH 网页版',
+                      _openWorkbench,
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.terminal,
+                      '终端',
+                      '工作区里的 shell',
+                      () => _push(
+                        PtyTerminalPage(
+                          onBack: () {
+                            Navigator.of(context).pop();
+                          },
+                        ),
+                      ),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.receipt_long_outlined,
+                      '账本',
+                      '按余额观测的消费记录',
+                      () => _push(
+                        AccountingPage(
+                          onBack: () {
+                            Navigator.of(context).pop();
+                          },
+                        ),
+                      ),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.pets_outlined,
+                      '宠物',
+                      '浮在首页的小鲸鲸',
+                      () => _push(const PetSettingsPage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.record_voice_over_outlined,
+                      '语音',
+                      '朗读与语速',
+                      () => _push(const SpeechSettingsPage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.forum_outlined,
+                      'QQ 接入',
+                      '连接远程 OneBot',
+                      () async {
+                        await _push(const QqSettingsPage());
+                        await _loadPrefs();
+                      },
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.inventory_2_outlined,
+                      '存储与备份',
+                      '占用、清理、导入导出',
+                      () => _push(const StoragePage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.health_and_safety_outlined,
+                      '诊断与日志',
+                      '排查问题时看这里',
+                      () => _push(const DiagnosePage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.auto_awesome_outlined,
+                      '新手引导',
+                      '重看权限与搭建说明',
+                      () => _push(
+                        OnboardingPage(
+                          onDone: () => Navigator.of(context).pop(),
+                        ),
+                      ),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.info_outline,
+                      '关于',
+                      '版本、许可与致谢',
+                      () => _push(const AboutPage()),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
+  }
+
+  /// 只有装过的服务才出卡片：远程 QQ 看配置，本地服务看清单里的 detect 规则
+  Future<bool> _installed(ServiceManifest m) async {
+    if (ServiceManager.instance.phaseOf(m.id) == ServicePhase.running)
+      return true;
+    if (m.runtime == 'remote') return _qqWs.isNotEmpty;
+    final home = await RuntimeEnv.instance.homePath();
+    for (final d in m.detect) {
+      final rel = d['path'] ?? '';
+      if (rel.isEmpty) continue;
+      final exists = (d['type'] ?? 'dir') == 'file'
+          ? await File('$home/$rel').exists()
+          : await Directory('$home/$rel').exists();
+      if (exists) return true;
+    }
+    return false;
   }
 
   Widget _serviceCard(ServiceManifest m) {

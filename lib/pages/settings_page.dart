@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -125,6 +126,9 @@ class _SettingsPageState extends State<SettingsPage>
   /// 打开应用后自动启动 DSH（默认开）
   bool _autoStart = true;
 
+  /// 横屏优先（默认开）：整套布局按横屏排版，关掉后允许竖屏
+  bool _landscapeOnly = true;
+
   // 开发者选项：手动指定填充比例，null 表示按余额计算
   double? _devRice;
   bool _loadingBalance = false;
@@ -175,6 +179,7 @@ class _SettingsPageState extends State<SettingsPage>
     final zoom = await Store.workbenchZoom();
     final orient = await Store.workbenchOrientation();
     final autoStart = await Store.autoStart();
+    final landscapeOnly = await Store.landscapeOnly();
     if (!mounted) return;
     final accounts = await AccountStore.load();
     final proxy = await Store.proxy();
@@ -186,6 +191,7 @@ class _SettingsPageState extends State<SettingsPage>
       _wbZoom = zoom;
       _wbOrient = orient;
       _autoStart = autoStart;
+      _landscapeOnly = landscapeOnly;
       _apiKey = key;
       _devRice = (dev != null && dev >= 0) ? dev / 100 : null;
       if (cached != null) {
@@ -897,6 +903,24 @@ class _SettingsPageState extends State<SettingsPage>
               onChanged: (v) async {
                 setState(() => _autoStart = v);
                 await Store.setAutoStart(v);
+              },
+            ),
+            _ToggleRow(
+              icon: Icons.screen_rotation_outlined,
+              title: '横屏优先',
+              subtitle: _landscapeOnly ? '锁定横屏（左右都行）' : '允许竖屏',
+              value: _landscapeOnly,
+              onChanged: (v) async {
+                setState(() => _landscapeOnly = v);
+                await Store.setLandscapeOnly(v);
+                await SystemChrome.setPreferredOrientations(
+                  v
+                      ? const [
+                          DeviceOrientation.landscapeLeft,
+                          DeviceOrientation.landscapeRight,
+                        ]
+                      : DeviceOrientation.values,
+                );
               },
             ),
             _SimpleRow(

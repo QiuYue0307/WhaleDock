@@ -3,17 +3,23 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../container/engine_service.dart';
 import '../container/runtime_env.dart';
 import '../theme.dart';
+import '../theme/tokens.dart';
 
-/// 开屏动画
+/// 开屏动画（横屏优先）
 ///
-/// 面向水面的观感：竖向渐变由浅到深，底部有缓慢流动的水波与向外扩散的涟漪，
-/// 图标轻微浮动，少量水泡带高光摆动上浮。总时长约 1.7 秒，结束淡出。
+/// 横屏时左边图标、右边标题与状态；竖屏兜底仍是上下排。
+/// 动画不再固定 1.7 秒：留出时间让引擎在后台起来，最少 2.4 秒，
+/// 引擎就绪或超过上限就走；任何时刻点一下都能跳过。
 class SplashPage extends StatefulWidget {
   final VoidCallback onDone;
 
-  const SplashPage({super.key, required this.onDone});
+  /// 引擎就绪的等待（自动启动时才有）；为 null 表示不等
+  final Future<void>? wait;
+
+  const SplashPage({super.key, required this.onDone, this.wait});
 
   @override
   State<SplashPage> createState() => _SplashPageState();
@@ -23,36 +29,26 @@ class _SplashPageState extends State<SplashPage>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1700),
+    duration: const Duration(milliseconds: 2400),
   );
 
-  // 开屏期间把该做的检测一起做掉：动画照常播，检测结果决定主界面第一帧
-  static const _steps = <String>[
-    '正在检测运行环境',
-    '正在校验资源差异',
-    '正在读取配置',
-  ];
+  static const _steps = <String>['正在检测运行环境', '正在校验资源差异', '正在读取配置', '正在启动引擎'];
   int _step = 0;
   Timer? _stepTimer;
   bool _detected = false;
+  bool _finished = false;
+  DateTime _startedAt = DateTime.now();
 
   @override
   void initState() {
     super.initState();
-    _stepTimer = Timer.periodic(const Duration(milliseconds: 700), (_) {
+    _startedAt = DateTime.now();
+    _stepTimer = Timer.periodic(const Duration(milliseconds: 800), (_) {
       if (!mounted) return;
       if (_step < _steps.length - 1) setState(() => _step++);
     });
     _detect();
-    _c.forward().whenComplete(() async {
-      // 动画播完也要等检测收尾（最多 8 秒），否则主界面可能拿到空结论
-      final began = DateTime.now();
-      while (!_detected &&
-          DateTime.now().difference(began) < const Duration(seconds: 8)) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-      if (mounted) widget.onDone();
-    });
+    _c.forward().whenComplete(_finish);
   }
 
   Future<void> _detect() async {
@@ -73,11 +69,39 @@ class _SplashPageState extends State<SplashPage>
       }
       RuntimeEnv.updateChecked = true;
     } catch (_) {
-      // 检测失败不阻断启动：主界面按「无更新」处理，卡片上仍可手动重建
       RuntimeEnv.launchVerdict = 'none';
     } finally {
       _detected = true;
     }
+  }
+
+  /// 动画播完后再等两件事：检测收尾、引擎就绪（有的话）。
+  /// 总上限 18 秒：引擎起不来也不能把用户锁在开屏里。
+  Future<void> _finish() async {
+    final began = DateTime.now();
+    while (!_detected &&
+        DateTime.now().difference(began) < const Duration(seconds: 8)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    final wait = widget.wait;
+    if (wait != null) {
+      final left =
+          const Duration(seconds: 18) - DateTime.now().difference(_startedAt);
+      if (left > Duration.zero) {
+        try {
+          await wait.timeout(left);
+        } catch (_) {
+          // 引擎没在时限内起来：开屏照常结束，首页会显示真实状态
+        }
+      }
+    }
+    if (mounted) _leave();
+  }
+
+  void _leave() {
+    if (_finished) return;
+    _finished = true;
+    widget.onDone();
   }
 
   @override
@@ -89,6 +113,26 @@ class _SplashPageState extends State<SplashPage>
 
   @override
   Widget build(BuildContext context) {
+    return GestureDetector(
+      // 开屏任何时候点一下都能跳过：等引擎不该成为硬性等待
+      onTap: _leave,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final landscape = constraints.maxWidth > constraints.maxHeight;
+          return Scaffold(
+            backgroundColor: WhaleColors.bg,
+            body: AnimatedBuilder(
+              animation: _c,
+              builder: (context, _) => _buildBody(constraints, landscape),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildBody(BoxConstraints constraints, bool landscape) {
+    final t = _c.value;
     final iconAnim = CurvedAnimation(
       parent: _c,
       curve: const Interval(0.0, 0.42, curve: Curves.easeOutCubic),
@@ -99,120 +143,118 @@ class _SplashPageState extends State<SplashPage>
     );
     final exitAnim = CurvedAnimation(
       parent: _c,
-      curve: const Interval(0.84, 1.0, curve: Curves.easeInCubic),
+      curve: const Interval(0.92, 1.0, curve: Curves.easeInCubic),
+    );
+    final bob = math.sin(t * math.pi * 2 / 0.92) * 4;
+
+    final icon = Transform.translate(
+      offset: Offset(0, bob),
+      child: Opacity(
+        opacity: iconAnim.value,
+        child: Transform.scale(
+          scale: 0.9 + 0.1 * iconAnim.value,
+          child: ClipOval(
+            child: Image.asset(
+              'assets/app_icon.png',
+              width: landscape ? 132 : 148,
+              height: landscape ? 132 : 148,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        ),
+      ),
     );
 
-    return Scaffold(
-      backgroundColor: WhaleColors.bg,
-      body: AnimatedBuilder(
-        animation: _c,
-        builder: (context, _) {
-          final t = _c.value;
-          // 图标浮动：周期约 2.2 秒，幅度 4px
-          final bob = math.sin(t * math.pi * 2 / 0.92) * 4;
-          return Opacity(
-            opacity: 1 - exitAnim.value,
-            child: Container(
-              constraints: const BoxConstraints.expand(),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFFF7FAFF),
-                    WhaleColors.bg,
-                    Color(0xFFDCE7FF),
-                  ],
-                  stops: [0.0, 0.55, 1.0],
-                ),
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // 背景层：涟漪与水波
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _WaterPainter(progress: t),
-                    ),
-                  ),
-                  // 水泡
-                  ..._bubbles(t),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Transform.translate(
-                        offset: Offset(0, bob),
-                        child: Opacity(
-                          opacity: iconAnim.value,
-                          child: Transform.scale(
-                            scale: 0.9 + 0.1 * iconAnim.value,
-                            // 应用图标是方图，方形贴在海面上四个角很扎眼。
-                            // 不做羽化（羽化只会把图标自带的发光保留下来、更突兀），
-                            // 直接裁成圆形：四个角整体消失，和海面融成一块
-                            child: ClipOval(
-                              child: Image.asset(
-                                'assets/app_icon.png',
-                                width: 148,
-                                height: 148,
-                                filterQuality: FilterQuality.medium,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Opacity(
-                        opacity: textAnim.value,
-                        child: Transform.translate(
-                          offset: Offset(0, 8 * (1 - textAnim.value)),
-                          child: Column(
-                            children: [
-                              const Text(
-                                '鲸坞',
-                                style: TextStyle(
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 3,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '把鲸鲸和她的伙伴们放进一个坞里',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: WhaleColors.textGrey,
-                                ),
-                              ),
-                              SizedBox(height: 18),
-                              // 开屏不闲置：动画播放期间把检测状态说出来
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 260),
-                                child: Text(
-                                  _detected ? '' : _steps[_step],
-                                  key: ValueKey(_step),
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: WhaleColors.textGrey
-                                        .withOpacity(0.65),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+    final textBlock = Opacity(
+      opacity: textAnim.value,
+      child: Transform.translate(
+        offset: Offset(0, 8 * (1 - textAnim.value)),
+        child: Column(
+          crossAxisAlignment: landscape
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '鲸坞',
+              style: TextStyle(
+                fontSize: landscape ? 26 : 23,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 3,
               ),
             ),
-          );
-        },
+            const SizedBox(height: 8),
+            Text(
+              '把鲸鲸和她的伙伴们放进一个坞里',
+              style: TextStyle(
+                fontSize: WD.fontAux,
+                color: WhaleColors.textGrey,
+              ),
+            ),
+            const SizedBox(height: 18),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              child: Text(
+                _detected ? '点按跳过' : _steps[_step],
+                key: ValueKey(_detected ? -1 : _step),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: WhaleColors.textGrey.withOpacity(0.65),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return Opacity(
+      opacity: 1 - exitAnim.value,
+      child: Container(
+        constraints: const BoxConstraints.expand(),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: landscape ? Alignment.topLeft : Alignment.topCenter,
+            end: landscape ? Alignment.bottomRight : Alignment.bottomCenter,
+            colors: [
+              const Color(0xFFF7FAFF),
+              WhaleColors.bg,
+              const Color(0xFFDCE7FF),
+            ],
+            stops: const [0.0, 0.55, 1.0],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(painter: _WaterPainter(progress: t)),
+            ),
+            ..._bubbles(t),
+            Positioned.fill(
+              child: landscape
+                  // 横屏：左图标、右文字，中间留出水面的呼吸感
+                  ? Row(
+                      children: [
+                        Expanded(child: Center(child: icon)),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 32),
+                            child: Center(child: textBlock),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [icon, const SizedBox(height: 20), textBlock],
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  /// 水泡：少量、带高光、左右摆动、上升速度逐渐变慢
   List<Widget> _bubbles(double t) {
     const specs = [
       (dx: -46.0, size: 9.0, delay: 0.05, drift: 10.0),
@@ -223,23 +265,24 @@ class _SplashPageState extends State<SplashPage>
     for (final b in specs) {
       final p = ((t - b.delay) / (1 - b.delay)).clamp(0.0, 1.0);
       if (p <= 0 || p >= 1) continue;
-      // 上升：先快后慢
       final rise = 1 - math.pow(1 - p, 2).toDouble();
-      out.add(Positioned(
-        left: null,
-        right: null,
-        bottom: 90 + rise * 160,
-        child: Transform.translate(
-          offset: Offset(b.dx + math.sin(p * math.pi * 2) * b.drift, 0),
-          child: Opacity(
-            opacity: (1 - p) * 0.8,
-            child: CustomPaint(
-              size: Size(b.size * 2, b.size * 2),
-              painter: _BubblePainter(radius: b.size),
+      out.add(
+        Positioned(
+          left: null,
+          right: null,
+          bottom: 90 + rise * 160,
+          child: Transform.translate(
+            offset: Offset(b.dx + math.sin(p * math.pi * 2) * b.drift, 0),
+            child: Opacity(
+              opacity: (1 - p) * 0.8,
+              child: CustomPaint(
+                size: Size(b.size * 2, b.size * 2),
+                painter: _BubblePainter(radius: b.size),
+              ),
             ),
           ),
         ),
-      ));
+      );
     }
     return out;
   }
@@ -287,7 +330,6 @@ class _WaterPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    // 涟漪：从画面中部偏下一点向外扩散的三圈
     final baseY = h * 0.62;
     for (var i = 0; i < 3; i++) {
       final phase = ((progress + i * 0.33) % 1.0);
@@ -306,7 +348,6 @@ class _WaterPainter extends CustomPainter {
       );
     }
 
-    // 水波：两层正弦曲线填充底部
     for (var layer = 0; layer < 2; layer++) {
       final amp = 8.0 - layer * 3;
       final offset = h * (0.86 + layer * 0.04);

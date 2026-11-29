@@ -154,6 +154,12 @@ class Store {
   static Future<void> setPetQuiet(bool v) async =>
       (await _prefs()).setBool('pet_quiet', v);
 
+  /// 横屏优先：默认锁定横屏（左右都行），真机想在竖屏用时可在设置里关掉
+  static Future<bool> landscapeOnly() async =>
+      (await _prefs()).getBool('landscape_only') ?? true;
+  static Future<void> setLandscapeOnly(bool v) async =>
+      (await _prefs()).setBool('landscape_only', v);
+
   /// QQ 接入：remote = 连远程 OneBot（NapCat/LLBot 等）；local = 本机协议端（后续支持）
   static Future<String> qqMode() async =>
       (await _prefs()).getString('qq_mode') ?? 'remote';
