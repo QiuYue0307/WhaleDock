@@ -12,16 +12,26 @@ class ChatBubble {
   final BubbleRole role;
   String text;
   String tool;
+  String callId;
   bool streaming;
   bool failed;
+
+  /// 轮末汇总（「已完成 · N 次工具调用」这类），渲染成一行居中小字
+  bool summary;
+
+  /// 工具调用的完整参数/输出，点开工具行时展示
+  String detail;
 
   ChatBubble({
     required this.id,
     required this.role,
     this.text = '',
     this.tool = '',
+    this.callId = '',
     this.streaming = false,
     this.failed = false,
+    this.summary = false,
+    this.detail = '',
   });
 }
 
@@ -127,6 +137,7 @@ class ChatController extends ChangeNotifier {
   String _liveId = '';
   int _liveSeq = 0;
   int _seq = 0;
+  int _toolsThisTurn = 0;
   bool _disposed = false;
 
   bool get ready => _conn != null && sessionId.isNotEmpty;
@@ -429,6 +440,7 @@ class ChatController extends ChangeNotifier {
         }
         break;
       case 'turn/start':
+        _toolsThisTurn = 0;
         _setStatus('正在思考');
         break;
       case 'turn/end':
@@ -554,16 +566,33 @@ class ChatController extends ChangeNotifier {
   void _addTool(Map<String, dynamic> data, bool isResult) {
     final name = (data['name'] ?? data['toolName'] ?? data['tool'] ?? '工具')
         .toString();
-    if (isResult) return; // 结果不单独成条，工具条本身已经说明发生了什么
-    bubbles.add(
-      ChatBubble(
-        id: 't-${bubbles.length}',
-        role: BubbleRole.tool,
-        tool: name,
-        text: '',
-      ),
-    );
-    _notify();
+    if (!isResult) {
+      _toolsThisTurn++;
+      bubbles.add(
+        ChatBubble(
+          id: 't-${bubbles.length}',
+          role: BubbleRole.tool,
+          tool: name,
+          callId: (data['callId'] ?? data['toolCallId'] ?? '').toString(),
+          detail: (data['arguments'] ?? '').toString(),
+        ),
+      );
+      _notify();
+      return;
+    }
+    // 结果回填到对应工具行：一行摘要，完整输出留在 detail 里点开看
+    final callId = (data['toolCallId'] ?? data['callId'] ?? '').toString();
+    final msg = data['message'];
+    final full = _partsText(msg is Map ? msg['content'] : null);
+    for (var i = bubbles.length - 1; i >= 0; i--) {
+      final b = bubbles[i];
+      if (b.role != BubbleRole.tool || b.callId != callId) continue;
+      final line = full.split('\n').first.trim();
+      b.text = line.length > 80 ? '${line.substring(0, 80)}…' : line;
+      b.detail = b.detail.isEmpty ? full : '${b.detail}\n\n$full';
+      _notify();
+      break;
+    }
   }
 
   String _partsText(Object? content) {
@@ -580,6 +609,17 @@ class ChatController extends ChangeNotifier {
   void _onTurnEnd(Map<String, dynamic> data) {
     _setStatus('');
     _sending = false;
+    if (_toolsThisTurn > 0) {
+      bubbles.add(
+        ChatBubble(
+          id: 'sum-${bubbles.length}',
+          role: BubbleRole.assistant,
+          summary: true,
+          text: '已完成 · $_toolsThisTurn 次工具调用',
+        ),
+      );
+      _toolsThisTurn = 0;
+    }
     final reason = data['reason'];
     if (reason is Map && reason['kind']?.toString() == 'error') {
       final err = reason['error'];
@@ -649,6 +689,10 @@ class ChatController extends ChangeNotifier {
 
   /// 回审批：允许一次或拒绝
   Future<void> answerApproval(bool allow) async {
+    if (_clientId.isEmpty) {
+      _setError('事件通道还没就绪，请稍后再点一次');
+      return;
+    }
     final p = pendingApproval;
     pendingApproval = null;
     _notify();
@@ -673,6 +717,10 @@ class ChatController extends ChangeNotifier {
     Map<String, List<String>> selected,
     Map<String, String> custom,
   ) async {
+    if (_clientId.isEmpty) {
+      _setError('事件通道还没就绪，请稍后再点一次');
+      return;
+    }
     final p = pendingQuestion;
     pendingQuestion = null;
     _notify();

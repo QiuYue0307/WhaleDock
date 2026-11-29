@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -32,14 +34,28 @@ class _ChatPageState extends State<ChatPage> {
   /// 「朗读回复」开关（选项 › 语音）：开着时新回复落地就念
   bool _autoRead = false;
   String _lastReadId = '';
+
+  /// 贴底跟随：只有用户本来就在底部时才自动滚到底，往上翻读历史不打扰
+  bool _stickToBottom = true;
+
+  /// 每个会话各存一份草稿，切会话不丢字
+  final Map<String, String> _drafts = {};
+  String _draftSession = '';
   bool _startingEngine = false;
 
   @override
   void initState() {
     super.initState();
     _c.addListener(_onChange);
+    _scroll.addListener(_onScroll);
     _loadVoicePrefs();
     _boot();
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final left = _scroll.position.maxScrollExtent - _scroll.position.pixels;
+    _stickToBottom = left < 64;
   }
 
   Future<void> _loadVoicePrefs() async {
@@ -82,8 +98,15 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted) return;
     setState(() {});
     _maybeAutoRead();
+    // 切会话：先存旧草稿，再取新会话的草稿
+    if (_c.sessionId != _draftSession) {
+      if (_draftSession.isNotEmpty) _drafts[_draftSession] = _input.text;
+      _draftSession = _c.sessionId;
+      _input.text = _drafts[_draftSession] ?? '';
+      _stickToBottom = true;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scroll.hasClients) return;
+      if (!_scroll.hasClients || !_stickToBottom) return;
       _scroll.jumpTo(_scroll.position.maxScrollExtent);
     });
     final p = _c.pendingApproval;
@@ -405,6 +428,8 @@ class _ChatPageState extends State<ChatPage> {
     final text = _input.text;
     if (text.trim().isEmpty) return;
     _input.clear();
+    _drafts.remove(_c.sessionId);
+    _stickToBottom = true;
     _c.send(text);
   }
 
@@ -695,61 +720,154 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Widget _bubble(ChatBubble b) {
-    if (b.role == BubbleRole.tool) {
+    if (b.summary) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(
-          WD.pagePadding,
-          2,
-          WD.pagePadding,
-          2,
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.build_outlined, size: 14, color: WhaleColors.textGrey),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                b.text.isEmpty ? '正在使用 ${b.tool}' : '${b.tool} · ${b.text}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: WD.fontAux,
-                  color: WhaleColors.textGrey,
-                ),
-              ),
-            ),
-          ],
+        padding: const EdgeInsets.symmetric(vertical: WD.gap8),
+        child: Center(
+          child: Text(
+            b.text,
+            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+          ),
         ),
       );
     }
+    if (b.role == BubbleRole.tool) return _toolRow(b);
     final isUser = b.role == BubbleRole.user;
-    final maxWidth = MediaQuery.of(context).size.width * 0.78;
-    return Align(
-      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: GestureDetector(
-        onLongPress: () => _bubbleMenu(b),
-        child: Container(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          margin: EdgeInsets.fromLTRB(
-            isUser ? 48 : WD.pagePadding,
-            WD.gap4,
-            isUser ? WD.pagePadding : 48,
-            WD.gap4,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: isUser ? WhaleColors.blue : WhaleColors.surface,
-            borderRadius: BorderRadius.circular(WD.bubbleRadius),
-          ),
-          child: Text(
-            b.streaming ? '${b.text} ▍' : b.text,
-            style: TextStyle(
-              fontSize: WD.fontBody,
-              height: 1.5,
-              color: isUser
-                  ? Colors.white
-                  : (b.failed ? WhaleColors.danger : WhaleColors.textPrimary),
+    final width = MediaQuery.of(context).size.width;
+    final maxWidth = math.min(width * 0.82, 720.0);
+    if (isUser) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: GestureDetector(
+          onLongPress: () => _bubbleMenu(b),
+          child: Container(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            margin: const EdgeInsets.fromLTRB(
+              48,
+              WD.gap4,
+              WD.pagePadding,
+              WD.gap4,
             ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: WhaleColors.blue,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              b.text,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.5,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    // 助手：无框裸排、全宽；读起来像文档，不像聊天记录
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        margin: const EdgeInsets.fromLTRB(
+          WD.pagePadding,
+          WD.gap8,
+          WD.pagePadding,
+          WD.gap4,
+        ),
+        child: GestureDetector(
+          onLongPress: () => _bubbleMenu(b),
+          child: Text(
+            b.streaming && b.text.isEmpty ? '…' : b.text,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.6,
+              color: b.failed ? WhaleColors.danger : WhaleColors.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 工具行：32 高、图标 + 动词 + 摘要 + 状态尾，点开看完整参数与输出
+  Widget _toolRow(ChatBubble b) {
+    final done = b.text.isNotEmpty;
+    return InkWell(
+      onTap: b.detail.isEmpty ? null : () => _showToolDetail(b),
+      child: Container(
+        height: 32,
+        margin: const EdgeInsets.symmetric(horizontal: WD.pagePadding),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 24,
+              child: Center(
+                child: Icon(
+                  done ? Icons.check : Icons.build_outlined,
+                  size: 14,
+                  color: done ? WhaleColors.ok : WhaleColors.textGrey,
+                ),
+              ),
+            ),
+            const SizedBox(width: WD.gap8),
+            Expanded(
+              child: Text(
+                b.text.isEmpty ? '运行 · ${b.tool}' : '${b.tool} · ${b.text}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: WhaleColors.textGrey),
+              ),
+            ),
+            if (b.detail.isNotEmpty)
+              Icon(Icons.chevron_right, size: 16, color: WhaleColors.textGrey),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showToolDetail(ChatBubble b) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            WD.pagePadding,
+            0,
+            WD.pagePadding,
+            WD.pagePadding,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                b.tool,
+                style: TextStyle(
+                  fontSize: WD.fontStrong,
+                  fontWeight: FontWeight.w600,
+                  color: WhaleColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: WD.gap8),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    b.detail,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      fontFamily: 'monospace',
+                      color: WhaleColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -758,6 +876,23 @@ class _ChatPageState extends State<ChatPage> {
 
   Widget _inputBar() {
     final canSend = _c.ready && !_booting;
+    final hasText = _input.text.trim().isNotEmpty;
+    // 一个按钮四种态：有字→发送（生成中则是插话），没字→生成中为停止
+    final IconData icon;
+    final VoidCallback? onTap;
+    if (!canSend) {
+      icon = Icons.arrow_upward;
+      onTap = null;
+    } else if (hasText) {
+      icon = _c.sending ? Icons.bolt : Icons.arrow_upward;
+      onTap = _send;
+    } else if (_c.sending) {
+      icon = Icons.stop_circle_outlined;
+      onTap = _c.stop;
+    } else {
+      icon = Icons.arrow_upward;
+      onTap = null;
+    }
     return SafeArea(
       top: false,
       child: Container(
@@ -775,9 +910,9 @@ class _ChatPageState extends State<ChatPage> {
               child: TextField(
                 controller: _input,
                 minLines: 1,
-                maxLines: 5,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => canSend ? _send() : null,
+                maxLines: 6,
+                textInputAction: TextInputAction.newline,
+                onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   hintText: canSend
                       ? (_c.sending ? '插一句话，会在下一步生效' : '和鲸鲸说点什么')
@@ -791,11 +926,7 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ),
             const SizedBox(width: WD.gap8),
-            IconButton.filled(
-              onPressed: canSend ? _send : null,
-              // 一轮进行中时发送等于插话，图标换成闪电，别让人以为在排队
-              icon: Icon(_c.sending ? Icons.bolt : Icons.arrow_upward),
-            ),
+            IconButton.filled(onPressed: onTap, icon: Icon(icon)),
           ],
         ),
       ),
