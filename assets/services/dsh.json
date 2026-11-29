@@ -1,0 +1,31 @@
+{
+  "id": "dsh",
+  "name": "DSH 引擎",
+  "category": "engine",
+  "install": {
+    "script": "deploy.sh",
+    "args": [],
+    "sizeHint": "随包分发，无需单独下载",
+    "requireMarker": false
+  },
+  "run": {
+    "exec": "$PREFIX/bin/bash",
+    "args": ["-c", "cd \"$SCRIPTS\" && exec bash start.sh", "whaledock", "$SCRIPTS"],
+    "ready": {
+      "type": "token",
+      "pattern": "http://127\\.0\\.0\\.1:(\\d+)/\\?token=[A-Za-z0-9_\\-]+",
+      "timeout": 90
+    },
+    "port": { "base": 0, "auto": false }
+  },
+  "stop": { "script": "stop.sh", "args": [] },
+  "state": {
+    "dir": ".whaledock",
+    "marker": "dsh_state",
+    "port": "webui_port",
+    "url": "webui_url",
+    "pid": "dsh.pid",
+    "extra": { "port": "$PORT", "started": "1" }
+  },
+  "ui": { "webui": true, "title": "DSH" }
+}

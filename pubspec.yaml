@@ -1,0 +1,32 @@
+name: whaledock
+description: 鲸坞 · 把 DSH 和它的伙伴们都收进一个坞里
+publish_to: none
+version: 0.62.212+212
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  webview_flutter: ^4.10.0
+  path_provider: ^2.1.4
+  url_launcher: ^6.3.0
+  flutter_svg: ^2.0.10
+  audioplayers: ^6.1.0
+  flutter_pty: ^0.4.0
+  xterm: ^4.0.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    # 用目录声明，避免本地干净 clone 因缺少 CI 生成的前缀清单而构建失败
+    # （prefix-symlinks.txt / prefix-modes.txt 由 tools/build_prefix.py 产出）
+    - assets/
+    - assets/icons/
+    - assets/scripts/
+    - assets/services/
+    - assets/holidays/

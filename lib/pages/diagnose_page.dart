@@ -1,0 +1,190 @@
+import 'package:flutter/material.dart';
+
+import '../container/container_runner.dart';
+import '../theme.dart';
+
+/// 诊断：执行容器内的 diagnose.sh，只给「能不能干活」的结论
+///
+/// 这里只保留检查项：端口只报被占用的、空闲端口不再逐条列出；
+/// 日志导出/追踪/清理等按钮都归到「日志」与「存储」页——那里才是它们该在的地方
+class DiagnosePage extends StatefulWidget {
+  const DiagnosePage({super.key});
+
+  @override
+  State<DiagnosePage> createState() => _DiagnosePageState();
+}
+
+class _DiagItem {
+  final String status;
+  final String label;
+  final String detail;
+  _DiagItem(this.status, this.label, this.detail);
+}
+
+class _DiagnosePageState extends State<DiagnosePage> {
+  bool _loading = true;
+  List<_DiagItem> _items = [];
+  String _err = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _run();
+  }
+
+  Future<void> _run() async {
+    setState(() {
+      _loading = true;
+      _err = '';
+    });
+    final r = await ContainerRunner.instance.run(
+      'cd \$FILES_DIR/app-runtime && WHALEDOCK_SKIP_NET=0 bash diagnose.sh',
+      timeout: const Duration(minutes: 2),
+    );
+    final items = <_DiagItem>[];
+    for (final line in r.output.split('\n')) {
+      if (!line.startsWith('CHECK ')) continue;
+      final kv = <String, String>{};
+      for (final m in RegExp(r'(\w+)=(\S+)').allMatches(line)) {
+        kv[m.group(1)!] = m.group(2)!;
+      }
+      final detail = RegExp(r'detail=(.*)$').firstMatch(line)?.group(1) ?? '';
+      items.add(_DiagItem(kv['status'] ?? 'warn', kv['label'] ?? '', detail));
+    }
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _items = items;
+      _err = items.isEmpty ? r.output.trim() : '';
+    });
+  }
+
+  Widget _row(_DiagItem it) {
+    final color = it.status == 'ok'
+        ? WhaleColors.ok
+        : (it.status == 'fail' ? WhaleColors.danger : WhaleColors.warn);
+    final icon = it.status == 'ok'
+        ? Icons.check_circle_outline
+        : (it.status == 'fail' ? Icons.error_outline : Icons.warning_amber);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(it.label, style: const TextStyle(fontSize: 14)),
+                if (it.detail.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(it.detail,
+                      style: TextStyle(
+                          fontSize: 11, color: WhaleColors.textGrey)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final okN = _items.where((e) => e.status == 'ok').length;
+    final warnN = _items.where((e) => e.status == 'warn').length;
+    final failN = _items.where((e) => e.status == 'fail').length;
+
+    return Scaffold(
+      backgroundColor: WhaleColors.bg,
+      appBar: AppBar(
+        title: const Text('诊断', style: TextStyle(fontSize: 18)),
+        actions: [
+          // 体检结果会随环境变化：修完配置不必退出重进
+          IconButton(
+            tooltip: '重新体检',
+            onPressed: _loading ? null : _run,
+            icon: const Icon(Icons.refresh, size: 20),
+          ),
+        ],
+      ),
+      body: _loading
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.2)),
+                  SizedBox(height: 10),
+                  Text('正在体检…',
+                      style: TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
+                ],
+              ),
+            )
+          : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_items.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Material(
+                        color: WhaleColors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          child: Row(
+                            children: [
+                              Text('正常 $okN',
+                                  style: TextStyle(
+                                      fontSize: 13, color: WhaleColors.ok)),
+                              const SizedBox(width: 14),
+                              Text('注意 $warnN',
+                                  style: TextStyle(
+                                      fontSize: 13, color: WhaleColors.warn)),
+                              const SizedBox(width: 14),
+                              Text('异常 $failN',
+                                  style: TextStyle(
+                                      fontSize: 13, color: WhaleColors.danger)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_err.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: WhaleColors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: SelectableText(_err,
+                          style: const TextStyle(
+                              fontSize: 12, fontFamily: 'monospace')),
+                    ),
+                  if (_items.isNotEmpty)
+                    Material(
+                      color: WhaleColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < _items.length; i++) ...[
+                            _row(_items[i]),
+                            if (i != _items.length - 1)
+                              const Divider(
+                                  height: 1, indent: 52, endIndent: 12),
+                          ],
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+    );
+  }
+}

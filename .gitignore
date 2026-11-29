@@ -1,0 +1,18 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.idea/
+*.iml
+.gh_token
+.git-credentials
+
+# 交接文档放手机 AAA/DSH（不进仓库）
+docs/交接-状态卡.md
+docs/待办.md
+docs/开发日志.md
+docs/工作方式与工具.md
+
+# 签名材料不进仓库：CI 从 GitHub Secrets 还原
+signing/
+android/app/whaledock.p12

@@ -1,0 +1,206 @@
+import 'package:flutter/material.dart';
+
+/// 主题模式：浅色 / 深色 / 跟随系统
+enum WhaleThemeMode { light, dark, system }
+
+/// 当前主题状态：颜色不再是常量，读这里决定取哪一套
+///
+/// 之前颜色写成 static const，散在二十多个文件里，想加深色只能全量重写；
+/// 现在统一走 getter，切换主题时整应用跟着变。
+class WhaleTheme {
+  static final ValueNotifier<WhaleThemeMode> mode =
+      ValueNotifier<WhaleThemeMode>(WhaleThemeMode.system);
+
+  /// 由根组件按 MediaQuery 的实际亮度更新：system 模式由此决定
+  static final ValueNotifier<bool> systemDark = ValueNotifier<bool>(false);
+
+  static bool get isDark => switch (mode.value) {
+        WhaleThemeMode.dark => true,
+        WhaleThemeMode.light => false,
+        WhaleThemeMode.system => systemDark.value,
+      };
+}
+
+/// 鲸坞配色：浅色以 DeepSeek 蓝与白为主，深色用近黑底 + 冷灰字
+class WhaleColors {
+  static Color get blue => const Color(0xFF4D6BFE);
+  static Color get deepBlue => const Color(0xFF2F49D1);
+  static Color get bg =>
+      WhaleTheme.isDark ? const Color(0xFF0F131A) : const Color(0xFFF5F8FF);
+  static Color get surface =>
+      WhaleTheme.isDark ? const Color(0xFF181D26) : Colors.white;
+  static Color get textGrey => WhaleTheme.isDark
+      ? const Color(0xFF98A2B3)
+      : const Color(0xFF6B7280);
+  static Color get textPrimary => WhaleTheme.isDark
+      ? const Color(0xFFE6EAF2)
+      : const Color(0xFF1F2430);
+  static Color get divider => WhaleTheme.isDark
+      ? const Color(0xFF262C38)
+      : const Color(0xFFE2E8F0);
+  static Color get ok => WhaleTheme.isDark
+      ? const Color(0xFF3DD68C)
+      : const Color(0xFF22A06B);
+  static Color get warn => WhaleTheme.isDark
+      ? const Color(0xFFF0B44C)
+      : const Color(0xFFE8A33D);
+  static Color get danger => WhaleTheme.isDark
+      ? const Color(0xFFFF7A75)
+      : const Color(0xFFD9534F);
+}
+
+/// 页面切换动画：淡入叠加轻微位移
+///
+/// 使用统一的过渡效果替代各平台默认切换，时长沿用路由默认值（约 300 毫秒），
+/// 既不会显得突兀，也不会拖慢操作
+class FadeSlideTransitionsBuilder extends PageTransitionsBuilder {
+  const FadeSlideTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.02, 0.03),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// 页面转场：淡入叠加 4px 上浮，时长 240 毫秒
+///
+/// 比平台默认的缩放转场更轻，避免整页缩放带来的突兀感；位移幅度刻意压小，
+/// 只用于暗示层级关系
+class WhalePageTransitions extends PageTransitionsBuilder {
+  const WhalePageTransitions();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.012),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// 全局按压反馈：所有按钮按下时轻微缩小，松开弹回
+///
+/// 统一在主题层做，页面里不用逐处加；幅度很小（0.97），只给"按到了"的手感
+class WhalePressScale extends StatefulWidget {
+  final Widget child;
+  const WhalePressScale({super.key, required this.child});
+
+  @override
+  State<WhalePressScale> createState() => _WhalePressScaleState();
+}
+
+class _WhalePressScaleState extends State<WhalePressScale> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => setState(() => _down = true),
+      onPointerUp: (_) => setState(() => _down = false),
+      onPointerCancel: (_) => setState(() => _down = false),
+      child: AnimatedScale(
+        scale: _down ? 0.97 : 1.0,
+        duration: const Duration(milliseconds: 90),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+ThemeData buildTheme([bool dark = false]) {
+  final seed = dark
+      ? ColorScheme.fromSeed(
+          seedColor: WhaleColors.blue, brightness: Brightness.dark)
+      : ColorScheme.fromSeed(seedColor: WhaleColors.blue);
+  final bg = dark ? const Color(0xFF0F131A) : const Color(0xFFF5F8FF);
+  final surface = dark ? const Color(0xFF181D26) : Colors.white;
+  final onSurface = dark ? const Color(0xFFE6EAF2) : const Color(0xFF1F2430);
+  return ThemeData(
+    useMaterial3: true,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    colorScheme: seed.copyWith(primary: const Color(0xFF4D6BFE)),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: WhalePageTransitions(),
+        TargetPlatform.iOS: WhalePageTransitions(),
+      },
+    ),
+    scaffoldBackgroundColor: bg,
+    canvasColor: bg,
+    dividerColor: dark ? const Color(0xFF262C38) : const Color(0xFFE2E8F0),
+    appBarTheme: AppBarTheme(
+      backgroundColor: bg,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      centerTitle: false,
+      iconTheme: IconThemeData(color: onSurface),
+      titleTextStyle: TextStyle(
+          color: onSurface, fontSize: 18, fontWeight: FontWeight.w600),
+    ),
+    cardTheme: CardTheme(
+      color: surface,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+    ),
+    dialogTheme: DialogTheme(
+      backgroundColor: surface,
+      titleTextStyle: TextStyle(
+          color: onSurface, fontSize: 17, fontWeight: FontWeight.w600),
+      contentTextStyle: TextStyle(color: onSurface, fontSize: 13, height: 1.5),
+    ),
+    textTheme: (dark
+            ? Typography.material2021(
+                platform: TargetPlatform.android, colorScheme: seed).white
+            : Typography.material2021(
+                platform: TargetPlatform.android, colorScheme: seed).black)
+        .apply(bodyColor: onSurface, displayColor: onSurface),
+    listTileTheme: ListTileThemeData(
+      textColor: onSurface,
+      iconColor: dark ? const Color(0xFF98A2B3) : const Color(0xFF6B7280),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: surface),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: dark ? const Color(0xFF23293A) : const Color(0xFF2B3245),
+      // 写死浅色文字：SnackBar 底永远是深色，不能跟着主题变
+      contentTextStyle: TextStyle(color: Color(0xFFE8ECF4), fontSize: 13),
+    ),
+  );
+}

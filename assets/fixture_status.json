@@ -1,0 +1,9 @@
+{
+  "provider": "lagrange",
+  "updated": 1762000000,
+  "services": [
+    {"id":"dsh","name":"DSH 引擎","installed":true,"running":true,"pid":1234,"rss":524288000,"ports":[3081],"size":63890689,"marker":"running"},
+    {"id":"qq","name":"QQ 接入","installed":false,"running":false,"pid":0,"rss":0,"ports":[],"size":0,"marker":""},
+    {"id":"astrbot","name":"AstrBot","installed":false,"running":false,"pid":0,"rss":0,"ports":[],"size":0,"marker":""}
+  ]
+}

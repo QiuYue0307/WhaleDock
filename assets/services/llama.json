@@ -1,0 +1,16 @@
+{
+  "id": "llama",
+  "name": "llama.cpp",
+  "category": "ai",
+  "install": { "script": "llama.sh", "args": ["install"], "sizeHint": "约 1.2GB（程序 + 默认模型）" },
+  "run": {
+    "exec": "$PREFIX/bin/llama-server",
+    "args": ["-m", "$MODELS/qwen2.5-1.5b-instruct-q4_k_m.gguf", "--host", "127.0.0.1", "--port", "$PORT", "-c", "4096", "--no-warmup"],
+    "ready": { "type": "http", "path": "/health", "timeout": 180 },
+    "port": { "base": 31710, "auto": true }
+  },
+  "stop": { "script": "llama.sh", "args": ["stop"] },
+  "state": { "dir": "app-runtime", "marker": ".ai_llama_state", "port": ".ai_llama_port", "url": ".ai_llama_url", "pid": ".ai_llama.pid" },
+  "ui": { "webui": true, "title": "llama.cpp" },
+  "log": ".llama.log"
+}

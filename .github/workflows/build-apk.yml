@@ -1,0 +1,277 @@
+name: build-apk
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 安装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: stable
+          cache: true
+
+      - name: 生成 Android 工程脚手架
+        run: |
+          flutter create --platforms=android --project-name whaledock --org com.whaledock /tmp/scaffold
+          # 应用包名固定为 com.whaledock：org+项目名拼出来是 com.whaledock.whaledock，这里收成一段
+          for g in /tmp/scaffold/android/app/build.gradle /tmp/scaffold/android/app/build.gradle.kts; do
+            [ -f "$g" ] && sed -i 's/com\.whaledock\.whaledock/com.whaledock/g' "$g"
+          done
+          cp -r /tmp/scaffold/android .
+
+      - name: 覆盖 MainActivity（提供 nativeLibraryDir）
+        run: |
+          f=$(find android/app/src/main -name MainActivity.kt | head -1)
+          echo "覆盖：$f"
+          cp android_overlay/MainActivity.kt "$f"
+          # 任务期间的前台服务与它同一包名，放在同目录
+          cp android_overlay/WorkService.kt "$(dirname "$f")/WorkService.kt"
+
+      - name: 应用名改成鲸坞
+        run: |
+          M=$(find android/app/src/main -name AndroidManifest.xml | head -1)
+          sed -i 's/android:label="[^"]*"/android:label="鲸坞"/' "$M"
+          grep -n "android:label" "$M" | head -2
+
+      - name: 换应用图标
+        run: |
+          cp -r android_overlay/res/* android/app/src/main/res/
+          ls android/app/src/main/res/mipmap-xxxhdpi/
+
+      - name: 还原签名钥匙
+        run: bash tools/install_keystore.sh
+
+      - name: 允许从应用目录执行（前缀里的 bash/node 需要，并接入固定签名）
+        run: |
+          set -a
+          . signing/keystore.env
+          set +a
+          python3 tools/patch_android.py
+
+      - name: 校验签名配置已写入
+        run: |
+          # 只判断有没有 signingConfigs 会假绿：Flutter 模板的 release 块本身就写着
+          # signingConfig = signingConfigs.debug。必须确认构建类型指向 release
+          grep -q "signingConfigs.release" android/app/build.gradle \
+            || (echo "FAIL: release 构建类型没有指向固定签名，包会带随机签名"; exit 1)
+          echo "OK: 已接入固定签名"
+
+      - name: 校验清单带网络权限
+        run: |
+          M=$(find android/app/src/main -name AndroidManifest.xml | head -1)
+          grep -q "android.permission.INTERNET" "$M" \
+            || (echo "FAIL: 缺少 INTERNET 权限，应用内所有网络访问都会失败"; exit 1)
+          echo "OK: 已包含 INTERNET 权限"
+
+      - name: 校验清单里允许明文（本地 WebUI）
+        run: |
+          M=$(find android/app/src/main -name AndroidManifest.xml | head -1)
+          grep -n "usesCleartextTraffic" "$M" || (echo "FAIL: 没允许明文，工作台会白屏"; exit 1)
+
+      - name: 提升 Kotlin 版本（插件需要 1.9+）
+        run: |
+          sed -i 's/version "1\.7\.[0-9]\+"/version "1.9.24"/' android/settings.gradle
+          sed -i 's/kotlin_version = .*/kotlin_version = "1.9.24"/' android/build.gradle || true
+          grep -n "kotlin" android/settings.gradle | head -3
+
+      - name: 组装 Termux 前缀（bash + node + tar + zstd + 依赖库）
+        run: |
+          python3 tools/build_prefix.py build/prefix
+          ls -lh build/prefix/prefix-aarch64.zip build/prefix/prefix-symlinks.txt build/prefix/prefix-modes.txt
+          mkdir -p android/app/src/main/assets
+          cp build/prefix/prefix-aarch64.zip android/app/src/main/assets/
+          cp build/prefix/prefix-symlinks.txt build/prefix/prefix-modes.txt assets/
+
+      - name: 构建 DSH 运行时（含两个 android 原生模块）
+        run: |
+          set -e
+          RT=build/runtime
+          rm -rf "$RT"; mkdir -p "$RT"
+          cat > "$RT/package.json" <<'JSON'
+          { "name": "whaledock-runtime", "private": true,
+            "dependencies": { "@deepseek-ai/dsh": "0.2.2-rc.5", "@img/sharp-wasm32": "*" } }
+          JSON
+          cd "$RT" && npm install --omit=dev --no-fund --no-audit --loglevel=error
+          cd -
+          # 两个 android 原生二进制覆盖掉 linux 版本：
+          # node-pty 官方没有 android-arm64 prebuild（本机编的）
+          # require-builtin 官方没发 android 包（本机编的），0.2.x 起硬依赖它
+          PTY="$RT/node_modules/node-pty/prebuilds/android-arm64"
+          mkdir -p "$PTY"
+          cp native/rt/pty-android-arm64.node "$PTY/pty.node"
+          mkdir -p "$RT/node_modules/node-addon-require-builtin/build/napi/napi-v9-android-arm64"
+          cp native/rt/require_builtin-android-arm64-napi9.node \
+             "$RT/node_modules/node-addon-require-builtin/build/napi/napi-v9-android-arm64/require_builtin.node"
+          # flock 原生模块：node-addon-system 的平台守卫只认 linux/darwin，
+          # 官方也只发 linux-x64 的二进制；android-arm64 版本是本机用
+          # node-gyp + Termux 头文件编的。这里放好平台包并给 flock.js 打补丁
+          NSA="$RT/node_modules/@deepseek-ai/node-addon-system-android-arm64"
+          mkdir -p "$NSA/bin"
+          cp native/rt/system-android-arm64.node "$NSA/bin/system.node"
+          printf '%s\n' '{"name":"@deepseek-ai/node-addon-system-android-arm64","version":"0.1.2","os":["android"],"cpu":["arm64"],"files":["bin/"]}' > "$NSA/package.json"
+          sed -i "s/platform !== 'linux' && platform !== 'darwin'/platform !== 'linux' \&\& platform !== 'darwin' \&\& platform !== 'android'/" \
+            "$RT/node_modules/@deepseek-ai/node-addon-system/lib/flock.js"
+          grep -n "platform !== 'android'" "$RT/node_modules/@deepseek-ai/node-addon-system/lib/flock.js"
+          # Android 禁止应用目录里建硬链接：会话文件的原子发布（link）在真机上
+          # 报 EACCES。打补丁：link 遇 EACCES/EPERM/ENOTSUP 时退回「独占创建 + 拷贝」。
+          # 主线程 lib/index.js 与 worker 线程 lib/worker.cjs 各有一份，两个都要打
+          python3 - "$RT" <<'PY'
+          import sys
+          base = sys.argv[1] + '/node_modules/@deepseek-ai/dsh-session-persistence-jsonl/'
+          # 上游 0.1.x 自带「link 被拒 → rename」的回退（注释写着 Android sepolicy），
+          # 0.2.x 重写发布函数时丢了它，于是 Android 上所有会话保存都失败。
+          # 这里把同一段回退补回去，并且用 rename（零拷贝）而不是拷贝：
+          # 拷贝式兜底会让 12MB 的会话每次发布都读写一遍。
+          old = 'await internals.fs.link(staged, currentPath);'
+          new = (
+              'try { await internals.fs.link(staged, currentPath); } '
+              'catch (error) { '
+              'if (isEEXIST(error)) return false; '
+              'const deniedLink = error?.code === "EACCES" || error?.code === "EPERM" '
+              '|| error?.code === "ENOTSUP" || error?.code === "EOPNOTSUPP"; '
+              'if (!deniedLink) throw error; '
+              'const preexisting = await internals.fs.stat(currentPath).then(() => true, () => false); '
+              'if (preexisting) { const err = new Error("EEXIST: file already exists, link " + staged + " -> " + currentPath); err.code = "EEXIST"; throw err; } '
+              'if (typeof internals.fs.rename === "function") { await internals.fs.rename(staged, currentPath); } '
+              'else { '
+              'const bytes = await internals.fs.readFile(staged, void 0); '
+              'const st2 = await internals.fs.stat(staged); '
+              'const fh = await internals.fs.open(currentPath, "wx", Number(st2.mode & 0o777n)); '
+              'try { await fh.writeFile(bytes); await fh.sync(); } finally { await fh.close(); } '
+              'await internals.fs.rm(staged); '
+              '} '
+              '}'
+          )
+          patched = 0
+          for rel in ('lib/index.js', 'lib/worker.cjs'):
+              fp = base + rel
+              content = open(fp, encoding='utf-8').read()
+              if old in content:
+                  content = content.replace(old, new, 1)
+                  open(fp, 'w', encoding='utf-8').write(content)
+                  patched += 1
+              else:
+                  print('WARN: link call not found in', rel)
+          assert patched >= 1, 'link call not found in session persistence'
+          print('patched session persistence link fallback:', patched, 'file(s)')
+          PY
+          ls -lh "$PTY/pty.node" \
+             "$RT/node_modules/node-addon-require-builtin/build/napi/napi-v9-android-arm64/require_builtin.node" \
+             "$NSA/bin/system.node"
+          bash tools/pack_runtime.sh "$RT/node_modules" build/rtpkg 0.2.2-rc.5 base
+          cp build/rtpkg/runtime-0.2.2-rc.5.tar.zst android/app/src/main/assets/
+          # 完整性清单：把随包运行时的哈希写进代码，设备侧装完对账。
+          # 只验「装的是不是这一个包」，不做逐文件校验（那要解压两次，手机上太慢）
+          python3 - <<'PYH'
+          import hashlib, re, pathlib
+          tar = pathlib.Path('android/app/src/main/assets/runtime-0.2.2-rc.5.tar.zst')
+          sha = hashlib.sha256(tar.read_bytes()).hexdigest()
+          src = pathlib.Path('lib/container/runtime_env.dart')
+          text = src.read_text(encoding='utf-8')
+          text2 = re.sub(r"static const runtimeTarSha = '[0-9a-f]*';",
+                         "static const runtimeTarSha = '%s';" % sha, text, count=1)
+          assert text2 != text, 'runtimeTarSha 常量没找到'
+          src.write_text(text2, encoding='utf-8')
+          print('runtime tar sha256 =', sha, 'bytes =', tar.stat().st_size)
+          PYH
+          grep -n "runtimeTarSha" lib/container/runtime_env.dart
+          ls -lh android/app/src/main/assets/
+
+      - name: 依赖
+        run: flutter pub get
+
+      # 版本号只认 pubspec.yaml：此前 lib/version.dart 一直是手写的 0.56.2，
+      # 界面显示与安装包长期不一致。这一步把 pubspec 的版本写进去（在编译前）
+      - name: 同步版本号
+        run: python3 tools/stamp_version.py
+
+      - name: 项目自检（语法 / 启发式 / 施工单复核）
+        run: |
+          bash tools/check.sh
+          bash tools/lint.sh
+          python3 tools/audit_062.py
+
+      - name: 静态检查
+        run: flutter analyze || true
+
+      - name: 编译 APK
+        run: flutter build apk --release --no-tree-shake-icons
+
+      # artifact 存储有配额，配额满时这一步必然失败；但它不该挡住后面的发版
+      # —— Releases 是另一套存储，APK 照样能到手机
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: whaledock-apk
+          path: build/app/outputs/flutter-apk/*.apk
+          retention-days: 30
+
+      - name: 校验 APK 里带着前缀与运行时
+        run: |
+          A=build/app/outputs/flutter-apk/app-release.apk
+          ls -lh "$A"
+          unzip -l "$A" | grep -E "assets/(prefix-aarch64|runtime-0\.2\.2)" || true
+          for need in "assets/prefix-aarch64.zip" "assets/runtime-0.2.2-rc.5.tar.zst"; do
+            if unzip -l "$A" | grep -q "$need"; then
+              echo "OK: $need 在 APK 里"
+            else
+              echo "FAIL: 缺少 $need，首启无法展开运行环境"; exit 1
+            fi
+          done
+
+      - name: 校验 APK 的 targetSdk（必须 27，28 起不能 exec 应用目录）
+        run: |
+          AAPT=$(ls "$ANDROID_SDK_ROOT"/build-tools/*/aapt 2>/dev/null | sort -r | head -1)
+          echo "aapt: $AAPT"
+          if [ -n "$AAPT" ]; then
+            BAG=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk)
+            echo "$BAG" | grep -E "package:|sdkVersion|targetSdkVersion" || true
+            if echo "$BAG" | grep -q "targetSdkVersion:'27'"; then
+              echo "OK: targetSdk 27"
+            else
+              echo "FAIL: targetSdk 不是 27，前缀里的程序会 execve Permission denied"; exit 1
+            fi
+          fi
+
+      - name: 校验签名证书与固定钥匙一致
+        run: |
+          A=build/app/outputs/flutter-apk/app-release.apk
+          PASS=$(sed -n 's/^KS_PASSWORD=//p' signing/keystore.env)
+          base64 -d signing/whaledock.b64 > /tmp/ks.p12
+          EXPECT=$(openssl pkcs12 -in /tmp/ks.p12 -passin "pass:$PASS" -nokeys -clcerts -legacy 2>/dev/null \
+                   | openssl x509 -outform DER | sha256sum | cut -d' ' -f1)
+          ACTUAL=$(python3 tools/apkcert.py "$A" || true)
+          echo "固定钥匙证书: $EXPECT"
+          echo "APK 证书    : $ACTUAL"
+          if [ -z "$ACTUAL" ] || [ "$EXPECT" != "$ACTUAL" ]; then
+            echo "FAIL: 包里不是固定钥匙的证书，用户无法覆盖安装"
+            exit 1
+          fi
+          echo "OK: 签名一致，可覆盖安装"
+
+      - name: 发布到 Releases（手机可直接下载）
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: 鲸坞 build ${{ github.run_number }}
+          body: 自动构建，提交 ${{ github.sha }}
+          files: build/app/outputs/flutter-apk/app-release.apk
+          token: ${{ secrets.GITHUB_TOKEN }}

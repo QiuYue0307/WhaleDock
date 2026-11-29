@@ -1,0 +1,514 @@
+package com.whaledock
+
+import android.os.Handler
+import android.os.Looper
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.system.Os
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+
+class MainActivity : FlutterActivity() {
+    private val channelName = "whaledock/native"
+    private val main = Handler(Looper.getMainLooper())
+
+    private var pendingNotifyResult: MethodChannel.Result? = null
+
+    companion object {
+        @Volatile
+        var copiedBytes: Long = 0L
+
+        @Volatile
+        var totalBytes: Long = 0L
+
+        @Volatile
+        var copiedVia: String = ""
+    }
+
+    override fun configureFlutterEngine(engine: FlutterEngine) {
+        super.configureFlutterEngine(engine)
+        // 传感器事件流：陀螺仪 + 加速度计，供余额卡片的海面姿态与彩蛋触发用。
+        // 用 EventChannel 而不是 pub 插件：插件版 sensors_plus 7.x 的 Gradle 脚本
+        // 与当前 Flutter 3.24 不兼容，原生通道零依赖、行为稳定
+        EventChannel(engine.dartExecutor.binaryMessenger, "whaledock/sensors")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                private var listener: SensorEventListener? = null
+                private var sm: SensorManager? = null
+
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    val manager = getSystemService(android.content.Context.SENSOR_SERVICE) as? SensorManager ?: return
+                    sm = manager
+                    val l = object : SensorEventListener {
+                        override fun onSensorChanged(event: SensorEvent) {
+                            val type = when (event.sensor.type) {
+                                Sensor.TYPE_GYROSCOPE -> "gyro"
+                                Sensor.TYPE_ACCELEROMETER -> "accel"
+                                else -> return
+                            }
+                            events?.success(
+                                mapOf(
+                                    "type" to type,
+                                    "x" to event.values[0].toDouble(),
+                                    "y" to event.values[1].toDouble(),
+                                    "z" to event.values[2].toDouble(),
+                                    "t" to event.timestamp,
+                                )
+                            )
+                        }
+
+                        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+                    }
+                    listener = l
+                    manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+                        ?.let { manager.registerListener(l, it, SensorManager.SENSOR_DELAY_GAME) }
+                    manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                        ?.let { manager.registerListener(l, it, SensorManager.SENSOR_DELAY_GAME) }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    val l = listener ?: return
+                    sm?.unregisterListener(l)
+                    listener = null
+                    sm = null
+                }
+            })
+
+        // 权限与通知：通知权限、应用设置入口、任务完成通知
+        MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/perm")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "notifyGranted" -> result.success(hasNotifyPermission())
+                    "requestNotify" -> {
+                        // 不再立刻 success：授权弹窗还没被用户点，Dart 侧 await 完再查
+                        // 必然读到旧值，会把人甩去系统设置页。这里挂起，等
+                        // onRequestPermissionsResult 回传真实结果。
+                        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                            !hasNotifyPermission()
+                        ) {
+                            pendingNotifyResult = result
+                            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1001)
+                        } else {
+                            result.success(hasNotifyPermission())
+                        }
+                    }
+                    "openAppSettings" -> {
+                        try {
+                            startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.parse("package:$packageName")
+                                )
+                            )
+                            result.success(null)
+                        } catch (e: Throwable) {
+                            result.error("openAppSettings", e.message, null)
+                        }
+                    }
+                    "openBatterySettings" -> {
+                        try {
+                            startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                                )
+                            )
+                            result.success(null)
+                        } catch (e: Throwable) {
+                            try {
+                                startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:$packageName")
+                                    )
+                                )
+                                result.success(null)
+                            } catch (e2: Throwable) {
+                                result.error("openBatterySettings", e2.message, null)
+                            }
+                        }
+                    }
+                    "startWork" -> {
+                        val title = call.argument<String>("title") ?: "鲸坞正在工作"
+                        val err = startForegroundWork(title)
+                        if (err != null) result.error("startWork", err, null)
+                        else result.success(null)
+                    }
+                    "stopWork" -> {
+                        stopForegroundWork()
+                        result.success(null)
+                    }
+                    "moveToBack" -> {
+                        moveTaskToBack(true)
+                        result.success(null)
+                    }
+                    "notify" -> {
+                        val title = call.argument<String>("title") ?: "鲸坞"
+                        val body = call.argument<String>("body") ?: ""
+                        postNotification(title, body)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(engine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "nativeLibDir" -> result.success(applicationInfo.nativeLibraryDir)
+                    "sdkInt" -> result.success(android.os.Build.VERSION.SDK_INT)
+                    "targetSdk" -> result.success(applicationInfo.targetSdkVersion)
+                    "filesDir" -> result.success(filesDir.absolutePath)
+                    "externalFilesDir" ->
+                        result.success(getExternalFilesDir(null)?.absolutePath ?: filesDir.absolutePath)
+
+                    // 查询应用私有目录剩余空间，首次解压前需要预留
+                    // 打开系统的电池优化设置：引导用户关闭对鲸坞的省电限制，
+                    // 否则后台引擎会被系统杀掉（与「后台保活」指引配套）
+                    "openBatterySettings" -> {
+                        try {
+                            startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                                )
+                            )
+                            result.success(true)
+                        } catch (e: Throwable) {
+                            try {
+                                startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:$packageName")
+                                    )
+                                )
+                                result.success(true)
+                            } catch (e2: Throwable) {
+                                result.error("openBatterySettings", e2.message ?: e2.toString(), null)
+                            }
+                        }
+                    }
+
+                    "freeBytes" -> {
+                        try {
+                            val stat = android.os.StatFs(filesDir.absolutePath)
+                            result.success(stat.availableBytes)
+                        } catch (e: Throwable) {
+                            result.error("freeBytes", e.message ?: e.toString(), null)
+                        }
+                    }
+
+                    // 将随包分发的根文件系统复制到应用目录，采用流式复制以避免占用内存
+                    "copyAsset" -> {
+                        val name = call.argument<String>("name") ?: "rootfs.tar.xz"
+                        val dest = call.argument<String>("dest") ?: ""
+                        val total = call.argument<Number>("total")?.toLong() ?: 0L
+                        copyAssetAsync(name, dest, total, result)
+                    }
+
+                    // 判断指定打包资源是否存在
+                    // 仅查询原生 assets，不扫描 APK：遍历 86MB 压缩包会阻塞主线程
+                    "hasAsset" -> {
+                        val name = call.argument<String>("name") ?: ""
+                        var found = false
+                        for (candidate in listOf(name, "assets/$name")) {
+                            try {
+                                assets.open(candidate).close()
+                                found = true
+                                break
+                            } catch (_: Throwable) {
+                            }
+                        }
+                        result.success(found)
+                    }
+
+                    // 复制进度（单位：字节），供 Dart 侧轮询
+                    "copyProgress" -> result.success(
+                        mapOf(
+                            "copied" to copiedBytes,
+                            "total" to totalBytes,
+                            "via" to copiedVia,
+                        )
+                    )
+
+                    // 诊断用：返回 APK 内可见的相关条目
+                    "listRootfsAssets" -> result.success(describeRootfsSources())
+
+                    // 改权限：zip 里没有可靠的 unix 权限位，解压后按清单补
+                    "chmodPath" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        val mode = call.argument<Number>("mode")?.toInt() ?: 0
+                        try {
+                            Os.chmod(path, mode)
+                            result.success(true)
+                        } catch (e: Throwable) {
+                            result.error("chmodPath", e.message ?: e.toString(), null)
+                        }
+                    }
+
+                    // 解压 zip 资源到指定目录
+                    // 为什么不用 tar：bootstrap 的 zip 里就装着 tar 本身，解压器不能依赖它；
+                    // zip 也不带可靠的 unix 权限位，所以权限与软链由 Dart 侧按清单补
+                    "unzipAsset" -> {
+                        val name = call.argument<String>("name") ?: ""
+                        val dest = call.argument<String>("dest") ?: ""
+                        Thread {
+                            try {
+                                val entries = unzipAssetTo(name, dest)
+                                main.post { result.success(entries) }
+                            } catch (e: Throwable) {
+                                main.post { result.error("unzipAsset", e.message ?: e.toString(), null) }
+                            }
+                        }.start()
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    /// 判定压缩包是否可获取；无法获取时返回已发现的候选名称
+    private fun describeRootfsSources(): Map<String, Any> {
+        val assetNames = mutableListOf<String>()
+        try {
+            val top = assets.list("") ?: arrayOf()
+            for (n in top) {
+                if (n.contains("rootfs", true) || n == "flutter_assets") {
+                    assetNames.add("assets/$n")
+                }
+            }
+            for (dir in listOf("", "flutter_assets", "flutter_assets/assets",
+                    "flutter_assets/assets/rootfs", "assets", "rootfs")) {
+                try {
+                    for (n in assets.list(dir) ?: arrayOf()) {
+                        if (n.contains("rootfs", true) || n.endsWith(".tar.xz")) {
+                            assetNames.add("assets/" + (if (dir.isEmpty()) "" else "$dir/") + n)
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
+        val zipNames = mutableListOf<String>()
+        try {
+            ZipFile(applicationInfo.sourceDir).use { zip ->
+                val e = zip.entries()
+                while (e.hasMoreElements()) {
+                    val name = e.nextElement().name
+                    if (name.endsWith("rootfs.tar.xz") || name.endsWith(".tar.xz")) {
+                        zipNames.add(name)
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
+        return mapOf(
+            "assetCandidates" to assetNames.distinct(),
+            "zipEntries" to zipNames,
+            "apk" to applicationInfo.sourceDir,
+        )
+    }
+
+    /// 查找顺序：原生 assets → APK 内的 zip 条目
+    private fun openAsset(assetName: String): Pair<InputStream, String>? {
+        val candidates = listOf(assetName, "assets/$assetName")
+        for (name in candidates) {
+            try {
+                return assets.open(name) to "assets:$name"
+            } catch (_: Throwable) {
+            }
+        }
+        try {
+            val zip = ZipFile(applicationInfo.sourceDir)
+            val e = zip.entries()
+            while (e.hasMoreElements()) {
+                val entry = e.nextElement()
+                if (entry.name.endsWith(assetName)) {
+                    return zip.getInputStream(entry) to "apk:${entry.name}"
+                }
+            }
+            zip.close()
+        } catch (_: Throwable) {
+        }
+        return null
+    }
+
+    private fun copyAssetAsync(
+        assetName: String,
+        dest: String,
+        total: Long,
+        result: MethodChannel.Result,
+    ) {
+        Thread {
+            try {
+                copiedBytes = 0L
+                totalBytes = total
+                copiedVia = ""
+                val outFile = File(dest)
+                outFile.parentFile?.mkdirs()
+                val src = openAsset(assetName) ?: run {
+                    copiedVia = ""
+                    main.post {
+                        result.error("copyAsset", "APK 里找不到 $assetName", null)
+                    }
+                    return@Thread
+                }
+                copiedVia = src.second
+                val buf = ByteArray(1 shl 20)
+                src.first.use { input ->
+                    outFile.outputStream().use { out ->
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            copiedBytes += n.toLong()
+                        }
+                        out.flush()
+                    }
+                }
+                if (totalBytes <= 0L) totalBytes = copiedBytes
+                main.post { result.success(copiedBytes) }
+            } catch (e: Throwable) {
+                main.post { result.error("copyAsset", e.message ?: e.toString(), null) }
+            }
+        }.start()
+    }
+
+    /// 任务运行期间起一个前台服务：系统不会因为切后台就冻结进程，
+    /// 通知栏也会有一条「正在工作」，这是 Android 对长任务的硬要求
+    private fun startForegroundWork(title: String): String? {
+        return try {
+            val i = android.content.Intent(this, WorkService::class.java)
+            i.putExtra("title", title)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(i)
+            } else {
+                startService(i)
+            }
+            null
+        } catch (e: Throwable) {
+            // 后台起前台服务在 Android 12+ 会被拒（ForegroundServiceStartNotAllowed），
+            // 之前静默吞掉，用户只看到「没有通知」；这里把原因回给 Dart
+            android.util.Log.w("whaledock", "startForegroundService 失败", e)
+            e.message ?: e.toString()
+        }
+    }
+
+    private fun stopForegroundWork() {
+        try {
+            stopService(android.content.Intent(this, WorkService::class.java))
+        } catch (_: Throwable) {
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1001) {
+            pendingNotifyResult?.success(hasNotifyPermission())
+            pendingNotifyResult = null
+        }
+    }
+
+    private fun hasNotifyPermission(): Boolean {
+        val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE)
+            as android.app.NotificationManager
+        // 权限只是第一道；用户在系统里整体关掉通知、或单独关掉渠道，同样收不到
+        if (!nm.areNotificationsEnabled()) return false
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission("android.permission.POST_NOTIFICATIONS") !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val ch = nm.getNotificationChannel("whaledock_done")
+            if (ch != null && ch.importance == android.app.NotificationManager.IMPORTANCE_NONE) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// 任务完成通知：渠道 id 固定，重复发不会堆一堆渠道
+    private fun postNotification(title: String, body: String) {
+        try {
+            val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE)
+                as android.app.NotificationManager
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                val ch = android.app.NotificationChannel(
+                    "whaledock_done",
+                    "任务完成",
+                    android.app.NotificationManager.IMPORTANCE_DEFAULT
+                )
+                ch.description = "鲸坞里的任务完成后提示"
+                nm.createNotificationChannel(ch)
+            }
+            val intent = android.content.Intent(this, MainActivity::class.java)
+            val pi = android.app.PendingIntent.getActivity(
+                this, 0, intent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                    android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = android.app.Notification.Builder(this, "whaledock_done")
+                .setContentTitle(title)
+                .setContentText(body)
+                .setSmallIcon(applicationInfo.icon)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(2001, n)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /// 把 assets 里的 zip 解到 dest，返回解出的条目数
+    private fun unzipAssetTo(name: String, dest: String): Int {
+        val root = File(dest)
+        root.mkdirs()
+        var count = 0
+        assets.open(name).use { input ->
+            ZipInputStream(BufferedInputStream(input, 1 shl 16)).use { zis ->
+                val buf = ByteArray(1 shl 16)
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val target = File(root, entry.name)
+                    // 防目录穿越：条目名不允许跑出 dest
+                    if (!target.canonicalPath.startsWith(root.canonicalPath)) {
+                        entry = zis.nextEntry
+                        continue
+                    }
+                    if (entry.isDirectory) {
+                        target.mkdirs()
+                    } else {
+                        target.parentFile?.mkdirs()
+                        FileOutputStream(target).use { fos ->
+                            var n = zis.read(buf)
+                            while (n > 0) {
+                                fos.write(buf, 0, n)
+                                n = zis.read(buf)
+                            }
+                        }
+                        count++
+                    }
+                    if (count % 500 == 0) copiedBytes = count.toLong()
+                    entry = zis.nextEntry
+                }
+            }
+        }
+        return count
+    }
+}

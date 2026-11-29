@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "services": [
+    {"id":"dsh","name":"DSH 引擎","script":"start.sh","stop":"stop.sh","marker":".dsh_state",
+     "install_marker":".deploy_state","ports":[3080],"needs_qq":false},
+    {"id":"qq","name":"QQ 接入","script":"qqbot.sh","stop":"qqbot.sh","marker":".qq_state",
+     "install_marker":".qq_state","ports":[6099,6199],"needs_qq":true},
+    {"id":"astrbot","name":"AstrBot","script":"astrbot.sh","stop":"astrbot.sh","marker":".astrbot_state",
+     "install_marker":".astrbot_state","ports":[6185],"needs_qq":false},
+    {"id":"llama","name":"llama.cpp","script":"llama.sh","stop":"llama.sh","marker":".ai_llama_state",
+     "install_marker":".ai_llama_state","ports":[31710],"category":"ai","needs_qq":false}
+  ]
+}
