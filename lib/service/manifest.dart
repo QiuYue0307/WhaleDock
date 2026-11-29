@@ -52,6 +52,23 @@ class ServiceManifest {
   final bool webui;
   final String logFile;
 
+  /// 运行时归属：prefix（Termux 前缀）/ rootfs（可选子环境）/ remote（外部机器）
+  final String runtime;
+
+  /// runtime 为 remote 时的默认连接信息（OneBot 正向 WS）
+  final String remoteWs;
+  final String remoteToken;
+
+  /// 安装检测：命中任一路径即视为已安装（相对 $HOME）
+  final List<Map<String, String>> detect;
+
+  /// 显示名取自哪个记号（例如 QQ 的 .qq_provider）
+  final String providerMarker;
+  final Map<String, String> providerNames;
+
+  /// 是否在首页给这张卡
+  final bool showCard;
+
   const ServiceManifest({
     required this.id,
     required this.name,
@@ -78,6 +95,13 @@ class ServiceManifest {
     required this.extraMarkers,
     required this.webui,
     required this.logFile,
+    this.runtime = 'prefix',
+    this.remoteWs = '',
+    this.remoteToken = '',
+    this.detect = const [],
+    this.providerMarker = '',
+    this.providerNames = const {},
+    this.showCard = true,
   });
 
   factory ServiceManifest.fromJson(Map<String, dynamic> j) {
@@ -121,15 +145,50 @@ class ServiceManifest {
       }(),
       webui: ui['webui'] == true,
       logFile: j['log']?.toString() ?? '',
+      runtime: j['runtime']?.toString() ?? 'prefix',
+      remoteWs: (j['remote'] as Map?)?['ws']?.toString() ?? '',
+      remoteToken: (j['remote'] as Map?)?['token']?.toString() ?? '',
+      detect: () {
+        final raw = j['detect'];
+        if (raw is! List) return const <Map<String, String>>[];
+        return raw
+            .whereType<Map>()
+            .map((e) => e.map((k, v) => MapEntry(k.toString(), v.toString())))
+            .toList();
+      }(),
+      providerMarker: j['providerMarker']?.toString() ?? '',
+      providerNames: () {
+        final raw = j['providerNames'];
+        if (raw is! Map) return const <String, String>{};
+        return raw.map((k, v) => MapEntry(k.toString(), v.toString()));
+      }(),
+      showCard: ((j['ui'] as Map?)?['card']) != false,
     );
   }
 
-  /// 当前版本内置的清单 id 列表（新增服务时在这里登记，或换成目录扫描）
-  static const known = ['dsh', 'llama'];
+  static const _fallbackIds = ['dsh', 'llama'];
+
+  /// 扫描随包的 assets/services/*.json：加一份清单 = 加一个服务，不改代码
+  static Future<List<String>> _discoverIds() async {
+    try {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      final ids = <String>{};
+      for (final key in manifest.listAssets()) {
+        if (key.startsWith('assets/services/') && key.endsWith('.json')) {
+          ids.add(key.substring('assets/services/'.length, key.length - 5));
+        }
+      }
+      if (ids.isNotEmpty) {
+        final list = ids.toList()..sort();
+        return list;
+      }
+    } catch (_) {}
+    return const [..._fallbackIds];
+  }
 
   static Future<List<ServiceManifest>> loadAll() async {
     final out = <ServiceManifest>[];
-    for (final id in known) {
+    for (final id in await _discoverIds()) {
       try {
         final raw = await rootBundle.loadString('assets/services/$id.json');
         final j = jsonDecode(raw);

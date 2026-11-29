@@ -1,0 +1,23 @@
+{
+  "id": "astrbot",
+  "name": "AstrBot",
+  "category": "framework",
+  "runtime": "prefix",
+  "install": { "script": "astrbot.sh", "args": ["install"], "sizeHint": "约 300MB（源码 + Python 依赖）" },
+  "run": {
+    "exec": "",
+    "args": [],
+    "ready": { "type": "http", "path": "/", "timeout": 120 },
+    "port": { "base": 6185, "auto": false }
+  },
+  "stop": { "script": "astrbot.sh", "args": ["stop"] },
+  "state": {
+    "dir": "app-runtime",
+    "marker": ".astrbot_state",
+    "port": "",
+    "url": "",
+    "pid": ""
+  },
+  "ui": { "webui": true, "title": "AstrBot" },
+  "detect": [{ "path": "AstrBot/main.py", "type": "file" }]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "qq",
+  "name": "QQ 接入",
+  "category": "qq",
+  "runtime": "remote",
+  "install": { "script": "qqbot.sh", "args": ["install"], "sizeHint": "本机约 600MB；远程模式无需下载" },
+  "run": {
+    "exec": "",
+    "args": [],
+    "ready": { "type": "tcp", "timeout": 60 },
+    "port": { "base": 6099, "auto": false }
+  },
+  "stop": { "script": "qqbot.sh", "args": ["stop"] },
+  "state": {
+    "dir": "app-runtime",
+    "marker": ".qq_state",
+    "port": "",
+    "url": "",
+    "pid": ""
+  },
+  "ui": { "webui": true, "title": "QQ" },
+  "detect": [
+    { "path": "napcat", "type": "dir" },
+    { "path": "lagrange", "type": "dir" },
+    { "path": "LLBot", "type": "dir" }
+  ],
+  "providerMarker": ".qq_provider",
+  "providerNames": { "napcat": "NapCat", "snowluma": "SnowLuma", "lagrange": "Lagrange" }
+}
