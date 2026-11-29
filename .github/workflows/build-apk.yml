@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# 同一时间只跑一个构建：多批同时跑会互相拖慢，旧构建也没有意义
+concurrency:
+  group: whale-build
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -156,6 +157,46 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   /// 引擎提问卡：选项是气泡式可点条，支持多选，可补一句自定义回答
+  /// 导出当前对话为纯文本并调起系统分享
+  Future<void> _shareTranscript() async {
+    if (_c.bubbles.isEmpty) return;
+    final buf = StringBuffer();
+    if (_c.title.isNotEmpty) buf.writeln('# ${_c.title}\n');
+    for (final b in _c.bubbles) {
+      if (b.role == BubbleRole.user) {
+        buf.writeln('我：${b.text}');
+      } else if (b.role == BubbleRole.assistant && !b.summary) {
+        buf.writeln('DSH：${b.text}');
+      }
+      buf.writeln();
+    }
+    await Share.text(buf.toString().trim());
+  }
+
+  /// 图片点开看大图
+  void _showImage(Uint8List bytes) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.black,
+        insetPadding: const EdgeInsets.all(12),
+        child: Stack(
+          children: [
+            InteractiveViewer(child: Image.memory(bytes, fit: BoxFit.contain)),
+            Positioned(
+              right: 4,
+              top: 4,
+              child: IconButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                icon: const Icon(Icons.close, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// 模型选择：按供应商分组列出可路由模型，选完可再挑思考档位
   Future<void> _showModelPicker() async {
     final models = await _c.loadModelCatalog();
@@ -571,6 +612,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         ),
       ),
     IconButton(
+      tooltip: '导出对话',
+      onPressed: _shareTranscript,
+      icon: const Icon(Icons.ios_share),
+    ),
+    IconButton(
       tooltip: '会话',
       onPressed: _showSessions,
       icon: const Icon(Icons.forum_outlined),
@@ -940,13 +986,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (b.imageBytes != null) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.memory(
-                      b.imageBytes!,
-                      height: 160,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  GestureDetector(
+                    onTap: () => _showImage(b.imageBytes!),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(
+                        b.imageBytes!,
+                        height: 160,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                   if (b.text.isNotEmpty) const SizedBox(height: 6),
