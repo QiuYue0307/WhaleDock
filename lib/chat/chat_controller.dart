@@ -203,6 +203,10 @@ class ChatController extends ChangeNotifier {
 
   /// 输入框上方的状态：计划模式、待办、目标
   bool planMode = false;
+
+  /// 最近一次回复的 token 用量（引擎给了才有）
+  int inputTokens = 0;
+  int outputTokens = 0;
   List<TodoItemLite> todos = [];
   String goalObjective = '';
   String goalPhase = '';
@@ -753,6 +757,11 @@ class ChatController extends ChangeNotifier {
   }
 
   void _addAssistant(Map<String, dynamic> data) {
+    final usage = data['usage'];
+    if (usage is Map) {
+      inputTokens = (usage['inputTokens'] as num?)?.toInt() ?? inputTokens;
+      outputTokens = (usage['outputTokens'] as num?)?.toInt() ?? outputTokens;
+    }
     var text = '';
     var reasoning = '';
     final message = data['message'];

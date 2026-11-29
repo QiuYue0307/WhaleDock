@@ -202,6 +202,77 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     ).showSnackBar(SnackBar(content: Text(ok ? '已重命名' : '重命名失败')));
   }
 
+  /// 对话详情：会话、模型、轮次、工具调用、子代理与最近用量
+  void _showChatDetails() {
+    final turns = _c.bubbles
+        .where((b) => b.role == BubbleRole.assistant && !b.summary)
+        .length;
+    final tools = _c.bubbles.where((b) => b.role == BubbleRole.tool).length;
+    final sid = _c.sessionId;
+    final shortId = sid.length > 8 ? sid.substring(0, 8) : sid;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(
+            WD.pagePadding,
+            0,
+            WD.pagePadding,
+            WD.gap24,
+          ),
+          children: [
+            Text(
+              '对话详情',
+              style: TextStyle(
+                fontSize: WD.fontStrong,
+                fontWeight: FontWeight.w600,
+                color: WhaleColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: WD.gap12),
+            _detailRow('会话号', shortId.isEmpty ? '未打开会话' : shortId),
+            _detailRow(
+              '模型',
+              _c.currentModelLabel.isEmpty ? '未读取' : _c.currentModelLabel,
+            ),
+            _detailRow('回复轮次', '$turns'),
+            _detailRow('工具调用', '$tools'),
+            _detailRow('子代理', '${_c.subagents.length}'),
+            if (_c.inputTokens + _c.outputTokens > 0)
+              _detailRow(
+                '最近用量',
+                '输入 ${_c.inputTokens} · 输出 ${_c.outputTokens}',
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+          ),
+          const Spacer(),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: WD.fontAux,
+              color: WhaleColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 导出当前对话为纯文本并调起系统分享
   Future<void> _shareTranscript() async {
     if (_c.bubbles.isEmpty) return;
@@ -675,6 +746,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.blue),
         ),
       ),
+    IconButton(
+      tooltip: '对话详情',
+      onPressed: _showChatDetails,
+      icon: const Icon(Icons.info_outline),
+    ),
     IconButton(
       tooltip: '导出对话',
       onPressed: _shareTranscript,

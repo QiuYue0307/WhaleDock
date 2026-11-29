@@ -61,6 +61,36 @@ subprojects {
     print('已关闭 verifyReleaseResources')
 
 
+def add_maven_mirrors():
+    """给 Gradle 加国内镜像。
+
+    Maven Central 对 CI 出口 IP 会限流（429），构建会随机失败在下载 AGP 依赖上。
+    镜像放在前面、官方源留在后面做兜底，不影响依赖来源的可信度校验。
+    """
+    mirrors = (
+        "        maven { url 'https://maven.aliyun.com/repository/public' }\n"
+        "        maven { url 'https://maven.aliyun.com/repository/google' }\n"
+        "        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }\n"
+    )
+    touched = 0
+    for path in ('android/build.gradle', 'android/settings.gradle'):
+        try:
+            src = open(path, encoding='utf-8').read()
+        except FileNotFoundError:
+            continue
+        if 'maven.aliyun.com' in src:
+            continue
+        if 'repositories {' not in src:
+            continue
+        src = src.replace('repositories {\n', 'repositories {\n' + mirrors)
+        open(path, 'w', encoding='utf-8').write(src)
+        touched += 1
+    if touched:
+        print('已加 Maven 镜像：%d 个 Gradle 文件' % touched)
+    else:
+        print('Maven 镜像无需改动')
+
+
 def patch_lint():
     """release 构建会执行 lint，targetSdk 27 会被判为致命错误，故关闭"""
     for path in glob.glob('android/app/build.gradle'):
@@ -272,6 +302,7 @@ def add_internet_permission():
 
 if __name__ == '__main__':
     rc = patch_gradle()
+    add_maven_mirrors()
     patch_lint()
     pin_compile_sdk()
     allow_cleartext()
