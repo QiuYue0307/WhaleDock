@@ -66,9 +66,9 @@ PORTFILE="$STATE_DIR/port"
 PORT="$(cat "$PORTFILE" 2>/dev/null || echo 3081)"
 case "$PORT" in ''|*[!0-9]*) PORT=3081 ;; esac
 
-# 端口被占就顺延，最多试 20 个
+# 端口被占就顺延，最多试 8 个：连续 8 个都占着基本说明不是偶然占用
 BASE="$PORT"
-for i in $(seq 0 20); do
+for i in $(seq 0 8); do
   p=$((BASE + i))
   if (exec 3<>/dev/tcp/127.0.0.1/"$p") 2>/dev/null; then
     continue

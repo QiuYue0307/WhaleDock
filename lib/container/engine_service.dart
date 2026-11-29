@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 
 import 'runtime_env.dart';
@@ -58,6 +60,9 @@ class EngineService {
 
   bool _userStop = false;
 
+  /// 上一次成功启动的耗时（毫秒），诊断页可读
+  static int lastStartMs = 0;
+
   /// 兼容层模式：native（link 可用）/ rename（已接管）/ 空（没挂上）
   String _linkMode = '';
   String get linkMode => _linkMode;
@@ -95,17 +100,24 @@ class EngineService {
       return const EngineResult(ok: false, error: '服务清单缺失，请重新安装应用');
     }
     _userStop = false;
+    final startedAt = DateTime.now();
+    final stopwatch = Stopwatch()..start();
     final r = await ServiceManager.instance.start(m);
     _syncPhase();
     // 复用上次遗留的进程时没有本次启动日志，跳过兼容层自证（那是上一次启动时验过的）
     if (r.ok && !r.adopted) {
-      final problem = await _verifyLinkGuard();
+      final problem = await _verifyLinkGuard(since: startedAt);
       if (problem.isNotEmpty) {
         // 兼容层没生效就停下来：继续跑下去，用户会在几轮对话后才撞上保存失败
         await ServiceManager.instance.stop(m);
         phase.value = EnginePhase.stopped;
         return EngineResult(ok: false, logPath: r.logPath, error: problem);
       }
+    }
+    // 启动耗时打点：诊断页与日志里能看出是「引擎慢」还是「应用侧等太久」
+    if (r.ok) {
+      lastStartMs = stopwatch.elapsedMilliseconds;
+      RuntimeEnv.instance.trace('引擎启动耗时 ${lastStartMs}ms（含就绪与自证）');
     }
     return EngineResult(
       ok: r.ok,
@@ -121,9 +133,34 @@ class EngineService {
   /// 判据用引擎自己打的 banner（含探测出的模式），不看我们写没写标记：
   /// 标记可能是上一次留下的，只有引擎现场自证才算数。
   /// 返回空串 = 没问题，否则返回给用户看的一句话。
-  Future<String> _verifyLinkGuard() async {
+  Future<String> _verifyLinkGuard({DateTime? since}) async {
+    // 优先读兼容层自己写的标记：比等日志落盘快，也不用解析 banner。
+    // 标记可能是上一次留下的，用修改时间判断新鲜度，旧标记不算数。
+    try {
+      final home = await RuntimeEnv.instance.homePath();
+      final markerFile = File('$home/.whaledock/link_guard');
+      for (var i = 0; i < 3; i++) {
+        try {
+          final st = await markerFile.stat();
+          if (st.type != FileSystemEntityType.notFound) {
+            final fresh = since == null || st.modified.isAfter(since);
+            if (fresh) {
+              final mode = (await markerFile.readAsString()).trim();
+              if (mode.isNotEmpty) {
+                _linkMode = mode;
+                return (mode.startsWith('error') ||
+                        mode.startsWith('unavailable'))
+                    ? '运行环境异常（$mode），请到首页重新展开运行环境'
+                    : '';
+              }
+            }
+          }
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+    } catch (_) {}
+    // 兜底：读引擎日志里的 banner
     RegExpMatch? hit;
-    // banner 是引擎一启动就打的，但日志落盘是异步的：留三次重试，免得误判
     for (var i = 0; i < 3 && hit == null; i++) {
       final log = await fullLog();
       hit = RegExp(r'link 兜底：mode=(\S+)').firstMatch(log);
