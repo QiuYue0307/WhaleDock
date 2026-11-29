@@ -166,7 +166,11 @@ class _SplashGateState extends State<SplashGate> {
       if (phase == EnginePhase.running || phase == EnginePhase.starting) {
         return;
       }
-      await EngineService.instance.start();
+      // 连续两次自动启动失败就停手：每次冷启动都试只会刷失败日志
+      final fails = await Store.autoStartFails();
+      if (fails >= 2) return;
+      final r = await EngineService.instance.start();
+      await Store.setAutoStartFails(r.ok ? 0 : fails + 1);
     } catch (_) {}
   }
 

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'engine_daemon.dart';
 import 'runtime_env.dart';
 import '../util/log_archive.dart';
+import '../store.dart';
 import '../service/manager.dart';
 import '../service/manifest.dart';
 
@@ -130,7 +131,11 @@ class EngineService {
         // 兼容层没生效就停下来：继续跑下去，用户会在几轮对话后才撞上保存失败
         await ServiceManager.instance.stop(m);
         phase.value = EnginePhase.stopped;
-        return EngineResult(ok: false, logPath: r.logPath, error: problem);
+        return EngineResult(
+          ok: false,
+          logPath: r.logPath,
+          error: friendlyError(problem),
+        );
       }
     }
     // 启动耗时打点：诊断页与日志里能看出是「引擎慢」还是「应用侧等太久」
@@ -147,6 +152,33 @@ class EngineService {
     );
   }
 
+  /// 把底层错误翻成用户能照着做的说法
+  ///
+  /// 原始错误（脚本退出码、Node 报错）留给日志，界面只给「下一步做什么」。
+  static String friendlyError(String raw) {
+    final t = raw.toLowerCase();
+    if (t.contains('40 秒') || t.contains('timeout') || t.contains('超时')) {
+      return '引擎启动超时。可到日志页查看启动输出，或重新展开运行环境后再试';
+    }
+    if (t.contains('运行时缺失') ||
+        t.contains('missing') ||
+        t.contains('not found')) {
+      return '运行环境不完整。请到鲸坞页的「引擎与运行环境」重新展开';
+    }
+    if (t.contains('eacces') || t.contains('permission denied')) {
+      return '运行环境权限异常。请重新展开运行环境';
+    }
+    if (t.contains('api key') ||
+        t.contains('credential') ||
+        t.contains('401')) {
+      return '模型凭证不可用。请先在设置里填写 API Key';
+    }
+    if (t.contains('port') || t.contains('端口')) {
+      return '端口被占用。可改默认端口后重试';
+    }
+    return raw.isEmpty ? '引擎启动失败，可到日志页查看详情' : raw;
+  }
+
   /// 服务模式启动：叫起前台 Service，然后靠标记等它就绪
   Future<EngineResult> _startViaDaemon(
     DateTime startedAt,
@@ -155,7 +187,7 @@ class EngineService {
     try {
       await EngineDaemon.start();
     } catch (e) {
-      return EngineResult(ok: false, error: '无法启动引擎服务：$e');
+      return EngineResult(ok: false, error: friendlyError('无法启动引擎服务：$e'));
     }
     final ready = await _waitDaemonReady(const Duration(seconds: 40));
     if (!ready) {
@@ -174,9 +206,10 @@ class EngineService {
         await EngineDaemon.stop();
       } catch (_) {}
       phase.value = EnginePhase.stopped;
-      return EngineResult(ok: false, error: problem);
+      return EngineResult(ok: false, error: friendlyError(problem));
     }
     lastStartMs = stopwatch.elapsedMilliseconds;
+    await Store.setAutoStartFails(0);
     RuntimeEnv.instance.trace('引擎启动耗时 ${lastStartMs}ms（服务模式）');
     return EngineResult(ok: true, logPath: logPath);
   }

@@ -154,6 +154,12 @@ class Store {
   static Future<void> setPetQuiet(bool v) async =>
       (await _prefs()).setBool('pet_quiet', v);
 
+  /// 自动启动失败次数：连续失败两次就停手，等用户手动启动
+  static Future<int> autoStartFails() async =>
+      (await _prefs()).getInt('auto_start_fails') ?? 0;
+  static Future<void> setAutoStartFails(int v) async =>
+      (await _prefs()).setInt('auto_start_fails', v.clamp(0, 99));
+
   /// 横屏优先：默认锁定横屏（左右都行），真机想在竖屏用时可在设置里关掉
   static Future<bool> landscapeOnly() async =>
       (await _prefs()).getBool('landscape_only') ?? true;

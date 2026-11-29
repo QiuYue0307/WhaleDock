@@ -792,7 +792,15 @@ class _HomeShellState extends State<HomeShell> {
                   ),
                 ),
                 if (s.running)
-                  Icon(Icons.circle, size: 6, color: WhaleColors.ok),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Icon(Icons.circle, size: 6, color: WhaleColors.ok),
+                  ),
+                if (s.at != null)
+                  Text(
+                    _timeLabel(s.at!),
+                    style: TextStyle(fontSize: 10, color: WhaleColors.textGrey),
+                  ),
               ],
             ),
           ),
@@ -800,6 +808,23 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
     return ListView(children: children);
+  }
+
+  String _timeLabel(DateTime at) {
+    final now = DateTime.now();
+    final sameDay =
+        now.year == at.year && now.month == at.month && now.day == at.day;
+    final hh = at.hour.toString().padLeft(2, '0');
+    final mm = at.minute.toString().padLeft(2, '0');
+    if (sameDay) return '$hh:$mm';
+    final d = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime(at.year, at.month, at.day)).inDays;
+    if (d == 1) return '昨天';
+    if (d < 7) return '$d 天前';
+    return '${at.month}/${at.day}';
   }
 
   String _groupOf(DateTime? at, DateTime now) {
