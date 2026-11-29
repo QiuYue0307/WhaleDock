@@ -779,7 +779,9 @@ class _ChatPageState extends State<ChatPage> {
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => canSend ? _send() : null,
                 decoration: InputDecoration(
-                  hintText: canSend ? '和鲸鲸说点什么' : '引擎未就绪',
+                  hintText: canSend
+                      ? (_c.sending ? '插一句话，会在下一步生效' : '和鲸鲸说点什么')
+                      : '引擎未就绪',
                   isDense: true,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(WD.buttonRadius),
@@ -791,7 +793,8 @@ class _ChatPageState extends State<ChatPage> {
             const SizedBox(width: WD.gap8),
             IconButton.filled(
               onPressed: canSend ? _send : null,
-              icon: const Icon(Icons.arrow_upward),
+              // 一轮进行中时发送等于插话，图标换成闪电，别让人以为在排队
+              icon: Icon(_c.sending ? Icons.bolt : Icons.arrow_upward),
             ),
           ],
         ),

@@ -123,6 +123,7 @@ class ChatController extends ChangeNotifier {
   Timer? _subTimer;
 
   String _clientId = '';
+  final List<String> _pendingSends = [];
   String _liveId = '';
   int _liveSeq = 0;
   int _seq = 0;
@@ -416,6 +417,17 @@ class ChatController extends ChangeNotifier {
           _notify();
         }
         break;
+      case 'agent/inbox/spliced':
+        final inserted = (d['inserted'] as List?) ?? const [];
+        for (final m in inserted) {
+          if (m is Map<String, dynamic>) {
+            _addUser({
+              ...m,
+              'id': m['id'] ?? ('s-' + bubbles.length.toString()),
+            });
+          }
+        }
+        break;
       case 'turn/start':
         _setStatus('正在思考');
         break;
@@ -477,7 +489,13 @@ class ChatController extends ChangeNotifier {
     if (kind == 'time-context' || kind == 'system') return;
     final text = _partsText(data['content']);
     if (text.isEmpty) return;
-    // 本地已乐观显示过同一条：不重复
+    // 本地已乐观显示过同一条：不重复。插话时上一条可能是助手气泡，
+    // 所以先按待确认队列核销，再看最后一条是不是同一句话
+    final pendingIdx = _pendingSends.indexOf(text.trim());
+    if (pendingIdx >= 0) {
+      _pendingSends.removeAt(pendingIdx);
+      return;
+    }
     if (bubbles.isNotEmpty &&
         bubbles.last.role == BubbleRole.user &&
         bubbles.last.text.trim() == text.trim()) {
@@ -583,8 +601,11 @@ class ChatController extends ChangeNotifier {
   Future<void> send(String text) async {
     final t = text.trim();
     if (t.isEmpty || !ready) return;
+    // 引擎正在跑这一轮时用 steer 插话：直接进下一步，不排队等整轮结束
+    final mode = _sending ? 'steer' : 'queue';
     _sending = true;
     error = '';
+    _pendingSends.add(t);
     bubbles.add(
       ChatBubble(
         id: 'local-${DateTime.now().microsecondsSinceEpoch}',
@@ -592,13 +613,13 @@ class ChatController extends ChangeNotifier {
         text: t,
       ),
     );
-    _setStatus('已发送，等待回复');
+    _setStatus(mode == 'steer' ? '已插话' : '已发送，等待回复');
     try {
       await _conn!.call('session/prompt', {
         'request': {
           'requestId': 'wd-${DateTime.now().microsecondsSinceEpoch}',
           'sessionId': sessionId,
-          'mode': 'queue',
+          'mode': mode,
           'content': [
             {'type': 'text', 'text': t},
           ],
