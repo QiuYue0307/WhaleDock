@@ -23,6 +23,7 @@ import 'resources_page.dart';
 import 'permission_page.dart';
 import 'onboarding_page.dart';
 import 'pet_settings_page.dart';
+import 'qq_settings_page.dart';
 import 'speech_settings_page.dart';
 import 'storage_page.dart';
 
@@ -916,6 +917,14 @@ class _SettingsPageState extends State<SettingsPage>
                 MaterialPageRoute<void>(
                   builder: (_) => const SpeechSettingsPage(),
                 ),
+              ),
+            ),
+            _SimpleRow(
+              icon: Icons.forum_outlined,
+              title: 'QQ 接入',
+              subtitle: '连接远程 OneBot（NapCat / LLBot）',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const QqSettingsPage()),
               ),
             ),
             _SimpleRow(

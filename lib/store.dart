@@ -154,6 +154,22 @@ class Store {
   static Future<void> setPetQuiet(bool v) async =>
       (await _prefs()).setBool('pet_quiet', v);
 
+  /// QQ 接入：remote = 连远程 OneBot（NapCat/LLBot 等）；local = 本机协议端（后续支持）
+  static Future<String> qqMode() async =>
+      (await _prefs()).getString('qq_mode') ?? 'remote';
+  static Future<void> setQqMode(String v) async =>
+      (await _prefs()).setString('qq_mode', v);
+
+  static Future<String> qqWs() async =>
+      (await _prefs()).getString('qq_ws') ?? '';
+  static Future<void> setQqWs(String v) async =>
+      (await _prefs()).setString('qq_ws', v.trim());
+
+  static Future<String> qqToken() async =>
+      (await _prefs()).getString('qq_token') ?? '';
+  static Future<void> setQqToken(String v) async =>
+      (await _prefs()).setString('qq_token', v);
+
   /// 语音朗读：开关与语速（0.2~1.0，默认 0.5）
   static Future<bool> ttsEnabled() async =>
       (await _prefs()).getBool('tts_enabled') ?? false;
