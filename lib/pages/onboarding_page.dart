@@ -120,130 +120,177 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   @override
+  int _step = 0;
+
   Widget build(BuildContext context) {
     final canEnter = _built && _ready && !_busy;
     return Scaffold(
       backgroundColor: WhaleColors.bg,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            WD.pagePadding,
-            WD.gap24,
-            WD.pagePadding,
-            WD.gap24,
-          ),
+        child: Column(
           children: [
-            const SizedBox(height: WD.gap8),
-            Center(
-              child: ClipOval(
-                child: Image.asset(
-                  'assets/app_icon.png',
-                  width: 96,
-                  height: 96,
-                  filterQuality: FilterQuality.medium,
+            _header(),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: WD.stdMs,
+                switchInCurve: WD.switchCurve,
+                child: KeyedSubtree(
+                  key: ValueKey(_step),
+                  child: _stepBody(canEnter),
                 ),
               ),
             ),
-            const SizedBox(height: WD.gap16),
-            Text(
-              '欢迎来到鲸坞',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: WD.fontTitle,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1,
-                color: WhaleColors.textPrimary,
-              ),
+            _bottomBar(canEnter),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 顶部：图标、标题与三段指示条
+  Widget _header() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        WD.pagePadding,
+        WD.gap16,
+        WD.pagePadding,
+        WD.gap8,
+      ),
+      child: Column(
+        children: [
+          ClipOval(
+            child: Image.asset(
+              'assets/app_icon.png',
+              width: 72,
+              height: 72,
+              filterQuality: FilterQuality.medium,
             ),
-            const SizedBox(height: WD.gap8),
+          ),
+          const SizedBox(height: WD.gap12),
+          Text(
+            '欢迎来到鲸坞',
+            style: TextStyle(
+              fontSize: WD.fontTitle,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
+              color: WhaleColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: WD.gap16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _dot(0, '权限'),
+              _line(),
+              _dot(1, '运行环境'),
+              _line(),
+              _dot(2, '完成'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dot(int index, String label) {
+    final active = _step == index;
+    final done = _step > index;
+    final color = done || active ? WhaleColors.blue : WhaleColors.divider;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: done ? WhaleColors.ok : color,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: active ? WhaleColors.textPrimary : WhaleColors.textGrey,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _line() => Container(
+    width: 40,
+    height: 1,
+    margin: const EdgeInsets.only(bottom: 16),
+    color: WhaleColors.divider,
+  );
+
+  Widget _stepBody(bool canEnter) {
+    switch (_step) {
+      case 0:
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(
+            WD.pagePadding,
+            WD.gap8,
+            WD.pagePadding,
+            WD.gap16,
+          ),
+          children: [
             Text(
-              '把 DSH 和它的伙伴们收进一个坞里',
-              textAlign: TextAlign.center,
+              '这些权限按需申请：点按某一项才会向系统申请，不申请也不影响使用',
               style: TextStyle(
                 fontSize: WD.fontAux,
                 color: WhaleColors.textGrey,
               ),
             ),
-            const SizedBox(height: WD.gap24),
+            const SizedBox(height: WD.gap12),
             _card(
               title: '权限',
               children: const [PermissionSection(card: false)],
             ),
-            const SizedBox(height: WD.cardGap),
+          ],
+        );
+      case 1:
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(
+            WD.pagePadding,
+            WD.gap8,
+            WD.pagePadding,
+            WD.gap16,
+          ),
+          children: [
+            _card(title: '运行环境', children: [_envBlock(canEnter)]),
+          ],
+        );
+      default:
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(
+            WD.pagePadding,
+            WD.gap8,
+            WD.pagePadding,
+            WD.gap16,
+          ),
+          children: [
             _card(
-              title: '运行环境',
+              title: '完成',
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            canEnter
-                                ? Icons.check_circle_outline
-                                : Icons.cloud_download_outlined,
-                            size: 20,
-                            color: canEnter ? WhaleColors.ok : WhaleColors.blue,
-                          ),
-                          const SizedBox(width: WD.gap8),
-                          Expanded(
-                            child: Text(
-                              canEnter
-                                  ? '已就绪，可以进入了'
-                                  : (_busy
-                                        ? (_status.isEmpty ? '正在搭建' : _status)
-                                        : '首次启动需展开运行环境，约 1 至 3 分钟'),
-                              style: TextStyle(
-                                fontSize: WD.fontBody,
-                                color: WhaleColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_busy) ...[
-                        const SizedBox(height: WD.gap12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(WD.buttonRadius),
-                          child: LinearProgressIndicator(
-                            minHeight: 4,
-                            backgroundColor: WhaleColors.divider,
-                            color: WhaleColors.blue,
-                          ),
-                        ),
-                        const SizedBox(height: WD.gap8),
-                        Text(
-                          '搭建期间可继续浏览其他页面',
-                          style: TextStyle(
-                            fontSize: WD.fontAux,
-                            color: WhaleColors.textGrey,
-                          ),
-                        ),
-                      ],
-                      if (_error.isNotEmpty) ...[
-                        const SizedBox(height: WD.gap8),
-                        Text(
-                          '搭建没成功：$_error',
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WD.fontAux,
-                            color: WhaleColors.danger,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: WD.gap12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          onPressed: canEnter
-                              ? _enter
-                              : (_busy ? null : _build),
-                          child: Text(
-                            canEnter ? '进入鲸坞' : (_busy ? '正在搭建' : '重新搭建'),
-                          ),
+                      _readyRow('运行环境', _ready ? '已就绪' : '未搭建'),
+                      const SizedBox(height: WD.gap8),
+                      Text(
+                        _ready
+                            ? '可以进入了。进入后引擎会自动启动，也可以在鲸坞页手动启停。'
+                            : '运行环境还没搭好，可返回上一步重试，或先进入后再到鲸坞页搭建。',
+                        style: TextStyle(
+                          fontSize: WD.fontAux,
+                          height: 1.6,
+                          color: WhaleColors.textGrey,
                         ),
                       ),
                     ],
@@ -251,21 +298,142 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 ),
               ],
             ),
-            const SizedBox(height: WD.gap16),
-            Center(
-              child: TextButton(
-                onPressed: _busy ? null : _skip,
+          ],
+        );
+    }
+  }
+
+  Widget _readyRow(String label, String value) {
+    return Row(
+      children: [
+        Icon(Icons.check_circle_outline, size: 18, color: WhaleColors.ok),
+        const SizedBox(width: WD.gap8),
+        Text(
+          '$label：$value',
+          style: TextStyle(
+            fontSize: WD.fontBody,
+            color: WhaleColors.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 运行环境状态块：进度、错误与重试入口
+  Widget _envBlock(bool canEnter) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                canEnter
+                    ? Icons.check_circle_outline
+                    : Icons.cloud_download_outlined,
+                size: 20,
+                color: canEnter ? WhaleColors.ok : WhaleColors.blue,
+              ),
+              const SizedBox(width: WD.gap8),
+              Expanded(
                 child: Text(
-                  canEnter ? '以后再说' : '跳过，稍后在鲸坞页搭建',
+                  canEnter
+                      ? '已就绪，可以进入下一步'
+                      : (_busy
+                            ? (_status.isEmpty ? '正在搭建' : _status)
+                            : '首次启动需展开运行环境，约 1 至 3 分钟'),
                   style: TextStyle(
-                    fontSize: WD.fontAux,
-                    color: WhaleColors.textGrey,
+                    fontSize: WD.fontBody,
+                    color: WhaleColors.textPrimary,
                   ),
                 ),
               ),
+            ],
+          ),
+          if (_busy) ...[
+            const SizedBox(height: WD.gap12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(WD.buttonRadius),
+              child: LinearProgressIndicator(
+                minHeight: 4,
+                backgroundColor: WhaleColors.divider,
+                color: WhaleColors.blue,
+              ),
+            ),
+            const SizedBox(height: WD.gap8),
+            Text(
+              '搭建期间可继续浏览其他页面',
+              style: TextStyle(
+                fontSize: WD.fontAux,
+                color: WhaleColors.textGrey,
+              ),
             ),
           ],
-        ),
+          if (_error.isNotEmpty) ...[
+            const SizedBox(height: WD.gap8),
+            Text(
+              '搭建没成功：$_error',
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.danger),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// 底部：上一步 / 下一步（或开始搭建）/ 进入鲸坞
+  Widget _bottomBar(bool canEnter) {
+    final Widget primary;
+    if (_step == 0) {
+      primary = FilledButton(
+        onPressed: () => setState(() => _step = 1),
+        child: const Text('下一步'),
+      );
+    } else if (_step == 1) {
+      primary = FilledButton(
+        onPressed: _busy
+            ? null
+            : (canEnter ? () => setState(() => _step = 2) : _build),
+        child: Text(_busy ? '正在搭建' : (canEnter ? '下一步' : '开始搭建')),
+      );
+    } else {
+      primary = FilledButton(onPressed: _enter, child: const Text('进入鲸坞'));
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        WD.pagePadding,
+        WD.gap8,
+        WD.pagePadding,
+        WD.gap16,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              if (_step > 0)
+                TextButton(
+                  onPressed: () => setState(() => _step -= 1),
+                  child: const Text('上一步'),
+                ),
+              const Spacer(),
+              primary,
+            ],
+          ),
+          TextButton(
+            onPressed: _busy ? null : _skip,
+            child: Text(
+              '跳过，稍后在鲸坞页搭建',
+              style: TextStyle(
+                fontSize: WD.fontAux,
+                color: WhaleColors.textGrey,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
