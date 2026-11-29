@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
+import 'chat_parse.dart';
 import 'dsh_connection.dart';
 import '../util/image_attach.dart';
 
@@ -171,6 +172,10 @@ class ChatController extends ChangeNotifier {
   String parentSessionId = '';
   Timer? _subTimer;
 
+  /// 会话流断线重连：最多三次，间隔 1/2/4 秒；成功收快照后清零
+  int _retry = 0;
+  Timer? _retryTimer;
+
   String _clientId = '';
 
   /// 当前模型（来自 model/selection 事件；目录加载后可补显示名）
@@ -242,6 +247,8 @@ class ChatController extends ChangeNotifier {
     title = '';
     parentSessionId = '';
     subagents.clear();
+    _retryTimer?.cancel();
+    _retry = 0;
     _notify();
     unawaited(refreshSubagents());
     _follow = conn
@@ -255,9 +262,28 @@ class ChatController extends ChangeNotifier {
         .listen(
           _onFollow,
           onError: (Object e) {
-            _setError('会话流断开：$e');
+            _scheduleReconnect('会话流断开：$e');
           },
+          onDone: () => _scheduleReconnect('会话流已关闭'),
+          cancelOnError: true,
         );
+  }
+
+  /// 断线后自动重连：重新开 follow 用快照恢复历史，最多三次
+  void _scheduleReconnect(String reason) {
+    if (_disposed || sessionId.isEmpty) return;
+    _retryTimer?.cancel();
+    if (_retry >= 3) {
+      _setError('$reason（已重试 3 次，可下拉刷新或重新进入）');
+      return;
+    }
+    final delay = Duration(seconds: 1 << _retry);
+    _retry++;
+    _setStatus('连接中断，正在重连');
+    _retryTimer = Timer(delay, () {
+      if (_disposed) return;
+      unawaited(openSession(sessionId));
+    });
   }
 
   /// 最近会话列表（引擎只给 id/时间/运行状态）
@@ -357,43 +383,9 @@ class ChatController extends ChangeNotifier {
     if (conn == null) return const [];
     try {
       final r = await conn.call('session/modelCatalog', <String, dynamic>{});
-      final groups = (r['groups'] as List?) ?? const [];
-      final out = <ModelOption>[];
-      for (final g in groups) {
-        if (g is! Map) continue;
-        final provider = g['id']?.toString() ?? '';
-        final providerName = g['name']?.toString() ?? provider;
-        final models = (g['models'] as List?) ?? const [];
-        for (final m in models) {
-          if (m is! Map) continue;
-          final efforts = <ModelEffort>[];
-          var defaultEffort = '';
-          final reasoning = m['reasoning'];
-          if (reasoning is Map) {
-            defaultEffort = reasoning['defaultEffort']?.toString() ?? '';
-            for (final e in (reasoning['efforts'] as List?) ?? const []) {
-              if (e is Map) {
-                efforts.add(
-                  ModelEffort(
-                    id: e['id']?.toString() ?? '',
-                    name: e['name']?.toString() ?? '',
-                  ),
-                );
-              }
-            }
-          }
-          final opt = ModelOption(
-            provider: provider,
-            providerName: providerName,
-            model: m['id']?.toString() ?? '',
-            name: m['name']?.toString() ?? m['id']?.toString() ?? '',
-            description: m['description']?.toString() ?? '',
-            efforts: efforts,
-            defaultEffort: defaultEffort,
-          );
-          _modelCache[provider + '/' + opt.model] = opt;
-          out.add(opt);
-        }
+      final out = parseModelCatalog(r);
+      for (final opt in out) {
+        _modelCache[opt.provider + '/' + opt.model] = opt;
       }
       _notify();
       return out;
@@ -505,6 +497,8 @@ class ChatController extends ChangeNotifier {
   }
 
   void _applySnapshot(Map<String, dynamic> frame) {
+    _retry = 0;
+    _retryTimer?.cancel();
     bubbles.clear();
     _seq = 0;
     final header = frame['header'];
@@ -641,7 +635,7 @@ class ChatController extends ChangeNotifier {
     final source = data['source'];
     final kind = source is Map ? source['kind']?.toString() : '';
     if (kind == 'time-context' || kind == 'system') return;
-    final text = _partsText(data['content']);
+    final text = partsText(data['content']);
     final hasImage =
         (data['content'] is List) &&
         (data['content'] as List).any(
@@ -691,8 +685,8 @@ class ChatController extends ChangeNotifier {
     var reasoning = '';
     final message = data['message'];
     if (message is Map) {
-      text = _partsText(message['content']);
-      reasoning = _partsTextOfType(message['content'], 'reasoning');
+      text = partsText(message['content']);
+      reasoning = partsTextOfType(message['content'], 'reasoning');
     }
     if (text.isEmpty) {
       final stream = data['stream'];
@@ -749,7 +743,7 @@ class ChatController extends ChangeNotifier {
     // 结果回填到对应工具行：一行摘要，完整输出留在 detail 里点开看
     final callId = (data['toolCallId'] ?? data['callId'] ?? '').toString();
     final msg = data['message'];
-    final full = _partsText(msg is Map ? msg['content'] : null);
+    final full = partsText(msg is Map ? msg['content'] : null);
     for (var i = bubbles.length - 1; i >= 0; i--) {
       final b = bubbles[i];
       if (b.role != BubbleRole.tool || b.callId != callId) continue;
@@ -759,28 +753,6 @@ class ChatController extends ChangeNotifier {
       _notify();
       break;
     }
-  }
-
-  String _partsTextOfType(Object? content, String type) {
-    if (content is! List) return '';
-    final buf = StringBuffer();
-    for (final part in content) {
-      if (part is Map && part['type']?.toString() == type) {
-        buf.write(part['text']?.toString() ?? '');
-      }
-    }
-    return buf.toString().trim();
-  }
-
-  String _partsText(Object? content) {
-    if (content is! List) return '';
-    final buf = StringBuffer();
-    for (final part in content) {
-      if (part is Map && part['type']?.toString() == 'text') {
-        buf.write(part['text']?.toString() ?? '');
-      }
-    }
-    return buf.toString().trim();
   }
 
   void _onTurnEnd(Map<String, dynamic> data) {
@@ -965,6 +937,7 @@ class ChatController extends ChangeNotifier {
     _follow?.cancel();
     _events?.cancel();
     _subTimer?.cancel();
+    _retryTimer?.cancel();
     _conn?.close();
     super.dispose();
   }
