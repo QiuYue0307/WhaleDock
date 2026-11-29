@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../chat/chat_controller.dart';
 import '../container/engine_service.dart';
 import '../service/manager.dart';
+import '../store.dart';
 import '../speech/tts.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
@@ -27,13 +28,27 @@ class _ChatPageState extends State<ChatPage> {
   bool _booting = true;
   bool _approvalShown = false;
   bool _questionShown = false;
+
+  /// 「朗读回复」开关（选项 › 语音）：开着时新回复落地就念
+  bool _autoRead = false;
+  String _lastReadId = '';
   bool _startingEngine = false;
 
   @override
   void initState() {
     super.initState();
     _c.addListener(_onChange);
+    _loadVoicePrefs();
     _boot();
+  }
+
+  Future<void> _loadVoicePrefs() async {
+    final on = await Store.ttsEnabled();
+    final rate = await Store.ttsRate();
+    await TtsService.instance.init();
+    await TtsService.instance.setRate(rate);
+    if (!mounted) return;
+    setState(() => _autoRead = on);
   }
 
   Future<void> _boot() async {
@@ -66,6 +81,7 @@ class _ChatPageState extends State<ChatPage> {
   void _onChange() {
     if (!mounted) return;
     setState(() {});
+    _maybeAutoRead();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
       _scroll.jumpTo(_scroll.position.maxScrollExtent);
@@ -80,6 +96,19 @@ class _ChatPageState extends State<ChatPage> {
       _questionShown = true;
       _showQuestions(q).whenComplete(() => _questionShown = false);
     }
+  }
+
+  /// 新回复落地且开了朗读时，自动念出来（只念一次，流式中不念）
+  void _maybeAutoRead() {
+    if (!_autoRead) return;
+    if (_c.bubbles.isEmpty) return;
+    final last = _c.bubbles.last;
+    if (last.role != BubbleRole.assistant) return;
+    if (last.streaming || last.failed) return;
+    if (last.text.trim().isEmpty) return;
+    if (last.id == _lastReadId) return;
+    _lastReadId = last.id;
+    TtsService.instance.speak(last.text);
   }
 
   /// 引擎提问卡：选项是气泡式可点条，支持多选，可补一句自定义回答
