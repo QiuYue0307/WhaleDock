@@ -15,6 +15,7 @@ import '../theme/tokens.dart';
 import '../util/image_attach.dart';
 import '../util/perm.dart';
 import '../util/share.dart';
+import '../util/voice_input.dart';
 
 /// 原生对话页：直接连本机 DSH 引擎，不再套 WebView
 ///
@@ -46,6 +47,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   /// 待发送的图片（发送后清空）
   PickedImage? _pendingImage;
+
+  /// 语音识别进行中：按钮换成实心麦克风并禁用
+  bool _voiceBusy = false;
 
   /// 「朗读回复」开关（选项 › 语音）：开着时新回复落地就念
   bool _autoRead = false;
@@ -157,6 +161,41 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   /// 引擎提问卡：选项是气泡式可点条，支持多选，可补一句自定义回答
+  /// 重命名会话：打开中的会话直接改，其他会话先切换再改
+  Future<void> _renameSession(String id, String oldTitle) async {
+    final input = TextEditingController(text: oldTitle);
+    final title = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('重命名会话'),
+        content: TextField(
+          controller: input,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '会话名称'),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(input.text),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (title == null || title.trim().isEmpty) return;
+    if (id != _c.sessionId) await _c.openSession(id);
+    if (!mounted) return;
+    final ok = await _c.renameSession(title);
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(ok ? '已重命名' : '重命名失败')));
+  }
+
   /// 导出当前对话为纯文本并调起系统分享
   Future<void> _shareTranscript() async {
     if (_c.bubbles.isEmpty) return;
@@ -391,6 +430,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                         Navigator.of(ctx).pop();
                         await _c.openSession(s.id);
                       },
+                      onLongPress: () async {
+                        Navigator.of(ctx).pop();
+                        await _renameSession(s.id, s.title);
+                      },
                     );
                   },
                 ),
@@ -543,6 +586,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     _stickToBottom = true;
     setState(() => _pendingImage = null);
     _c.send(text, image: image);
+  }
+
+  Future<void> _voiceInput() async {
+    setState(() => _voiceBusy = true);
+    final text = await VoiceInput.recognize();
+    if (!mounted) return;
+    setState(() => _voiceBusy = false);
+    if (text == null) return;
+    final before = _input.text;
+    final merged = before.isEmpty ? text : '$before$text';
+    _input.value = TextEditingValue(
+      text: merged,
+      selection: TextSelection.collapsed(offset: merged.length),
+    );
+    setState(() {});
   }
 
   Future<void> _pickImage() async {
@@ -1148,6 +1206,103 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
+  /// 输入框上方状态条：计划模式 / 待办 / 目标
+  Widget _dockBar() {
+    final chips = <Widget>[];
+    if (_c.planMode) {
+      chips.add(_dockChip(Icons.lightbulb_outline, '计划模式', null));
+    }
+    if (_c.todos.isNotEmpty) {
+      chips.add(
+        _dockChip(
+          Icons.checklist,
+          '待办 ${_c.todoDone}/${_c.todos.length}',
+          () => _showTodos(),
+        ),
+      );
+    }
+    if (_c.goalObjective.isNotEmpty) {
+      final obj = _c.goalObjective;
+      chips.add(
+        _dockChip(
+          Icons.flag_outlined,
+          obj.length > 18 ? '${obj.substring(0, 18)}…' : obj,
+          null,
+        ),
+      );
+    }
+    if (chips.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WD.gap8),
+      child: Wrap(spacing: WD.gap8, runSpacing: WD.gap4, children: chips),
+    );
+  }
+
+  Widget _dockChip(IconData icon, String text, VoidCallback? onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: WhaleColors.bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: WhaleColors.divider),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: WhaleColors.textGrey),
+            const SizedBox(width: 4),
+            Text(
+              text,
+              style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showTodos() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final t in _c.todos)
+              ListTile(
+                dense: true,
+                leading: Icon(
+                  t.done
+                      ? Icons.check_circle
+                      : (t.active
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked),
+                  size: 18,
+                  color: t.done ? WhaleColors.ok : WhaleColors.textGrey,
+                ),
+                title: Text(
+                  t.content,
+                  style: TextStyle(
+                    fontSize: WD.fontBody,
+                    decoration: t.done
+                        ? TextDecoration.lineThrough
+                        : TextDecoration.none,
+                    color: t.done
+                        ? WhaleColors.textGrey
+                        : WhaleColors.textPrimary,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _inputBar() {
     final canSend = _c.ready && !_booting;
     final hasText = _input.text.trim().isNotEmpty;
@@ -1183,6 +1338,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _dockBar(),
             if (hasImage)
               Padding(
                 padding: const EdgeInsets.only(bottom: WD.gap8),
@@ -1230,6 +1386,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     Icons.add_photo_alternate_outlined,
                     size: 22,
                     color: WhaleColors.blue,
+                  ),
+                  IconButton(
+                    tooltip: '语音输入',
+                    onPressed: canSend && !_voiceBusy ? _voiceInput : null,
+                    icon: Icon(
+                      _voiceBusy ? Icons.mic : Icons.mic_none,
+                      size: 22,
+                      color: _voiceBusy
+                          ? WhaleColors.textGrey
+                          : WhaleColors.blue,
+                    ),
                   ),
                 ),
                 Expanded(

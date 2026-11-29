@@ -30,6 +30,12 @@ class MainActivity : FlutterActivity() {
     private var pendingPickResult: MethodChannel.Result? = null
     private val pickImageRequest = 2001
 
+    // 语音输入：系统识别器回传文字
+    private var pendingVoiceResult: MethodChannel.Result? = null
+    private var pendingRecordResult: MethodChannel.Result? = null
+    private val voiceRequest = 2002
+    private val recordRequest = 1002
+
     // 语音朗读：系统 TTS 引擎（懒创建，第一次朗读时才初始化）
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -48,6 +54,19 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Flutter 插件已迁移到 registerForActivityResult，本应用只用系统选择器")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        if (requestCode == voiceRequest) {
+            val pending = pendingVoiceResult
+            pendingVoiceResult = null
+            if (pending == null) return
+            val text = if (resultCode == android.app.Activity.RESULT_OK) {
+                data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                    ?.firstOrNull()
+            } else {
+                null
+            }
+            pending.success(text)
+            return
+        }
         if (requestCode == pickImageRequest) {
             val pending = pendingPickResult
             pendingPickResult = null
@@ -164,6 +183,36 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (e: Throwable) {
                             result.error("share", e.message, null)
+                        }
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        // 语音输入：交给系统识别器，识别完回传文字；录音权限在点按时才申请
+        MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/voice")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "recognize") {
+                    if (pendingVoiceResult != null) {
+                        result.error("busy", "已有一个语音输入在等待结果", null)
+                    } else {
+                        pendingVoiceResult = result
+                        try {
+                            val intent = android.content.Intent(
+                                android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+                            ).apply {
+                                putExtra(
+                                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                                )
+                                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+                                putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "说出内容")
+                            }
+                            startActivityForResult(intent, voiceRequest)
+                        } catch (e: Throwable) {
+                            pendingVoiceResult = null
+                            result.error("recognize", "本机没有可用的语音识别器", null)
                         }
                     }
                 } else {
@@ -390,6 +439,23 @@ class MainActivity : FlutterActivity() {
                             } catch (e2: Throwable) {
                                 result.error("requestOverlay", e2.message, null)
                             }
+                        }
+                    }
+                    "recordAudioGranted" -> result.success(
+                        android.content.pm.PackageManager.PERMISSION_GRANTED ==
+                            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                    )
+                    "requestRecordAudio" -> {
+                        if (android.content.pm.PackageManager.PERMISSION_GRANTED ==
+                            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                        ) {
+                            result.success(true)
+                        } else {
+                            pendingRecordResult = result
+                            requestPermissions(
+                                arrayOf(android.Manifest.permission.RECORD_AUDIO),
+                                recordRequest
+                            )
                         }
                     }
                     "engineStart" -> {
@@ -681,6 +747,13 @@ class MainActivity : FlutterActivity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
+        if (requestCode == recordRequest) {
+            val pending = pendingRecordResult
+            pendingRecordResult = null
+            pending?.success(grantResults.isNotEmpty() &&
+                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+            return
+        }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 1001) {
             pendingNotifyResult?.success(hasNotifyPermission())

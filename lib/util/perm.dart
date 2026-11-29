@@ -76,6 +76,25 @@ class Perm {
     }
   }
 
+  /// 录音权限：语音输入需要，点按语音按钮时才申请
+  static Future<bool> recordAudioGranted() async {
+    try {
+      final v = await _ch.invokeMethod<bool>('recordAudioGranted');
+      return v ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> requestRecordAudio() async {
+    try {
+      final v = await _ch.invokeMethod<bool>('requestRecordAudio');
+      return v ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> requestOverlay() async {
     try {
       await _ch.invokeMethod<void>('requestOverlay');

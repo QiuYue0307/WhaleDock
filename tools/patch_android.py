@@ -236,6 +236,7 @@ def add_internet_permission():
             '    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
             '    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>\n'
             '    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n'
+            '    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n'
             '    <application',
             1,
         )

@@ -75,6 +75,17 @@ class ModelEffort {
   const ModelEffort({required this.id, required this.name});
 }
 
+/// 待办一条（来自 todo/write 事件）
+class TodoItemLite {
+  final String content;
+  final String status;
+
+  const TodoItemLite({required this.content, required this.status});
+
+  bool get done => status == 'completed';
+  bool get active => status == 'in_progress';
+}
+
 /// 当前对话派出的一个子代理（轻量谱系：只看直接下级，点进去再看它的下级）
 class SubagentInfo {
   final String id;
@@ -189,6 +200,13 @@ class ChatController extends ChangeNotifier {
   }
 
   final Map<String, ModelOption> _modelCache = {};
+
+  /// 输入框上方的状态：计划模式、待办、目标
+  bool planMode = false;
+  List<TodoItemLite> todos = [];
+  String goalObjective = '';
+  String goalPhase = '';
+  int get todoDone => todos.where((t) => t.done).length;
   final List<String> _pendingSends = [];
   String _liveId = '';
   int _liveSeq = 0;
@@ -247,6 +265,10 @@ class ChatController extends ChangeNotifier {
     title = '';
     parentSessionId = '';
     subagents.clear();
+    todos = [];
+    goalObjective = '';
+    goalPhase = '';
+    planMode = false;
     _retryTimer?.cancel();
     _retry = 0;
     _notify();
@@ -375,6 +397,24 @@ class ChatController extends ChangeNotifier {
   Future<void> openParent() async {
     if (parentSessionId.isEmpty) return;
     await openSession(parentSessionId);
+  }
+
+  /// 重命名当前会话
+  Future<bool> renameSession(String newTitle) async {
+    final conn = _conn;
+    final t = newTitle.trim();
+    if (conn == null || sessionId.isEmpty || t.isEmpty) return false;
+    try {
+      await conn.call('session/rename', {
+        'request': {'sessionId': sessionId, 'title': t},
+      });
+      title = t;
+      _notify();
+      return true;
+    } catch (e) {
+      _setError('重命名失败：$e');
+      return false;
+    }
   }
 
   /// 拉模型目录：按供应商分组，附带每个模型可选思考档位
@@ -540,6 +580,38 @@ class ChatController extends ChangeNotifier {
         break;
       case 'tool/result':
         _addTool(d, true);
+        break;
+      case 'todo/write':
+        final list = d['todos'];
+        if (list is List) {
+          todos = [
+            for (final t in list)
+              if (t is Map)
+                TodoItemLite(
+                  content: t['content']?.toString() ?? '',
+                  status: t['status']?.toString() ?? 'pending',
+                ),
+          ];
+          _notify();
+        }
+        break;
+      case 'goal/change':
+        final op = d['operation']?.toString() ?? '';
+        if (op == 'clear') {
+          goalObjective = '';
+          goalPhase = '';
+        } else {
+          final g = d['goal'];
+          if (g is Map) {
+            goalObjective = g['objective']?.toString() ?? '';
+            goalPhase = g['phase']?.toString() ?? '';
+          }
+        }
+        _notify();
+        break;
+      case 'plan/mode':
+        planMode = d['active'] == true;
+        _notify();
         break;
       case 'model/selection':
         final provider = d['provider']?.toString() ?? '';
