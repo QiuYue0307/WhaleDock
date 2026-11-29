@@ -56,6 +56,10 @@ jobs:
           ls android/app/src/main/res/mipmap-xxxhdpi/
 
       - name: 还原签名钥匙
+        # 仓库里不保存签名材料：钥匙经 Secrets 注入，由脚本还原成 Gradle 可读的文件
+        env:
+          WHALEDOCK_KS_B64: ${{ secrets.WHALEDOCK_KS_B64 }}
+          WHALEDOCK_KS_ENV: ${{ secrets.WHALEDOCK_KS_ENV }}
         run: bash tools/install_keystore.sh
 
       - name: 允许从应用目录执行（前缀里的 bash/node 需要，并接入固定签名）
