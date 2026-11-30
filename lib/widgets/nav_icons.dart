@@ -5,7 +5,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme.dart';
 import 'nine_grid_icon.dart';
-import 'whale_icon.dart';
 
 /// 导航图标：未选中时为单色深灰，选中时使用彩色 SVG 并播放 520ms 动画
 const _idle = Color(0xFF4B5563);

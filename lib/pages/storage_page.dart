@@ -527,7 +527,6 @@ class _CategoryDetailPage extends StatefulWidget {
   final Future<void> Function()? onClean;
 
   const _CategoryDetailPage({
-    super.key,
     required this.label,
     required this.path,
     required this.bytesText,
@@ -779,7 +778,7 @@ class _CategoryDetailPageState extends State<_CategoryDetailPage> {
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () async {
-                await onClean!();
+                await onClean();
                 if (context.mounted) Navigator.of(context).pop();
               },
               child: Text('清理 $label'),

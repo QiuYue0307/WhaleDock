@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -21,11 +20,9 @@ import '../theme/tokens.dart';
 import '../widgets/composer_metrics.dart';
 import '../util/file_attach.dart';
 import '../util/file_service.dart';
-import '../util/file_service.dart';
 import '../util/image_attach.dart';
 import '../util/perm.dart';
 import '../util/share.dart';
-import '../util/camera_capture.dart';
 import '../util/camera_capture.dart';
 import '../util/voice_input.dart';
 import '../util/zip_writer.dart';

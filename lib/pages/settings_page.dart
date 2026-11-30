@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -29,11 +27,8 @@ import 'speech_settings_page.dart';
 import 'storage_page.dart';
 
 import '../container/dsh_service.dart';
-import '../container/runtime_env.dart';
 import '../container/sensor_hub.dart';
 import '../runner.dart';
-import '../util/http.dart';
-import '../service/manager.dart';
 import '../store.dart';
 import '../util/log_archive.dart';
 import '../widgets/peak_price_line.dart';
@@ -126,8 +121,8 @@ class _SettingsPageState extends State<SettingsPage>
   /// 打开应用后自动启动 DSH（默认开）
   bool _autoStart = true;
 
-  /// 横屏优先（默认开）：整套布局按横屏排版，关掉后允许竖屏
-  bool _landscapeOnly = true;
+  /// 屏幕方向：auto / portrait / landscape，默认竖屏
+  String _orientation = 'portrait';
 
   // 开发者选项：手动指定填充比例，null 表示按余额计算
   double? _devRice;
@@ -171,6 +166,21 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
+  Future<void> _applyOrientationPublic() async {
+    final list = switch (_orientation) {
+      'auto' => DeviceOrientation.values,
+      'landscape' => const [
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+      _ => const [
+          DeviceOrientation.portraitUp,
+          DeviceOrientation.portraitDown,
+        ],
+    };
+    await SystemChrome.setPreferredOrientations(list);
+  }
+
   Future<void> _loadKey() async {
     final prefs = await SharedPreferences.getInstance();
     final key = prefs.getString('deepseek_api_key') ?? '';
@@ -179,7 +189,7 @@ class _SettingsPageState extends State<SettingsPage>
     final zoom = await Store.workbenchZoom();
     final orient = await Store.workbenchOrientation();
     final autoStart = await Store.autoStart();
-    final landscapeOnly = await Store.landscapeOnly();
+    final orientation = await Store.screenOrientation();
     if (!mounted) return;
     final accounts = await AccountStore.load();
     final proxy = await Store.proxy();
@@ -191,7 +201,7 @@ class _SettingsPageState extends State<SettingsPage>
       _wbZoom = zoom;
       _wbOrient = orient;
       _autoStart = autoStart;
-      _landscapeOnly = landscapeOnly;
+      _orientation = orientation;
       _apiKey = key;
       _devRice = (dev != null && dev >= 0) ? dev / 100 : null;
       if (cached != null) {
@@ -725,7 +735,7 @@ class _SettingsPageState extends State<SettingsPage>
         ? '¥0.00'
         : (bal == null ? '点按查询' : '¥${bal.total}');
     return _Section(
-      title: '账户与余额',
+      title: '账户',
       children: [
         _SimpleRow(
           icon: Icons.account_balance_wallet_outlined,
@@ -746,10 +756,12 @@ class _SettingsPageState extends State<SettingsPage>
           onTap: _openAccounting,
         ),
         _SimpleRow(
-          icon: Icons.add_card,
-          title: '账户与充值',
-          subtitle: '管理供应商账户、打开平台充值',
-          onTap: _openAddAccount,
+          icon: Icons.hub_outlined,
+          title: '模型路由',
+          subtitle: '把供应商账户变成 DSH 的路由配置',
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const ModelsPage())),
         ),
       ],
     );
@@ -896,15 +908,6 @@ class _SettingsPageState extends State<SettingsPage>
           onAdd: _openAddAccount,
         ),
         const SizedBox(height: 8),
-        _SimpleRow(
-          icon: Icons.hub_outlined,
-          title: '模型路由',
-          subtitle: '把供应商账户变成 DSH 的路由配置',
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const ModelsPage())),
-        ),
-        const SizedBox(height: 6),
         if (_active == 0)
           _accountCompact()
         else
@@ -982,22 +985,45 @@ class _SettingsPageState extends State<SettingsPage>
                 await Store.setAutoStart(v);
               },
             ),
-            _ToggleRow(
+            _SimpleRow(
               icon: Icons.screen_rotation_outlined,
-              title: '横屏优先',
-              subtitle: _landscapeOnly ? '锁定横屏（左右都行）' : '允许竖屏',
-              value: _landscapeOnly,
-              onChanged: (v) async {
-                setState(() => _landscapeOnly = v);
-                await Store.setLandscapeOnly(v);
-                await SystemChrome.setPreferredOrientations(
-                  v
-                      ? const [
-                          DeviceOrientation.landscapeLeft,
-                          DeviceOrientation.landscapeRight,
-                        ]
-                      : DeviceOrientation.values,
+              title: '屏幕方向',
+              subtitle: switch (_orientation) {
+                'auto' => '跟随系统旋转',
+                'landscape' => '锁定横屏',
+                _ => '锁定竖屏',
+              },
+              onTap: () async {
+                final v = await showModalBottomSheet<String>(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (ctx) => SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final (id, label) in const [
+                          ('auto', '跟随系统'),
+                          ('portrait', '竖屏'),
+                          ('landscape', '横屏'),
+                        ])
+                          ListTile(
+                            leading: Icon(
+                              id == _orientation
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_off,
+                              color: WhaleColors.blue,
+                            ),
+                            title: Text(label),
+                            onTap: () => Navigator.of(ctx).pop(id),
+                          ),
+                      ],
+                    ),
+                  ),
                 );
+                if (v == null || !mounted) return;
+                setState(() => _orientation = v);
+                await Store.setScreenOrientation(v);
+                await _applyOrientationPublic();
               },
             ),
             _SimpleRow(
@@ -1087,14 +1113,6 @@ class _SettingsPageState extends State<SettingsPage>
               subtitle: '占用与清理',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const StoragePage()),
-              ),
-            ),
-            _SimpleRow(
-              icon: Icons.shield_outlined,
-              title: '权限与后台',
-              subtitle: '通知、电池白名单与权限说明',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const PermissionPage()),
               ),
             ),
           ],

@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
-import 'pet_mood.dart';
 import 'pet_sound.dart';
 import 'pet_sprite.dart';
 

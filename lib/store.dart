@@ -230,10 +230,23 @@ class Store {
       (await _prefs()).setString('theme_accent', id);
 
   /// 横屏优先：默认锁定横屏（左右都行），真机想在竖屏用时可在设置里关掉
+  /// 屏幕方向：auto=跟随系统，portrait=竖屏，landscape=横屏
+  static Future<String> screenOrientation() async {
+    final p = await _prefs();
+    final v = p.getString('screen_orientation');
+    if (v != null && v.isNotEmpty) return v;
+    // 兼容旧版「横屏优先」开关：默认竖屏
+    final old = p.getBool('landscape_only');
+    return old == true ? 'landscape' : 'portrait';
+  }
+
+  static Future<void> setScreenOrientation(String v) async =>
+      (await _prefs()).setString('screen_orientation', v);
+
   static Future<bool> landscapeOnly() async =>
-      (await _prefs()).getBool('landscape_only') ?? true;
+      (await screenOrientation()) == 'landscape';
   static Future<void> setLandscapeOnly(bool v) async =>
-      (await _prefs()).setBool('landscape_only', v);
+      setScreenOrientation(v ? 'landscape' : 'portrait');
 
   /// QQ 接入：remote = 连远程 OneBot（NapCat/LLBot 等）；local = 本机协议端（后续支持）
   static Future<String> qqMode() async =>

@@ -14,7 +14,6 @@ import '../util/share.dart';
 import '../version.dart';
 import 'about_page.dart';
 import 'accounting_page.dart';
-import 'backup_page.dart';
 import 'diagnose_page.dart';
 import 'dsh_page.dart';
 import 'engine_params_page.dart';

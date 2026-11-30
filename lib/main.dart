@@ -18,20 +18,21 @@ Future<void> main() async {
   runApp(const WhaleDockApp());
 }
 
-/// 横屏优先：整套布局按「左边栏 + 右主区」设计，竖屏只是兜底
+/// 屏幕方向：默认竖屏；用户可在选项里选自动/竖屏/横屏
 Future<void> _applyOrientation() async {
-  final landscapeOnly = await Store.landscapeOnly();
-  await SystemChrome.setPreferredOrientations(
-    landscapeOnly
-        ? const [
-            DeviceOrientation.landscapeLeft,
-            DeviceOrientation.landscapeRight,
-          ]
-        : const [
-            DeviceOrientation.portraitUp,
-            DeviceOrientation.portraitDown,
-          ],
-  );
+  final orientation = await Store.screenOrientation();
+  final list = switch (orientation) {
+    'auto' => DeviceOrientation.values,
+    'landscape' => const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ],
+    _ => const [
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ],
+  };
+  await SystemChrome.setPreferredOrientations(list);
 }
 
 class WhaleDockApp extends StatefulWidget {
