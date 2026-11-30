@@ -526,6 +526,54 @@ class MainActivity : FlutterActivity() {
                             )
                         }
                     }
+                    "accessibilityReady" -> result.success(
+                        com.whaledock.PhoneControlService.isReady()
+                    )
+                    "openAccessibilitySettings" -> {
+                        try {
+                            startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
+                                )
+                            )
+                            result.success(null)
+                        } catch (e: Throwable) {
+                            result.error("openAccessibilitySettings", e.message, null)
+                        }
+                    }
+                    "phoneScreen" -> {
+                        val svc = com.whaledock.PhoneControlService.instance
+                        result.success(svc?.describeScreen() ?: "无障碍服务未开启")
+                    }
+                    "phoneTap" -> {
+                        val svc = com.whaledock.PhoneControlService.instance
+                        val x = call.argument<Double>("x")?.toFloat() ?: 0f
+                        val y = call.argument<Double>("y")?.toFloat() ?: 0f
+                        result.success(svc?.tapAt(x, y) ?: false)
+                    }
+                    "phoneSwipe" -> {
+                        val svc = com.whaledock.PhoneControlService.instance
+                        val x1 = call.argument<Double>("x1")?.toFloat() ?: 0f
+                        val y1 = call.argument<Double>("y1")?.toFloat() ?: 0f
+                        val x2 = call.argument<Double>("x2")?.toFloat() ?: 0f
+                        val y2 = call.argument<Double>("y2")?.toFloat() ?: 0f
+                        result.success(svc?.swipe(x1, y1, x2, y2) ?: false)
+                    }
+                    "phoneGlobal" -> {
+                        val svc = com.whaledock.PhoneControlService.instance
+                        val action = call.argument<String>("action") ?: "back"
+                        val code = when (action) {
+                            "home" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
+                            "recents" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS
+                            else -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
+                        }
+                        result.success(svc?.global(code) ?: false)
+                    }
+                    "phoneType" -> {
+                        val svc = com.whaledock.PhoneControlService.instance
+                        val text = call.argument<String>("text") ?: ""
+                        result.success(svc?.typeText(text) ?: false)
+                    }
                     "overlayStart" -> {
                         if (!android.provider.Settings.canDrawOverlays(this)) {
                             result.success(false)

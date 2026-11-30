@@ -882,10 +882,31 @@ class ChatController extends ChangeNotifier {
   Future<void> send(
     String text, {
     PickedImage? image,
+    PickedFile? file,
     bool queueWhileBusy = false,
   }) async {
     final t = text.trim();
-    if ((t.isEmpty && image == null) || !ready) return;
+    if ((t.isEmpty && image == null && file == null) || !ready) return;
+    // 文件先上传换回执，再把回执写进消息内容
+    var fileReceipt = '';
+    if (file != null) {
+      try {
+        final r = await _conn!.call('fileUploads/upload', {
+          'agentId': sessionId,
+          'request': {'data': base64Encode(file.bytes), 'name': file.name},
+        });
+        fileReceipt = r['receiptId']?.toString() ?? '';
+      } catch (e) {
+        _setError('文件上传失败：$e');
+        _notify();
+        return;
+      }
+      if (fileReceipt.isEmpty) {
+        _setError('文件上传失败：没有拿到回执');
+        _notify();
+        return;
+      }
+    }
     final content = <Map<String, dynamic>>[
       if (t.isNotEmpty) {'type': 'text', 'text': t},
       if (image != null)

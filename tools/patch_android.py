@@ -61,6 +61,38 @@ subprojects {
     print('已关闭 verifyReleaseResources')
 
 
+def add_accessibility_strings():
+    """给无障碍服务写说明文案。
+
+    系统设置页会把这段描述展示给用户；缺了这个字符串，服务在设置里显示为无描述，
+    用户很难判断该不该开启。已有同名资源就跳过。
+    """
+    import os
+    path = 'android/app/src/main/res/values/strings.xml'
+    desc = '允许鲸坞读取屏幕内容并执行点按、滑动与返回，用于把手机操作交给引擎。只在开启期间生效，可随时关闭。'
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not os.path.exists(path):
+        open(path, 'w', encoding='utf-8').write(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<resources>\n'
+            '    <string name="whaledock_accessibility_desc">%s</string>\n'
+            '</resources>\n' % desc
+        )
+        print('已写无障碍说明字符串')
+        return
+    src = open(path, encoding='utf-8').read()
+    if 'whaledock_accessibility_desc' in src:
+        print('无障碍说明字符串已存在')
+        return
+    src = src.replace(
+        '</resources>',
+        '    <string name="whaledock_accessibility_desc">%s</string>\n</resources>' % desc,
+        1,
+    )
+    open(path, 'w', encoding='utf-8').write(src)
+    print('已补无障碍说明字符串')
+
+
 def add_maven_mirrors():
     """给 Gradle 加国内镜像。
 
@@ -284,6 +316,24 @@ def add_internet_permission():
                 '</application>',
                 1,
             )
+        # 手机操控：无障碍服务（只有用户去系统设置里开启后才生效）
+        if 'PhoneControlService' not in out:
+            out = out.replace(
+                '</application>',
+                '    <service\n'
+                '        android:name=".PhoneControlService"\n'
+                '        android:exported="false"\n'
+                '        android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">\n'
+                '        <intent-filter>\n'
+                '            <action android:name="android.accessibilityservice.AccessibilityService" />\n'
+                '        </intent-filter>\n'
+                '        <meta-data\n'
+                '            android:name="android.accessibilityservice"\n'
+                '            android:resource="@xml/whaledock_accessibility" />\n'
+                '    </service>\n'
+                '</application>',
+                1,
+            )
         # 宠物应用外显示：悬浮窗服务
         if 'PetOverlayService' not in out:
             out = out.replace(
@@ -313,6 +363,7 @@ def add_internet_permission():
 
 if __name__ == '__main__':
     rc = patch_gradle()
+    add_accessibility_strings()
     add_maven_mirrors()
     patch_lint()
     pin_compile_sdk()

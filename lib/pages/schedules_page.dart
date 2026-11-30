@@ -164,7 +164,7 @@ class _SchedulesPageState extends State<SchedulesPage> {
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        initialValue: mode,
+                        value: mode,
                         decoration: const InputDecoration(labelText: '触发方式'),
                         items: const [
                           DropdownMenuItem(value: 'daily', child: Text('每天')),

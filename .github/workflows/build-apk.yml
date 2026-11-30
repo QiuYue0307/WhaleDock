@@ -50,6 +50,7 @@ jobs:
           cp android_overlay/WorkService.kt "$(dirname "$f")/WorkService.kt"
           cp android_overlay/DshEngineService.kt "$(dirname "$f")/DshEngineService.kt"
           cp android_overlay/PetOverlayService.kt "$(dirname "$f")/PetOverlayService.kt"
+          cp android_overlay/PhoneControlService.kt "$(dirname "$f")/PhoneControlService.kt"
 
       - name: 应用名改成鲸坞
         run: |

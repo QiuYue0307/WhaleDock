@@ -23,6 +23,7 @@ import 'schedules_page.dart';
 import 'share_page.dart';
 import 'workspace_files_page.dart';
 import 'permission_page.dart';
+import 'phone_control_page.dart';
 import 'pet_settings_page.dart';
 import 'pty_terminal_page.dart';
 import 'qq_settings_page.dart';
@@ -345,6 +346,13 @@ class _HarborPageState extends State<HarborPage> {
                       '后台任务',
                       '当前会话里挂起的任务',
                       () => _push(const JobsPage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.accessible_forward,
+                      '手机操控',
+                      '开启无障碍后由引擎读屏与操作',
+                      () => _push(const PhoneControlPage()),
                     ),
                     _divider(),
                     _row(
