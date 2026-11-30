@@ -317,6 +317,7 @@ class _SchedulesPageState extends State<SchedulesPage> {
         final t = _tasks[i];
         return ListTile(
           dense: true,
+          onLongPress: () => _taskMenu(t),
           leading: Icon(
             t.status == 'active' ? Icons.alarm_on : Icons.alarm,
             size: 20,
@@ -343,6 +344,241 @@ class _SchedulesPageState extends State<SchedulesPage> {
                 ),
         );
       },
+    );
+  }
+
+  Future<void> _taskMenu(_Task t) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('编辑名称与指令'),
+              onTap: () => Navigator.of(ctx).pop('edit'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: const Text('运行历史'),
+              onTap: () => Navigator.of(ctx).pop('history'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('删除任务'),
+              onTap: () => Navigator.of(ctx).pop('delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'edit') {
+      await _edit(t);
+    } else if (action == 'history') {
+      await _history(t);
+    } else if (action == 'delete') {
+      await _delete(t);
+    }
+  }
+
+  Future<DshConnection?> _requireConn() async {
+    final conn = await _open();
+    return conn;
+  }
+
+  Future<void> _edit(_Task t) async {
+    final title = TextEditingController(text: t.title);
+    final prompt = TextEditingController(text: t.prompt);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('编辑任务'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: title,
+              decoration: const InputDecoration(labelText: '名称'),
+            ),
+            TextField(
+              controller: prompt,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: '指令'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final conn = await _requireConn();
+    if (conn == null) return;
+    setState(() => _busy = t.id);
+    try {
+      await conn.call('schedule/edit', {
+        'request': {
+          'id': t.id,
+          'action': 'update',
+          'patch': {'title': title.text.trim(), 'prompt': prompt.text.trim()},
+        },
+      });
+      if (!mounted) return;
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('保存失败：$e')));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  Future<void> _delete(_Task t) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除任务'),
+        content: Text('删除「${t.title}」后不会再触发，运行记录一并删除'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final conn = await _requireConn();
+    if (conn == null) return;
+    setState(() => _busy = t.id);
+    try {
+      await conn.call('schedule/edit', {
+        'request': {'id': t.id, 'action': 'delete'},
+      });
+      if (!mounted) return;
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('删除失败：$e')));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  Future<void> _history(_Task t) async {
+    final conn = await _requireConn();
+    if (conn == null) return;
+    List<Map<String, dynamic>> rows = [];
+    String err = '';
+    try {
+      final raw = await conn.callRaw('schedule/history', {
+        'request': {'id': t.id, 'limit': 20},
+      });
+      final list = raw is List
+          ? raw
+          : (raw is Map ? (raw['items'] as List? ?? const []) : const []);
+      rows = [
+        for (final r in list)
+          if (r is Map) Map<String, dynamic>.from(r),
+      ];
+    } catch (e) {
+      err = '$e';
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                WD.pagePadding,
+                0,
+                WD.pagePadding,
+                WD.gap8,
+              ),
+              child: Text(
+                '运行历史',
+                style: TextStyle(
+                  fontSize: WD.fontStrong,
+                  fontWeight: FontWeight.w600,
+                  color: WhaleColors.textPrimary,
+                ),
+              ),
+            ),
+            if (err.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.all(WD.pagePadding),
+                child: Text(
+                  '读取失败：$err',
+                  style: TextStyle(
+                    fontSize: WD.fontAux,
+                    color: WhaleColors.textGrey,
+                  ),
+                ),
+              )
+            else if (rows.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(WD.pagePadding),
+                child: Text(
+                  '还没有运行记录',
+                  style: TextStyle(
+                    fontSize: WD.fontAux,
+                    color: WhaleColors.textGrey,
+                  ),
+                ),
+              )
+            else
+              for (final r in rows)
+                ListTile(
+                  dense: true,
+                  leading: Icon(
+                    Icons.check_circle_outline,
+                    size: 18,
+                    color: WhaleColors.ok,
+                  ),
+                  title: Text(
+                    _when(
+                      r['deliveredAt']?.toString() ??
+                          r['scheduledAt']?.toString() ??
+                          '',
+                    ),
+                    style: TextStyle(fontSize: WD.fontBody),
+                  ),
+                  subtitle: Text(
+                    '会话 ${(r['targetSessionId']?.toString() ?? '').isEmpty ? '未知' : r['targetSessionId'].toString()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: WD.fontAux,
+                      color: WhaleColors.textGrey,
+                    ),
+                  ),
+                ),
+          ],
+        ),
+      ),
     );
   }
 

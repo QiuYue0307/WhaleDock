@@ -206,6 +206,105 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     ).showSnackBar(SnackBar(content: Text(ok ? '已重命名' : '重命名失败')));
   }
 
+  /// 排队消息：撤回或立即发送某一条
+  Future<void> _showQueue() async {
+    final items = await _c.loadQueue();
+    if (!mounted) return;
+    if (items.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('没有排队中的消息')));
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: StatefulBuilder(
+          builder: (ctx, setD) => ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  WD.pagePadding,
+                  0,
+                  WD.pagePadding,
+                  WD.gap8,
+                ),
+                child: Text(
+                  '排队消息',
+                  style: TextStyle(
+                    fontSize: WD.fontStrong,
+                    fontWeight: FontWeight.w600,
+                    color: WhaleColors.textPrimary,
+                  ),
+                ),
+              ),
+              for (final it in items)
+                ListTile(
+                  dense: true,
+                  title: Text(
+                    _queueText(it),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: WD.fontBody),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton(
+                        onPressed: () async {
+                          final id = _queueItemId(it);
+                          if (id.isEmpty) return;
+                          await _c.queueAction(id, 'steer');
+                          if (!mounted) return;
+                          Navigator.of(ctx).pop();
+                        },
+                        child: const Text('立即发送'),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          final id = _queueItemId(it);
+                          if (id.isEmpty) return;
+                          await _c.queueAction(id, 'remove');
+                          if (!mounted) return;
+                          Navigator.of(ctx).pop();
+                        },
+                        child: const Text('撤回'),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _queueText(Map<String, dynamic> it) {
+    final t = it['text']?.toString() ?? '';
+    if (t.isNotEmpty) return t;
+    final c = it['content'];
+    if (c is List) {
+      for (final p in c) {
+        if (p is Map) {
+          final v = p['text']?.toString() ?? '';
+          if (v.isNotEmpty) return v;
+        }
+      }
+    }
+    return '（无文字内容）';
+  }
+
+  String _queueItemId(Map<String, dynamic> it) {
+    for (final k in ['itemId', 'id', 'messageId', 'requestId']) {
+      final v = it[k]?.toString() ?? '';
+      if (v.isNotEmpty) return v;
+    }
+    return '';
+  }
+
   /// 对话详情：会话、模型、轮次、工具调用、子代理与最近用量
   void _showChatDetails() {
     final turns = _c.bubbles
@@ -769,6 +868,25 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     setState(() {});
   }
 
+  /// 外接键盘：Enter 发送，Shift+Enter 换行；软键盘行为不变
+  KeyEventResult _composerKeys(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.enter &&
+        event.logicalKey != LogicalKeyboardKey.numpadEnter) {
+      return KeyEventResult.ignored;
+    }
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (_input.text.trim().isEmpty &&
+        _pendingImage == null &&
+        _pendingFile == null) {
+      return KeyEventResult.ignored;
+    }
+    _send();
+    return KeyEventResult.handled;
+  }
+
   Future<void> _pickImage() async {
     final picked = await ImageAttach.pick();
     if (!mounted || picked == null) return;
@@ -837,6 +955,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.blue),
         ),
       ),
+    IconButton(
+      tooltip: '排队消息',
+      onPressed: _showQueue,
+      icon: const Icon(Icons.queue_outlined),
+    ),
     IconButton(
       tooltip: '对话详情',
       onPressed: _showChatDetails,
@@ -1658,22 +1781,25 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   ),
                 ),
                 Expanded(
-                  child: TextField(
-                    controller: _input,
-                    minLines: 1,
-                    maxLines: 6,
-                    textInputAction: TextInputAction.newline,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: canSend
-                          ? (_c.sending ? '插话会在下一步生效' : '和鲸鲸说点什么')
-                          : '引擎未就绪',
-                      isDense: true,
-                      filled: true,
-                      fillColor: WhaleColors.bg,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(28),
-                        borderSide: BorderSide(color: WhaleColors.divider),
+                  child: Focus(
+                    onKeyEvent: _composerKeys,
+                    child: TextField(
+                      controller: _input,
+                      minLines: 1,
+                      maxLines: 6,
+                      textInputAction: TextInputAction.newline,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: canSend
+                            ? (_c.sending ? '插话会在下一步生效' : '和鲸鲸说点什么')
+                            : '引擎未就绪',
+                        isDense: true,
+                        filled: true,
+                        fillColor: WhaleColors.bg,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(28),
+                          borderSide: BorderSide(color: WhaleColors.divider),
+                        ),
                       ),
                     ),
                   ),

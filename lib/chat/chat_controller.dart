@@ -424,6 +424,51 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 读当前排队消息（未开始处理的输入）
+  Future<List<Map<String, dynamic>>> loadQueue() async {
+    final conn = _conn;
+    if (conn == null || sessionId.isEmpty) return const [];
+    try {
+      final st = await conn.call('session/state', {
+        'request': {'sessionId': sessionId},
+      });
+      final out = <Map<String, dynamic>>[];
+      final pending = st['pendingInput'];
+      if (pending is List) {
+        for (final p in pending) {
+          if (p is Map) out.add(Map<String, dynamic>.from(p));
+        }
+      }
+      final q = st['queue'];
+      if (q is List) {
+        for (final p in q) {
+          if (p is Map) out.add(Map<String, dynamic>.from(p));
+        }
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// 队列操作：remove 撤回、steer 立即发送
+  Future<bool> queueAction(String itemId, String kind) async {
+    final conn = _conn;
+    if (conn == null || sessionId.isEmpty || itemId.isEmpty) return false;
+    try {
+      await conn.call('session/updateQueue', {
+        'request': {
+          'sessionId': sessionId,
+          'itemId': itemId,
+          'action': {'kind': kind},
+        },
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// 重命名当前会话
   Future<bool> renameSession(String newTitle) async {
     final conn = _conn;
