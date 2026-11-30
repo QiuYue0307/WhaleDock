@@ -19,6 +19,9 @@ class PetHost extends StatefulWidget {
   /// 设置页改完挂件参数后 +1，让全局挂件立即生效
   static final ValueNotifier<int> reload = ValueNotifier<int>(0);
 
+  /// 开屏与首次引导期间隐藏挂件，进主界面后再出现
+  static final ValueNotifier<bool> visible = ValueNotifier<bool>(true);
+
   final Widget child;
   final GlobalKey<NavigatorState> navKey;
 

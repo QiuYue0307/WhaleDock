@@ -20,7 +20,7 @@ class AppBackground extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: dark
               ? const [Color(0xFF0B0F16), Color(0xFF101722), Color(0xFF0C1219)]
-              : const [Color(0xFFF8FBFF), Color(0xFFEDF3FF), Color(0xFFF5F8FF)],
+              : const [Color(0xFFF7FAFF), Color(0xFFE7F0FF), Color(0xFFF3F8FF)],
           stops: const [0.0, 0.6, 1.0],
         ),
       ),
@@ -32,8 +32,8 @@ class AppBackground extends StatelessWidget {
             child: _Glow(
               size: 320,
               color: dark
-                  ? WhaleColors.blue.withOpacity(0.10)
-                  : WhaleColors.blue.withOpacity(0.10),
+                  ? WhaleColors.blue.withOpacity(0.18)
+                  : WhaleColors.blue.withOpacity(0.16),
             ),
           ),
           Positioned(
@@ -42,8 +42,8 @@ class AppBackground extends StatelessWidget {
             child: _Glow(
               size: 300,
               color: dark
-                  ? const Color(0xFF12B5A5).withOpacity(0.06)
-                  : const Color(0xFF8ED8C8).withOpacity(0.12),
+                  ? const Color(0xFF12B5A5).withOpacity(0.12)
+                  : const Color(0xFF8ED8C8).withOpacity(0.18),
             ),
           ),
           Positioned.fill(child: child),

@@ -249,7 +249,7 @@ class _SplashPageState extends State<SplashPage>
     );
 
     return AnimatedOpacity(
-      opacity: _leaving ? 0 : (0.3 + 0.7 * t.clamp(0.0, 1.0)),
+      opacity: _leaving ? 0 : 1,
       duration: const Duration(milliseconds: 160),
       child: Container(
         constraints: const BoxConstraints.expand(),
@@ -382,23 +382,22 @@ class _WaterPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    final baseY = h * 0.62;
-    for (var i = 0; i < 3; i++) {
-      final phase = ((progress + i * 0.33) % 1.0);
-      final r = 60 + phase * w * 0.55;
-      final opacity = (1 - phase) * 0.16;
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(w / 2, baseY),
-          width: r * 2,
-          height: r * 0.55,
-        ),
-        Paint()
-          ..color = WhaleColors.blue.withOpacity(opacity)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2,
-      );
-    }
+    // 只留柔光，不画椭圆线：之前那圈白线看着像没画完的加载动画
+    final baseY = h * 0.66;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(w / 2, baseY),
+        width: w * 0.9,
+        height: h * 0.16,
+      ),
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            WhaleColors.blue.withOpacity(0.10),
+            WhaleColors.blue.withOpacity(0.0),
+          ],
+        ).createShader(Rect.fromLTWH(0, baseY - h * 0.1, w, h * 0.2)),
+    );
 
     for (var layer = 0; layer < 2; layer++) {
       final amp = 8.0 - layer * 3;

@@ -20,8 +20,11 @@ import '../widgets/app_background.dart';
 import '../widgets/wave_card.dart';
 import 'chat_page.dart';
 import 'harbor_page.dart';
+import 'dsh_page.dart';
 import 'pet_settings_page.dart';
+import '../widgets/pet_host.dart';
 import 'accounting_page.dart';
+import 'models_page.dart';
 import 'settings_page.dart';
 import 'workbench_page.dart';
 
@@ -314,6 +317,7 @@ class _HomeShellState extends State<HomeShell> {
         key: _scaffoldKey,
         backgroundColor: WhaleColors.bg,
         drawer: _drawer(),
+        onDrawerChanged: (open) => PetHost.visible.value = !open,
         body: AppBackground(
           child: SafeArea(
             child: Stack(
@@ -427,6 +431,12 @@ class _HomeShellState extends State<HomeShell> {
     // 竖屏（高>宽）：侧栏占大半个屏，接近整页导航
     // 横屏（宽>高）：侧栏只占三成多，把横向空间留给内容
     final size = MediaQuery.of(context).size;
+    final phase = ServiceManager.instance.phaseOf('dsh');
+    final (engineText, engineColor) = switch (phase) {
+      ServicePhase.running => ('引擎运行中', WhaleColors.ok),
+      ServicePhase.starting || ServicePhase.stopping => ('引擎启动中', WhaleColors.warn),
+      _ => ('引擎未启动', WhaleColors.textGrey),
+    };
     final portrait = size.height >= size.width;
     final width = portrait
         ? math.min(size.width * 0.82, 360.0)
@@ -503,19 +513,26 @@ class _HomeShellState extends State<HomeShell> {
                 child: _sessionList(),
               ),
               Divider(height: 1, color: WhaleColors.divider),
-              _drawerRow(Icons.settings_outlined, '选项', () {
-                _push(
-                  SettingsPage(
-                    runner: RealRunner(),
-                    refreshTick: 0,
-                    visible: true,
-                  ),
-                );
-              }),
-              _drawerRow(Icons.desktop_windows_outlined, '网页工作台', () {
-                _push(const WorkbenchPage());
-              }),
-              _engineRow(),
+              _drawerCards(),
+              Padding(
+                padding: const EdgeInsets.only(left: WD.pagePadding, bottom: WD.gap8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: engineColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(engineText,
+                        style: TextStyle(
+                            fontSize: 10, color: WhaleColors.textGrey)),
+                  ],
+                ),
+              ),
               const SizedBox(height: WD.gap8),
             ],
           ),
@@ -541,9 +558,8 @@ class _HomeShellState extends State<HomeShell> {
       ),
       child: WaveCard(
         radius: WD.cardRadius,
+        showCharacter: false,
         riceFill: _poked ? 0 : _riceFill(),
-        bubbleText: _eggBubble,
-        onTapCharacter: _sayQuip,
         onShake: (ax, ay) => _shakeEgg(ax, ay),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -653,6 +669,21 @@ class _HomeShellState extends State<HomeShell> {
                   onPressed: _openTopUp,
                   child: const Text('充值', style: TextStyle(fontSize: 11)),
                 ),
+                if (!hasAcct)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      minimumSize: const Size(0, 28),
+                    ),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ModelsPage(),
+                      ),
+                    ),
+                    child: const Text('填 API Key',
+                        style: TextStyle(fontSize: 11)),
+                  ),
                 const Spacer(),
                 if (_poked)
                   Text(
@@ -875,6 +906,67 @@ class _HomeShellState extends State<HomeShell> {
     if (d == 1) return '昨天';
     if (d < 7) return '最近 7 天';
     return '更早';
+  }
+
+  /// 抽屉底部入口：三张小卡片并排，比整行列表省一半高度
+  Widget _drawerCards() {
+    Widget card(IconData icon, String title, String sub, Color color, VoidCallback tap) {
+      return Material(
+        color: WhaleColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: tap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(height: 6),
+                Text(title,
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: WhaleColors.textPrimary)),
+                const SizedBox(height: 2),
+                Text(sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10, color: WhaleColors.textGrey)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(WD.pagePadding, WD.gap8, WD.pagePadding, WD.gap8),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          SizedBox(
+            width: 96,
+            child: card(Icons.settings_outlined, '选项', '账户与功能',
+                WhaleColors.blue, () {
+              _push(SettingsPage(
+                runner: RealRunner(),
+                refreshTick: 0,
+                visible: true,
+              ));
+            }),
+          ),
+          SizedBox(
+            width: 96,
+            child: card(Icons.desktop_windows_outlined, '工作台', '网页版 DSH',
+                WhaleColors.blue, () {
+              _push(const WorkbenchPage());
+            }),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _drawerRow(IconData icon, String title, VoidCallback onTap) {

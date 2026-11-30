@@ -29,10 +29,14 @@ class WaveCard extends StatefulWidget {
   /// 气泡宽度上限：原 216 在窄屏放不下长句，按 125% 放宽到 270
   static const double bubbleMaxWidth = 270;
 
+  /// 是否显示卡片里的鲸鱼形象；宠物已独立后余额卡不再画鲸鲸
+  final bool showCharacter;
+
   const WaveCard({
     super.key,
     required this.child,
     this.radius = 16,
+    this.showCharacter = true,
     this.riceFill = 0.5,
     this.onTapCharacter,
     this.onShake,
@@ -162,8 +166,8 @@ class _WaveCardState extends State<WaveCard>
                   ),
                 ),
               ),
-              // 右下角鲸鱼形象：来自开源插件 DeepSeek-Balance-Whale-Widget（MIT），
-              // 透明底、置于最上层，不受内容遮挡
+              // 右下角鲸鱼形象：可在不需要的角色卡里关掉
+              if (widget.showCharacter)
               Positioned(
                 right: 2,
                 bottom: 2,

@@ -217,7 +217,7 @@ class Store {
     await p.setDouble('pet_y', y.clamp(0.0, 1.0));
   }
 
-  /// 鲸鲸对用户的称呼，默认「老大」
+  /// 鲸鲸对用户的称呼
   static Future<String> userAlias() async =>
       (await _prefs()).getString('user_alias') ?? '老大';
   static Future<void> setUserAlias(String v) async =>

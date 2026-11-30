@@ -253,6 +253,23 @@ ThemeData buildTheme([bool dark = false]) {
     scaffoldBackgroundColor: bg,
     canvasColor: bg,
     dividerColor: dark ? const Color(0xFF262C38) : const Color(0xFFE2E8F0),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: surface,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: dark ? const Color(0xFF2A3140) : const Color(0xFFD7DFEE)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: dark ? const Color(0xFF2A3140) : const Color(0xFFD7DFEE)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFF4D6BFE), width: 1.4),
+      ),
+      hintStyle: TextStyle(fontSize: 13, color: onSurface.withOpacity(0.45)),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: bg,
       surfaceTintColor: Colors.transparent,

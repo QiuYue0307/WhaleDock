@@ -197,7 +197,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
                         style: TextStyle(fontSize: 14),
                       ),
                       subtitle: Text(
-                        '播报和台词里怎么叫你，默认「老大」',
+                        '播报和台词里怎么叫你',
                         style: TextStyle(
                           fontSize: 11,
                           color: WhaleColors.textGrey,

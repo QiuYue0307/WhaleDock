@@ -27,7 +27,10 @@ Future<void> _applyOrientation() async {
             DeviceOrientation.landscapeLeft,
             DeviceOrientation.landscapeRight,
           ]
-        : DeviceOrientation.values,
+        : const [
+            DeviceOrientation.portraitUp,
+            DeviceOrientation.portraitDown,
+          ],
   );
 }
 
@@ -104,12 +107,17 @@ class _WhaleDockAppState extends State<WhaleDockApp>
         final content = child ?? const SizedBox.shrink();
         final scaled = landscape
             ? MediaQuery(
-                data: mq.copyWith(textScaler: const TextScaler.linear(0.92)),
+                data: mq.copyWith(textScaler: const TextScaler.linear(0.6)),
                 child: content,
               )
             : content;
         // 挂件浮在整个应用之上，二级页面也能看到
-        return PetHost(navKey: _navKey, child: scaled);
+        return ValueListenableBuilder<bool>(
+          valueListenable: PetHost.visible,
+          child: scaled,
+          builder: (context, visible, child) =>
+              visible ? PetHost(navKey: _navKey, child: child!) : child!,
+        );
       },
       title: '鲸坞',
       debugShowCheckedModeBanner: false,
@@ -146,8 +154,15 @@ class _SplashGateState extends State<SplashGate> {
   /// 顺手把引擎起起来——这样进主界面时引擎已经在跑，不用再等一次。
   Future<void> _preload() async {
     try {
+      // 首启要完成解压与权限引导，先锁竖屏；设置完成后恢复用户选择
       final built = await Store.runtimeBuilt();
       _onboarding = !await Store.onboarded();
+      PetHost.visible.value = false;
+      if (_onboarding) {
+        await SystemChrome.setPreferredOrientations(const [
+          DeviceOrientation.portraitUp,
+        ]);
+      }
       await RuntimeEnv.instance.ready();
       if (!built) return;
       // 冷启动对账：上次留下的引擎若还活着就清掉，记号与真实状态对齐。
@@ -195,11 +210,14 @@ class _SplashGateState extends State<SplashGate> {
 
   void _finishSplash() {
     if (!mounted) return;
+    if (!_onboarding) PetHost.visible.value = true;
     setState(() => _splashDone = true);
   }
 
   void _finishOnboarding() {
     if (!mounted) return;
+    PetHost.visible.value = true;
+    _applyOrientation();
     setState(() => _onboarding = false);
     // 引导页里可能刚搭好环境：直接接上自动启动，用户进去就能用
     unawaited(_autoStartEngine());

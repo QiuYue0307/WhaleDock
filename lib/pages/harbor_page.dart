@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../container/dsh_service.dart';
-import '../container/engine_service.dart';
 import '../service/manager.dart';
 import '../container/runtime_env.dart';
 import '../service/manifest.dart';
@@ -170,8 +169,6 @@ class _HarborPageState extends State<HarborPage> {
                 ),
               ),
               const SizedBox(height: WD.gap16),
-              _engineCard(),
-              const SizedBox(height: WD.cardGap),
               if (_busy)
                 Padding(
                   padding: const EdgeInsets.only(bottom: WD.gap12),
@@ -471,61 +468,6 @@ class _HarborPageState extends State<HarborPage> {
   }
 
   /// 引擎卡：DSH 不放附加服务列表里，但状态与启停要一眼可见
-  Widget _engineCard() {
-    final phase = ServiceManager.instance.phaseOf('dsh');
-    final running = phase == ServicePhase.running;
-    final busy =
-        phase == ServicePhase.starting || phase == ServicePhase.stopping;
-    final statusText = switch (phase) {
-      ServicePhase.running => '运行中',
-      ServicePhase.starting => '启动中',
-      ServicePhase.stopping => '停止中',
-      _ => '未启动',
-    };
-    final port = ServiceManager.instance.portOf('dsh');
-    return _card(
-      child: Row(
-        children: [
-          Icon(
-            Icons.dns_outlined,
-            size: 20,
-            color: running ? WhaleColors.ok : WhaleColors.blue,
-          ),
-          const SizedBox(width: WD.gap12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'DSH 引擎',
-                  style: TextStyle(
-                    fontSize: WD.fontBody,
-                    fontWeight: FontWeight.w600,
-                    color: WhaleColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  port > 0 ? '$statusText · $port' : statusText,
-                  style: TextStyle(
-                    fontSize: WD.fontAux,
-                    color: WhaleColors.textGrey,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (running)
-            TextButton(onPressed: _openWorkbench, child: const Text('打开')),
-          FilledButton.tonal(
-            onPressed: busy ? null : () => _toggleEngine(running),
-            child: Text(running ? '停止' : '启动'),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// 分享配置：只导外观与行为设置，不含钥匙、令牌
   Future<void> _shareConfig() async {
     final alias = await Store.userAlias();
@@ -551,26 +493,6 @@ class _HarborPageState extends State<HarborPage> {
       'landscapeOnly': landscape,
     };
     await Share.text('鲸坞配置\n${jsonEncode(payload)}');
-  }
-
-  Future<void> _toggleEngine(bool running) async {
-    if (running) {
-      await EngineService.instance.stop();
-      return;
-    }
-    final r = await EngineService.instance.start();
-    if (!mounted || r.ok) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(r.error),
-        action: SnackBarAction(
-          label: '看日志',
-          onPressed: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const LogsPage())),
-        ),
-      ),
-    );
   }
 
   Widget _serviceCard(ServiceManifest m) {

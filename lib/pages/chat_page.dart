@@ -1515,18 +1515,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             _showChatDetails();
           case 'export':
             _exportMenu();
+          case 'sessions':
+            _showSessions();
         }
       },
       itemBuilder: (_) => const [
         PopupMenuItem(value: 'queue', child: Text('排队消息')),
         PopupMenuItem(value: 'detail', child: Text('对话详情')),
         PopupMenuItem(value: 'export', child: Text('导出对话')),
+        PopupMenuItem(value: 'sessions', child: Text('切换会话')),
       ],
-    ),
-    IconButton(
-      tooltip: '会话',
-      onPressed: _showSessions,
-      icon: const Icon(Icons.forum_outlined),
     ),
     if (_c.sending)
       IconButton(

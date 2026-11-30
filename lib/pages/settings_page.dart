@@ -956,7 +956,7 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         const SizedBox(height: 16),
         _Section(
-          title: '系统权限',
+          title: '权限',
           children: [
             _SimpleRow(
               icon: Icons.verified_user_outlined,
@@ -1160,6 +1160,8 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 全是「进二级页」的入口时排成两列小卡，省一半高度；有开关/输入就保持列表
+    final allNav = children.isNotEmpty && children.every((c) => c is _SimpleRow);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1174,20 +1176,43 @@ class _Section extends StatelessWidget {
             ),
           ),
         ),
-        Material(
-          color: WhaleColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                children[i],
-                if (i != children.length - 1)
-                  const Divider(height: 1, indent: 52, endIndent: 12),
+        if (allNav)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final w = (constraints.maxWidth - 8) / 2;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final c in children)
+                    SizedBox(
+                      width: w,
+                      child: Material(
+                        color: WhaleColors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        clipBehavior: Clip.antiAlias,
+                        child: c,
+                      ),
+                    ),
+                ],
+              );
+            },
+          )
+        else
+          Material(
+            color: WhaleColors.surface,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  children[i],
+                  if (i != children.length - 1)
+                    const Divider(height: 1, indent: 52, endIndent: 12),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
       ],
     );
   }
