@@ -34,6 +34,8 @@ class MainActivity : FlutterActivity() {
 
     // 语音输入：系统识别器回传文字
     private var pendingVoiceResult: MethodChannel.Result? = null
+    private var pendingPhotoResult: MethodChannel.Result? = null
+    private val photoRequest = 2004
     private var pendingRecordResult: MethodChannel.Result? = null
     private val voiceRequest = 2002
     private val recordRequest = 1002
@@ -67,6 +69,32 @@ class MainActivity : FlutterActivity() {
                 null
             }
             pending.success(text)
+            return
+        }
+        if (requestCode == photoRequest) {
+            val pending = pendingPhotoResult
+            pendingPhotoResult = null
+            if (pending == null) return
+            if (resultCode != android.app.Activity.RESULT_OK) {
+                pending.success(null)
+                return
+            }
+            @Suppress("DEPRECATION")
+            val bitmap = data?.extras?.get("data") as? android.graphics.Bitmap
+            if (bitmap == null) {
+                pending.success(null)
+                return
+            }
+            try {
+                val bos = java.io.ByteArrayOutputStream()
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, bos)
+                val encoded = android.util.Base64.encodeToString(
+                    bos.toByteArray(), android.util.Base64.NO_WRAP
+                )
+                pending.success(mapOf("mime" to "image/jpeg", "base64" to encoded))
+            } catch (e: Throwable) {
+                pending.error("takePhoto", e.message, null)
+            }
             return
         }
         if (requestCode == pickFileRequest) {
@@ -273,6 +301,24 @@ class MainActivity : FlutterActivity() {
         MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/picker")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "takePhoto" -> {
+                        if (pendingPhotoResult != null) {
+                            result.error("busy", "已有一个相机在等待结果", null)
+                        } else {
+                            pendingPhotoResult = result
+                            try {
+                                startActivityForResult(
+                                    android.content.Intent(
+                                        android.provider.MediaStore.ACTION_IMAGE_CAPTURE
+                                    ),
+                                    photoRequest
+                                )
+                            } catch (e: Throwable) {
+                                pendingPhotoResult = null
+                                result.error("takePhoto", "本机没有可用的相机", null)
+                            }
+                        }
+                    }
                     "pickFile" -> {
                         if (pendingPickFileResult != null) {
                             result.error("busy", "已有一个选择器在等待结果", null)

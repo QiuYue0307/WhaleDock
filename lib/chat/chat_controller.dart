@@ -208,6 +208,7 @@ class ChatController extends ChangeNotifier {
 
   /// 输入框上方的状态：计划模式、待办、目标
   bool planMode = false;
+  String approvalPolicy = '';
 
   /// 最近一次回复的 token 用量（引擎给了才有）
   int inputTokens = 0;
@@ -421,6 +422,41 @@ class ChatController extends ChangeNotifier {
       return value is Map<String, dynamic> ? value : const {};
     } catch (_) {
       return const {};
+    }
+  }
+
+  /// 执行一条斜杠命令（/plan、/compact、/image 等），结果作为一行提示显示
+  Future<bool> runCommand(String line) async {
+    final conn = _conn;
+    final trimmed = line.trim();
+    if (conn == null || sessionId.isEmpty || !trimmed.startsWith('/')) {
+      return false;
+    }
+    try {
+      final r = await conn.call('commands/execute', {
+        'agentId': sessionId,
+        'line': trimmed,
+        'submittedAttachments': const [],
+      });
+      final ok = r['success'] == true;
+      final text = r['text']?.toString() ?? '';
+      if (text.isNotEmpty) {
+        bubbles.add(
+          ChatBubble(
+            id: 'cmd-${bubbles.length}',
+            role: BubbleRole.assistant,
+            text: text,
+            summary: true,
+            failed: !ok,
+          ),
+        );
+        _notify();
+      }
+      return ok;
+    } catch (e) {
+      _setError('命令执行失败：$e');
+      _notify();
+      return false;
     }
   }
 
@@ -668,6 +704,26 @@ class ChatController extends ChangeNotifier {
           }
         }
         _notify();
+        break;
+      case 'approval/policy':
+        approvalPolicy = d['policy']?.toString() ?? approvalPolicy;
+        _notify();
+        break;
+      case 'command/done':
+        final text = d['text']?.toString() ?? '';
+        final kind = d['kind']?.toString() ?? '';
+        if (text.isNotEmpty) {
+          bubbles.add(
+            ChatBubble(
+              id: 'cmd-${bubbles.length}',
+              role: BubbleRole.assistant,
+              text: text,
+              summary: true,
+              failed: kind == 'error',
+            ),
+          );
+          _notify();
+        }
         break;
       case 'plan/mode':
         planMode = d['active'] == true;

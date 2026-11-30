@@ -16,7 +16,10 @@ import '../util/file_attach.dart';
 import '../util/image_attach.dart';
 import '../util/perm.dart';
 import '../util/share.dart';
+import '../util/camera_capture.dart';
+import '../util/camera_capture.dart';
 import '../util/voice_input.dart';
+import 'phone_control_page.dart';
 import 'workspace_files_page.dart';
 
 /// 原生对话页：直接连本机 DSH 引擎，不再套 WebView
@@ -811,6 +814,14 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final image = _pendingImage;
     final file = _pendingFile;
     if (text.trim().isEmpty && image == null && file == null) return;
+    // 以 / 开头的单行当命令执行，不发给模型
+    if (image == null && file == null && text.trim().startsWith('/')) {
+      _input.clear();
+      _drafts.remove(_c.sessionId);
+      _stickToBottom = true;
+      _c.runCommand(text);
+      return;
+    }
     _input.clear();
     _drafts.remove(_c.sessionId);
     _stickToBottom = true;
@@ -821,62 +832,251 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     _c.send(text, image: image, file: file, queueWhileBusy: queue);
   }
 
-  /// 附件菜单：图片或文件
+  /// 输入框左侧「+」：dsh-go 风格的磁贴面板
   Future<void> _attachMenu() async {
-    final kind = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            WD.pagePadding,
+            0,
+            WD.pagePadding,
+            WD.gap16,
+          ),
+          child: Wrap(
+            spacing: WD.gap12,
+            runSpacing: WD.gap12,
+            children: [
+              _plusTile(
+                ctx,
+                'image',
+                Icons.photo_library_outlined,
+                '相册',
+                WhaleColors.blue,
+              ),
+              _plusTile(
+                ctx,
+                'camera',
+                Icons.photo_camera_outlined,
+                '拍照',
+                WhaleColors.ok,
+              ),
+              _plusTile(ctx, 'file', Icons.attach_file, '文件', WhaleColors.warn),
+              _plusTile(
+                ctx,
+                'gen',
+                Icons.auto_awesome,
+                '生成',
+                const Color(0xFF8B5CF6),
+              ),
+              _plusTile(
+                ctx,
+                'ref',
+                Icons.alternate_email,
+                '引用文件',
+                const Color(0xFF12B5A5),
+              ),
+              _plusTile(ctx, 'this', Icons.tune, '本对话', WhaleColors.textGrey),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'image':
+        await _pickImage();
+      case 'camera':
+        final shot = await CameraCapture.take();
+        if (!mounted || shot == null) return;
+        setState(() => _pendingImage = shot);
+      case 'file':
+        final picked = await FileAttach.pick();
+        if (!mounted || picked == null) return;
+        setState(() => _pendingFile = picked);
+      case 'ref':
+        await _insertFileReference();
+      case 'gen':
+        await _showGenerate();
+      case 'this':
+        await _showThisChat();
+    }
+  }
+
+  Widget _plusTile(
+    BuildContext sheetCtx,
+    String value,
+    IconData icon,
+    String label,
+    Color tint,
+  ) {
+    return GestureDetector(
+      onTap: () => Navigator.of(sheetCtx).pop(value),
+      child: Container(
+        width:
+            (MediaQuery.of(context).size.width -
+                WD.pagePadding * 2 -
+                WD.gap12 * 3) /
+            4,
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: WhaleColors.surface,
+          borderRadius: BorderRadius.circular(WD.cardRadius),
+          border: Border.all(color: WhaleColors.divider),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.image_outlined),
-              title: const Text('图片'),
-              onTap: () => Navigator.of(ctx).pop('image'),
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: tint.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, size: 20, color: tint),
             ),
-            ListTile(
-              leading: const Icon(Icons.attach_file),
-              title: const Text('文件'),
-              onTap: () => Navigator.of(ctx).pop('file'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.alternate_email),
-              title: const Text('引用工作区文件'),
-              subtitle: const Text('把路径写进输入框，由引擎自己读取'),
-              onTap: () => Navigator.of(ctx).pop('ref'),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: WD.fontAux,
+                color: WhaleColors.textPrimary,
+              ),
             ),
           ],
         ),
       ),
     );
-    if (!mounted || kind == null) return;
-    if (kind == 'image') {
-      await _pickImage();
-      return;
-    }
-    if (kind == 'ref') {
-      final rel = await Navigator.of(context).push<String>(
-        MaterialPageRoute<String>(
-          builder: (_) => const WorkspaceFilesPage(pickMode: true),
+  }
+
+  /// 引用工作区文件：把相对路径插进输入框
+  Future<void> _insertFileReference() async {
+    final rel = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => const WorkspaceFilesPage(pickMode: true),
+      ),
+    );
+    if (!mounted || rel == null || rel.isEmpty) return;
+    final prefix = _input.text.isEmpty ? '' : ' ';
+    final merged = '${_input.text}$prefix@$rel ';
+    _input.value = TextEditingValue(
+      text: merged,
+      selection: TextSelection.collapsed(offset: merged.length),
+    );
+    setState(() {});
+  }
+
+  /// 生成：交给主机的生图命令（装了生图插件才有 /image）
+  Future<void> _showGenerate() async {
+    final prompt = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('生成图片'),
+        content: TextField(
+          controller: prompt,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: '描述想要的画面',
+            border: OutlineInputBorder(),
+          ),
         ),
-      );
-      if (!mounted || rel == null || rel.isEmpty) return;
-      final prefix = _input.text.isEmpty ? '' : ' ';
-      final inserted = '$prefix@$rel ';
-      final merged = _input.text + inserted;
-      _input.value = TextEditingValue(
-        text: merged,
-        selection: TextSelection.collapsed(offset: merged.length),
-      );
-      setState(() {});
-      return;
-    }
-    {
-      final picked = await FileAttach.pick();
-      if (!mounted || picked == null) return;
-      setState(() => _pendingFile = picked);
-    }
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('生成'),
+          ),
+        ],
+      ),
+    );
+    final text = prompt.text.trim();
+    if (ok != true || text.isEmpty || !mounted) return;
+    await _c.runCommand('/image $text');
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('已提交；主机装了生图插件才会开始生成')));
+  }
+
+  /// 本对话：计划模式、权限档位、手机操控
+  Future<void> _showThisChat() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                value: _c.planMode,
+                title: Text('计划模式', style: TextStyle(fontSize: WD.fontBody)),
+                subtitle: Text(
+                  '先出方案、不动手；离开用同一开关',
+                  style: TextStyle(
+                    fontSize: WD.fontAux,
+                    color: WhaleColors.textGrey,
+                  ),
+                ),
+                onChanged: (v) async {
+                  await _c.runCommand(v ? '/plan' : '/plan off');
+                  setD(() {});
+                },
+              ),
+              ListTile(
+                dense: true,
+                leading: Icon(
+                  Icons.verified_user_outlined,
+                  size: 20,
+                  color: WhaleColors.blue,
+                ),
+                title: Text('权限档位', style: TextStyle(fontSize: WD.fontBody)),
+                subtitle: Text(
+                  _c.approvalPolicy.isEmpty ? '默认' : _c.approvalPolicy,
+                  style: TextStyle(
+                    fontSize: WD.fontAux,
+                    color: WhaleColors.textGrey,
+                  ),
+                ),
+              ),
+              ListTile(
+                dense: true,
+                leading: Icon(
+                  Icons.accessible_forward,
+                  size: 20,
+                  color: WhaleColors.blue,
+                ),
+                title: Text('手机操控', style: TextStyle(fontSize: WD.fontBody)),
+                subtitle: Text(
+                  '开启无障碍后由引擎读屏与操作',
+                  style: TextStyle(
+                    fontSize: WD.fontAux,
+                    color: WhaleColors.textGrey,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PhoneControlPage(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _voiceInput() async {
