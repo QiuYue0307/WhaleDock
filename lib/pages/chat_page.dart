@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:math' as math;
 
@@ -14,12 +15,15 @@ import '../pet/pet_broadcast.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../util/file_attach.dart';
+import '../util/file_service.dart';
+import '../util/file_service.dart';
 import '../util/image_attach.dart';
 import '../util/perm.dart';
 import '../util/share.dart';
 import '../util/camera_capture.dart';
 import '../util/camera_capture.dart';
 import '../util/voice_input.dart';
+import '../util/zip_writer.dart';
 import 'phone_control_page.dart';
 import 'workspace_files_page.dart';
 
@@ -34,10 +38,14 @@ class ChatPage extends StatefulWidget {
   /// 从侧栏点进来时直接打开某个会话
   final String initialSessionId;
 
+  /// 指定工作区目录：新会话在这个目录里开（多工作区用）
+  final String? cwd;
+
   const ChatPage({
     super.key,
     this.embedded = false,
     this.initialSessionId = '',
+    this.cwd,
   });
 
   @override
@@ -121,6 +129,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       await _c.start(url);
       _c.startSubagentPolling();
       final want = widget.initialSessionId;
+      if (want.isEmpty && widget.cwd != null && widget.cwd!.isNotEmpty) {
+        await _c.newSession(cwd: widget.cwd);
+        if (!mounted) return;
+        return;
+      }
       if (want.isNotEmpty && want != _c.sessionId) {
         await _c.openSession(want);
       }
@@ -575,7 +588,96 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
-  /// 导出当前对话为纯文本并调起系统分享
+  /// 导出：分享文本，或导出 ZIP（Markdown + JSON）
+  Future<void> _exportMenu() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.text_snippet_outlined),
+              title: const Text('分享为文本'),
+              onTap: () => Navigator.of(ctx).pop('text'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_zip_outlined),
+              title: const Text('导出为 ZIP'),
+              subtitle: const Text('Markdown + JSON，保存后可分享'),
+              onTap: () => Navigator.of(ctx).pop('zip'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'text') {
+      await _shareTranscript();
+    } else {
+      await _exportZip();
+    }
+  }
+
+  /// 导出 ZIP：不压缩，直接打包 md 与 json 两个文件
+  Future<void> _exportZip() async {
+    if (_c.bubbles.isEmpty) return;
+    final md = StringBuffer();
+    final json = <String, dynamic>{
+      'sessionId': _c.sessionId,
+      'title': _c.title,
+      'model': _c.currentModelLabel,
+      'exportedAt': DateTime.now().toIso8601String(),
+      'messages': <Map<String, dynamic>>[],
+    };
+    md.writeln('# 鲸坞对话导出\n');
+    md.writeln('- 会话：${_c.sessionId}');
+    md.writeln('- 模型：${_c.currentModelLabel}');
+    md.writeln('- 导出时间：${DateTime.now().toIso8601String()}\n');
+    for (final b in _c.bubbles) {
+      final role = switch (b.role) {
+        BubbleRole.user => '用户',
+        BubbleRole.assistant => '鲸鲸',
+        BubbleRole.tool => '工具',
+        _ => '',
+      };
+      if (role.isEmpty) continue;
+      md.writeln('## $role\n');
+      if (b.reasoning.isNotEmpty) {
+        md.writeln('<details>\n<summary>思考过程</summary>\n');
+        md.writeln(b.reasoning);
+        md.writeln('\n</details>\n');
+      }
+      md.writeln(b.text);
+      md.writeln();
+      (json['messages'] as List).add({
+        'role': b.role.name,
+        'text': b.text,
+        'reasoning': b.reasoning,
+        'tool': b.tool,
+      });
+    }
+    final zip = ZipWriter();
+    zip.add('conversation.md', utf8.encode(md.toString()));
+    zip.add('conversation.json', utf8.encode(jsonEncode(json)));
+    final name = 'whaledock-${DateTime.now().millisecondsSinceEpoch}.zip';
+    final path = await FileService.writeExport(name, zip.build());
+    if (!mounted) return;
+    if (path.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('导出失败：无法写入文件')));
+      return;
+    }
+    await FileService.shareFile(path);
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('已导出：$path')));
+  }
+
+  /// 导出当前对话为纯文本并调起系统分享  /// 导出当前对话为纯文本并调起系统分享
   Future<void> _shareTranscript() async {
     if (_c.bubbles.isEmpty) return;
     final buf = StringBuffer();
@@ -1379,7 +1481,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     ),
     IconButton(
       tooltip: '导出对话',
-      onPressed: _shareTranscript,
+      onPressed: _exportMenu,
       icon: const Icon(Icons.ios_share),
     ),
     IconButton(

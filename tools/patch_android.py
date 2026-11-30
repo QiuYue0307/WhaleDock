@@ -316,6 +316,22 @@ def add_internet_permission():
                 '</application>',
                 1,
             )
+        # 导出文件分享用的 FileProvider
+        if 'androidx.core.content.FileProvider' not in out:
+            out = out.replace(
+                '</application>',
+                '    <provider\n'
+                '        android:name="androidx.core.content.FileProvider"\n'
+                '        android:authorities="${applicationId}.fileprovider"\n'
+                '        android:exported="false"\n'
+                '        android:grantUriPermissions="true">\n'
+                '        <meta-data\n'
+                '            android:name="android.support.FILE_PROVIDER_PATHS"\n'
+                '            android:resource="@xml/file_paths" />\n'
+                '    </provider>\n'
+                '</application>',
+                1,
+            )
         # 手机操控：无障碍服务（只有用户去系统设置里开启后才生效）
         if 'PhoneControlService' not in out:
             out = out.replace(

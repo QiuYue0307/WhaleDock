@@ -352,12 +352,14 @@ class ChatController extends ChangeNotifier {
   }
 
   /// 开一段新对话（旧会话留在引擎里，随时能切回去）
-  Future<bool> newSession() async {
+  Future<bool> newSession({String? cwd}) async {
     final conn = _conn;
     if (conn == null) return false;
     try {
       final r = await conn.call('session/create', {
-        'request': <String, dynamic>{},
+        'request': <String, dynamic>{
+          if (cwd != null && cwd.isNotEmpty) 'cwd': cwd,
+        },
       });
       final id = r['sessionId']?.toString() ?? '';
       if (id.isEmpty) return false;

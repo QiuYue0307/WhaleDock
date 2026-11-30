@@ -26,6 +26,7 @@ import 'schedules_page.dart';
 import 'share_page.dart';
 import 'skills_page.dart';
 import 'workspace_files_page.dart';
+import 'workspaces_page.dart';
 import 'permission_page.dart';
 import 'phone_control_page.dart';
 import 'pet_settings_page.dart';
@@ -366,6 +367,13 @@ class _HarborPageState extends State<HarborPage> {
                       '自动化任务',
                       '定时把指令送进新会话',
                       () => _push(const SchedulesPage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.work_outline,
+                      '工作区',
+                      '注册目录，并从这里新建会话',
+                      () => _push(const WorkspacesPage()),
                     ),
                     _divider(),
                     _row(

@@ -34,6 +34,8 @@ class MainActivity : FlutterActivity() {
 
     // 语音输入：系统识别器回传文字
     private var pendingVoiceResult: MethodChannel.Result? = null
+    private var pendingDirResult: MethodChannel.Result? = null
+    private val dirRequest = 2005
     private var pendingPhotoResult: MethodChannel.Result? = null
     private val photoRequest = 2004
     private var pendingRecordResult: MethodChannel.Result? = null
@@ -69,6 +71,26 @@ class MainActivity : FlutterActivity() {
                 null
             }
             pending.success(text)
+            return
+        }
+        if (requestCode == dirRequest) {
+            val pending = pendingDirResult
+            pendingDirResult = null
+            if (pending == null) return
+            val uri = data?.data
+            if (resultCode != android.app.Activity.RESULT_OK || uri == null) {
+                pending.success(null)
+                return
+            }
+            try {
+                // SAF 目录 uri 转真实路径：只处理主存储，形如 primary:Download/foo
+                val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
+                val rel = docId?.substringAfter(':', "") ?: ""
+                val root = android.os.Environment.getExternalStorageDirectory().absolutePath
+                pending.success(if (rel.isEmpty) root else "$root/$rel")
+            } catch (e: Throwable) {
+                pending.error("pickDirectory", e.message, null)
+            }
             return
         }
         if (requestCode == photoRequest) {
@@ -348,6 +370,24 @@ class MainActivity : FlutterActivity() {
         MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/picker")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "pickDirectory" -> {
+                        if (pendingDirResult != null) {
+                            result.error("busy", "已有一个目录选择器在等待结果", null)
+                        } else {
+                            pendingDirResult = result
+                            try {
+                                startActivityForResult(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_OPEN_DOCUMENT_TREE
+                                    ),
+                                    dirRequest
+                                )
+                            } catch (e: Throwable) {
+                                pendingDirResult = null
+                                result.error("pickDirectory", e.message, null)
+                            }
+                        }
+                    }
                     "takePhoto" -> {
                         if (pendingPhotoResult != null) {
                             result.error("busy", "已有一个相机在等待结果", null)
