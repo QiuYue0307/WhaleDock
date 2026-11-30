@@ -28,6 +28,13 @@ class PetBroadcast {
     PetOverlay.say(_pick(pool));
   }
 
+  // 被键盘挡住：只在这一种情况下出
+  static const _keyboard = [
+    '{user}，我被挡住了喵',
+    '{user}，我看不见你了喵！',
+    '{user}，键盘把我埋了喵',
+  ];
+
   static const _start = [
     '{user}，活儿来了，我去办了',
     '{user}，这就去，别催',
@@ -55,18 +62,35 @@ class PetBroadcast {
     '等你选一下呢，{user}',
   ];
 
+  // 出错：用户指定口吻，称呼位仍走 {user}，设置里改称呼也能一起变
   static const _failed = [
-    '{user}，办砸了，我看看日志去',
-    '出岔子了{user}，我查查原因',
-    '{user}，这次没成，等我收拾一下',
+    '{user}，不好意思搞砸了喵',
+    '豆包不是说这样能行吗！？',
+    '{user}，这次没成，我收拾一下',
   ];
 
-  static Future<void> start() {
+  /// 安静模式：日常不冒泡不发声，必要信息照常
+  static Future<bool> _quiet() async {
+    try {
+      return await Store.petQuiet();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 被键盘挡住时的气泡文字（由宿主负责画在键盘上方，保证可见）
+  static String keyboardBlockedText() {
+    return _pick(_keyboard);
+  }
+
+  static Future<void> start() async {
+    if (await _quiet()) return;
     PetSound.poke();
-    return _say(_start);
+    await _say(_start);
   }
 
   static Future<void> done({required int tokens, required int seconds}) async {
+    if (await _quiet()) return;
     PetSound.taskEnd();
     await _loadAlias();
     final text = _pick(
@@ -75,18 +99,19 @@ class PetBroadcast {
     PetOverlay.say(text);
   }
 
-  static Future<void> review() {
-    PetSound.approve();
-    return _say(_review);
+  static Future<void> review() async {
+    // 必要信息：安静模式只冒泡，不出声
+    if (!await _quiet()) PetSound.approve();
+    await _say(_review);
   }
 
-  static Future<void> question() {
-    PetSound.ask();
-    return _say(_question);
+  static Future<void> question() async {
+    if (!await _quiet()) PetSound.ask();
+    await _say(_question);
   }
 
-  static Future<void> failed() {
-    PetSound.ask();
-    return _say(_failed);
+  static Future<void> failed() async {
+    if (!await _quiet()) PetSound.ask();
+    await _say(_failed);
   }
 }

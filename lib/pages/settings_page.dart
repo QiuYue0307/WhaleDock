@@ -956,6 +956,20 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         const SizedBox(height: 16),
         _Section(
+          title: '系统权限',
+          children: [
+            _SimpleRow(
+              icon: Icons.verified_user_outlined,
+              title: '系统权限',
+              subtitle: '各项功能用到的系统权限，可逐项查看与补开',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const PermissionPage()),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _Section(
           title: '启动与交互',
           children: [
             _ToggleRow(

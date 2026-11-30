@@ -42,41 +42,43 @@ class _AccessWalkPageState extends State<AccessWalkPage>
   int _step = 0;
   bool _onSummary = false;
   final Map<String, bool> _done = {};
+  bool _skipConfirmed = false;
 
   static const _items = <_Item>[
     _Item(
       id: 'notify',
       icon: Icons.notifications_none,
       title: '通知',
-      why: '任务完成、引擎退出时给出提示；其它权限的开启入口也在通知设置里',
-      effect: '任务结束不会有提示，出错也只能进应用里才发现',
+      why: '任务跑完、需要确认时提醒你',
+      effect: '任务结束时没有提醒，出错也只能进应用里才发现',
     ),
     _Item(
       id: 'battery',
       icon: Icons.battery_saver_outlined,
-      title: '电池优化豁免',
-      why: '部分厂商的省电策略会结束后台进程，豁免后引擎不容易被系统回收',
+      title: '电池优化',
+      why: '切到别的应用时任务照常跑',
       effect: '切到后台一段时间后引擎可能被省电策略杀掉，下次打开要重新启动',
     ),
     _Item(
       id: 'overlay',
       icon: Icons.picture_in_picture_alt_outlined,
-      title: '应用外显示',
-      why: '让鲸鲸能在桌面或其他应用之上出现',
+      title: '悬浮窗',
+      why: '宠物才能出现在别的应用上',
       effect: '鲸鲸只能在鲸坞内部显示，桌面上看不到',
     ),
     _Item(
       id: 'autostart',
       icon: Icons.restart_alt,
       title: '自启动',
-      why: '厂商 ROM 的自启动管理，允许应用被系统清理后自行恢复；入口在应用信息页',
+      why: '被系统清理后能自己恢复',
+      effect: '系统清理进程后不会自动恢复，下次打开是完整的冷启动',
       effect: '系统清理进程后不会自动恢复，下次打开是完整的冷启动',
     ),
     _Item(
       id: 'accessibility',
       icon: Icons.accessible_forward,
       title: '无障碍',
-      why: '手机操控需要读取屏幕并执行点按；只在指令执行时发生，可随时关闭',
+      why: '手机操控靠它看屏幕、点按',
       effect: '引擎无法读屏与点按，手机操控不可用',
       sensitive: true,
     ),
@@ -141,12 +143,16 @@ class _AccessWalkPageState extends State<AccessWalkPage>
 
   Future<void> _skip() async {
     final it = _items[_step];
-    if (!it.sensitive) {
+    if (!_skipConfirmed) {
+      // 整个引导只弹一次：第一次跳过时说明这一项的后果与补开位置
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('不开启「${it.title}」'),
-          content: Text('${it.effect}\n\n可以之后在「权限与后台」里再开启。'),
+          title: Text('跳过「${it.title}」'),
+          content: Text(
+            '${it.effect}\n\n随时可在「选项 › 系统权限」补开。',
+            style: const TextStyle(height: 1.6),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
@@ -160,6 +166,7 @@ class _AccessWalkPageState extends State<AccessWalkPage>
         ),
       );
       if (ok != true) return;
+      _skipConfirmed = true;
     }
     await _next();
   }
@@ -169,7 +176,7 @@ class _AccessWalkPageState extends State<AccessWalkPage>
     return Scaffold(
       backgroundColor: WhaleColors.bg,
       appBar: AppBar(
-        title: Text(_onSummary ? '权限设置完成' : '权限设置'),
+        title: Text(_onSummary ? '系统权限' : '系统权限'),
         leading: IconButton(
           onPressed: () {
             if (_onSummary) {
@@ -202,6 +209,16 @@ class _AccessWalkPageState extends State<AccessWalkPage>
         WD.gap24,
       ),
       children: [
+        Text(
+          '各项功能用到的系统权限',
+          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        ),
+        const SizedBox(height: WD.gap12),
+        Text(
+          '第 ${_step + 1} / ${_items.length} 项',
+          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        ),
+        const SizedBox(height: WD.gap8),
         Row(
           children: [
             for (var i = 0; i < _items.length; i++)

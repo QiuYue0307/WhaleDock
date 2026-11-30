@@ -26,6 +26,8 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
   bool _quiet = false;
   bool _outside = false;
   String _alias = '老大';
+  bool _snap = true;
+  bool _avoidKb = true;
   bool _loaded = false;
 
   @override
@@ -40,6 +42,8 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
     final quiet = await Store.petQuiet();
     final outside = await Store.petOverlay();
     final alias = await Store.userAlias();
+    final snap = await Store.petSnap();
+    final avoidKb = await Store.petAvoidKeyboard();
     if (!mounted) return;
     setState(() {
       _enabled = enabled;
@@ -48,6 +52,8 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
       _quiet = quiet;
       _outside = outside;
       _alias = alias;
+      _snap = snap;
+      _avoidKb = avoidKb;
       _loaded = true;
     });
   }
@@ -197,6 +203,54 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
                         style: TextStyle(fontSize: 13, color: WhaleColors.blue),
                       ),
                       onTap: _editAlias,
+                    ),
+                    SwitchListTile(
+                      value: _snap,
+                      onChanged: (v) async {
+                        setState(() => _snap = v);
+                        await Store.setPetSnap(v);
+                      },
+                      contentPadding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+                      secondary: Icon(
+                        Icons.vertical_align_center,
+                        size: 20,
+                        color: WhaleColors.blue,
+                      ),
+                      title: const Text(
+                        '吸附屏幕边缘',
+                        style: TextStyle(fontSize: 14),
+                      ),
+                      subtitle: Text(
+                        '拖动松手后自动贴到左右两侧；关闭后停在松手的位置',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
+                    ),
+                    SwitchListTile(
+                      value: _avoidKb,
+                      onChanged: (v) async {
+                        setState(() => _avoidKb = v);
+                        await Store.setPetAvoidKeyboard(v);
+                      },
+                      contentPadding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+                      secondary: Icon(
+                        Icons.keyboard_alt_outlined,
+                        size: 20,
+                        color: WhaleColors.blue,
+                      ),
+                      title: const Text(
+                        '键盘弹出时上移',
+                        style: TextStyle(fontSize: 14),
+                      ),
+                      subtitle: Text(
+                        '关闭后挂件保持原位，可能被键盘挡住；被挡住时会冒一句话',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
                     ),
                     SwitchListTile(
                       value: _quiet,

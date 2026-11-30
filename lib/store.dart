@@ -190,6 +190,33 @@ class Store {
   static Future<void> setAutoStartFails(int v) async =>
       (await _prefs()).setInt('auto_start_fails', v.clamp(0, 99));
 
+  /// 挂件松手后是否吸附到屏幕边缘（默认开）
+  static Future<bool> petSnap() async =>
+      (await _prefs()).getBool('pet_snap') ?? true;
+  static Future<void> setPetSnap(bool v) async =>
+      (await _prefs()).setBool('pet_snap', v);
+
+  /// 键盘弹出时挂件是否上移（默认开）
+  static Future<bool> petAvoidKeyboard() async =>
+      (await _prefs()).getBool('pet_avoid_kb') ?? true;
+  static Future<void> setPetAvoidKeyboard(bool v) async =>
+      (await _prefs()).setBool('pet_avoid_kb', v);
+
+  /// 挂件位置（0 到 1 的比例，避免不同屏幕尺寸下越界）
+  static Future<({double x, double y})?> petPosition() async {
+    final p = await _prefs();
+    final x = p.getDouble('pet_x');
+    final y = p.getDouble('pet_y');
+    if (x == null || y == null) return null;
+    return (x: x, y: y);
+  }
+
+  static Future<void> setPetPosition(double x, double y) async {
+    final p = await _prefs();
+    await p.setDouble('pet_x', x.clamp(0.0, 1.0));
+    await p.setDouble('pet_y', y.clamp(0.0, 1.0));
+  }
+
   /// 鲸鲸对用户的称呼，默认「老大」
   static Future<String> userAlias() async =>
       (await _prefs()).getString('user_alias') ?? '老大';

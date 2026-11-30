@@ -365,8 +365,8 @@ class _HarborPageState extends State<HarborPage> {
                     _divider(),
                     _row(
                       Icons.verified_user_outlined,
-                      '权限与后台',
-                      '通知、电池豁免、悬浮窗',
+                      '系统权限',
+                      '通知、电池、悬浮窗、自启动、无障碍',
                       () => _push(const PermissionPage()),
                     ),
                     _divider(),
