@@ -505,6 +505,56 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 创建目标（当前会话身份）
+  Future<bool> createGoal(String objective, {int? maxRounds}) async {
+    final conn = _conn;
+    if (conn == null || sessionId.isEmpty || objective.trim().isEmpty) {
+      return false;
+    }
+    try {
+      await conn.call('goals/create', {
+        'agentId': sessionId,
+        'request': {
+          'objective': objective.trim(),
+          if (maxRounds != null) 'maxGoalRounds': maxRounds,
+        },
+      });
+      goalObjective = objective.trim();
+      _notify();
+      return true;
+    } catch (e) {
+      _setError('创建目标失败：$e');
+      _notify();
+      return false;
+    }
+  }
+
+  /// 目标：pause / resume / clear
+  Future<bool> goalAction(String action) async {
+    final conn = _conn;
+    if (conn == null || sessionId.isEmpty) return false;
+    final method = switch (action) {
+      'pause' => 'goals/pause',
+      'resume' => 'goals/resume',
+      'clear' => 'goals/clear',
+      _ => '',
+    };
+    if (method.isEmpty) return false;
+    try {
+      await conn.call(method, {'agentId': sessionId});
+      if (action == 'clear') {
+        goalObjective = '';
+        goalPhase = '';
+      }
+      _notify();
+      return true;
+    } catch (e) {
+      _setError('目标操作失败：$e');
+      _notify();
+      return false;
+    }
+  }
+
   /// 重命名当前会话
   Future<bool> renameSession(String newTitle) async {
     final conn = _conn;

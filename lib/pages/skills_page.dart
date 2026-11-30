@@ -21,11 +21,13 @@ class _Skill {
   final String name;
   final String description;
   final String path;
+  final bool enabled;
 
   const _Skill({
     required this.name,
     required this.description,
     required this.path,
+    required this.enabled,
   });
 }
 
@@ -43,32 +45,40 @@ class _SkillsPageState extends State<SkillsPage> {
   Future<void> _load() async {
     try {
       final home = await RuntimeEnv.instance.homePath();
-      final dir = Directory('$home/.dsh/skills');
-      if (!await dir.exists()) {
-        if (!mounted) return;
-        setState(() {
-          _loading = false;
-          _items = [];
-        });
-        return;
-      }
       final out = <_Skill>[];
-      await for (final e in dir.list()) {
-        if (e is! Directory) continue;
-        final name = e.path.split('/').last;
-        var desc = '';
-        final md = File('${e.path}/SKILL.md');
-        if (await md.exists()) {
-          final text = await md.readAsString();
-          final m = RegExp(
-            r'^description:\s*(.+)$',
-            multiLine: true,
-          ).firstMatch(text);
-          desc = m?.group(1)?.trim() ?? '';
+      Future<void> scan(String base, bool enabled) async {
+        final dir = Directory('$home/.dsh/$base');
+        if (!await dir.exists()) return;
+        await for (final e in dir.list()) {
+          if (e is! Directory) continue;
+          final name = e.path.split('/').last;
+          var desc = '';
+          final md = File('${e.path}/SKILL.md');
+          if (await md.exists()) {
+            final text = await md.readAsString();
+            final m = RegExp(
+              r'^description:\s*(.+)$',
+              multiLine: true,
+            ).firstMatch(text);
+            desc = m?.group(1)?.trim() ?? '';
+          }
+          out.add(
+            _Skill(
+              name: name,
+              description: desc,
+              path: e.path,
+              enabled: enabled,
+            ),
+          );
         }
-        out.add(_Skill(name: name, description: desc, path: e.path));
       }
-      out.sort((a, b) => a.name.compareTo(b.name));
+
+      await scan('skills', true);
+      await scan('skills-disabled', false);
+      out.sort((a, b) {
+        if (a.enabled != b.enabled) return a.enabled ? -1 : 1;
+        return a.name.compareTo(b.name);
+      });
       if (!mounted) return;
       setState(() {
         _items = out;
@@ -80,6 +90,25 @@ class _SkillsPageState extends State<SkillsPage> {
         _loading = false;
         _error = '$e';
       });
+    }
+  }
+
+  /// 启停技能：在 skills 与 skills-disabled 之间移动目录
+  Future<void> _toggle(_Skill s) async {
+    try {
+      final home = await RuntimeEnv.instance.homePath();
+      final target = s.enabled
+          ? Directory('$home/.dsh/skills-disabled/${s.name}')
+          : Directory('$home/.dsh/skills/${s.name}');
+      await target.parent.create(recursive: true);
+      if (await target.exists()) return;
+      await Directory(s.path).rename(target.path);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('切换失败：$e')));
     }
   }
 
@@ -151,7 +180,13 @@ class _SkillsPageState extends State<SkillsPage> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
           ),
+          trailing: Icon(
+            s.enabled ? Icons.toggle_on : Icons.toggle_off,
+            color: s.enabled ? WhaleColors.blue : WhaleColors.textGrey,
+            size: 26,
+          ),
           onTap: () => _view(s),
+          onLongPress: () => _toggle(s),
         );
       },
     );

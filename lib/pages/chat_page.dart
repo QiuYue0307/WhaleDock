@@ -1840,7 +1840,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         ),
       );
     }
-    if (chips.isEmpty) return const SizedBox.shrink();
+    if (chips.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: WD.gap8),
+        child: _dockChip(Icons.flag_outlined, '设置目标', _showGoalSheet),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: WD.gap8),
       child: Wrap(spacing: WD.gap8, runSpacing: WD.gap4, children: chips),
@@ -1868,6 +1873,94 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// 目标：创建、暂停、继续、清除
+  Future<void> _showGoalSheet() async {
+    final ctrl = TextEditingController(text: _c.goalObjective);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(ctx).viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  WD.pagePadding,
+                  0,
+                  WD.pagePadding,
+                  WD.gap8,
+                ),
+                child: Text(
+                  '目标',
+                  style: TextStyle(
+                    fontSize: WD.fontStrong,
+                    fontWeight: FontWeight.w600,
+                    color: WhaleColors.textPrimary,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: WD.pagePadding),
+                child: TextField(
+                  controller: ctrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    hintText: '写一个要持续推进的目标',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(height: WD.gap8),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: () async {
+                      final ok = await _c.createGoal(ctrl.text);
+                      if (!mounted) return;
+                      Navigator.of(ctx).pop();
+                      if (!ok) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('创建失败，请查看对话里的提示')),
+                        );
+                      }
+                    },
+                    child: const Text('创建'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await _c.goalAction('pause');
+                      if (mounted) Navigator.of(ctx).pop();
+                    },
+                    child: const Text('暂停'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await _c.goalAction('resume');
+                      if (mounted) Navigator.of(ctx).pop();
+                    },
+                    child: const Text('继续'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await _c.goalAction('clear');
+                      if (mounted) Navigator.of(ctx).pop();
+                    },
+                    child: const Text('清除'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

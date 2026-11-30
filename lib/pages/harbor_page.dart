@@ -10,6 +10,8 @@ import '../service/manifest.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
+import '../util/share.dart';
+import '../version.dart';
 import 'about_page.dart';
 import 'accounting_page.dart';
 import 'backup_page.dart';
@@ -329,10 +331,26 @@ class _HarborPageState extends State<HarborPage> {
                     ),
                     _divider(),
                     _row(
+                      Icons.photo_library_outlined,
+                      '产出的文件',
+                      '生成目录里的图片与文档',
+                      () => _push(
+                        const WorkspaceFilesPage(initialPath: 'generated'),
+                      ),
+                    ),
+                    _divider(),
+                    _row(
                       Icons.ios_share,
                       '分享对话',
                       '把当前会话发布成只读链接',
                       () => _push(const SharePage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.qr_code_2,
+                      '分享配置',
+                      '把外观与行为设置导出为文本',
+                      _shareConfig,
                     ),
                     _divider(),
                     _row(
@@ -489,6 +507,33 @@ class _HarborPageState extends State<HarborPage> {
         ],
       ),
     );
+  }
+
+  /// 分享配置：只导外观与行为设置，不含钥匙、令牌
+  Future<void> _shareConfig() async {
+    final alias = await Store.userAlias();
+    final petSize = await Store.petSize();
+    final petQuiet = await Store.petQuiet();
+    final petSnap = await Store.petSnap();
+    final petAvoid = await Store.petAvoidKeyboard();
+    final notifyReply = await Store.notifyReply();
+    final autoStart = await Store.autoStart();
+    final landscape = await Store.landscapeOnly();
+    final payload = <String, dynamic>{
+      'app': 'whaledock',
+      'version': kAppVersion,
+      'alias': alias,
+      'accent': WhaleTheme.accent.value.id,
+      'themeMode': WhaleTheme.mode.value.name,
+      'petSize': petSize,
+      'petQuiet': petQuiet,
+      'petSnap': petSnap,
+      'petAvoidKeyboard': petAvoid,
+      'notifyReply': notifyReply,
+      'autoStart': autoStart,
+      'landscapeOnly': landscape,
+    };
+    await Share.text('鲸坞配置\n${jsonEncode(payload)}');
   }
 
   Future<void> _toggleEngine(bool running) async {

@@ -16,7 +16,14 @@ class WorkspaceFilesPage extends StatefulWidget {
   /// 选择模式：点文件时把相对路径回传给调用方，而不是预览
   final bool pickMode;
 
-  const WorkspaceFilesPage({super.key, this.pickMode = false});
+  /// 初始相对路径；产出的文件用 'generated' 直接进生成目录
+  final String initialPath;
+
+  const WorkspaceFilesPage({
+    super.key,
+    this.pickMode = false,
+    this.initialPath = '',
+  });
 
   @override
   State<WorkspaceFilesPage> createState() => _WorkspaceFilesPageState();
@@ -32,7 +39,7 @@ class _Entry {
 
 class _WorkspaceFilesPageState extends State<WorkspaceFilesPage> {
   DshConnection? _conn;
-  final List<String> _stack = [''];
+  late final List<String> _stack = [widget.initialPath];
   List<_Entry> _entries = [];
   bool _loading = true;
   String _error = '';
