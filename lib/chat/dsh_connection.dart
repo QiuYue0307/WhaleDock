@@ -52,10 +52,11 @@ class DshConnection {
   }
 
   /// 调一个 unary 接口：POST /api/<method>
-  Future<Map<String, dynamic>> call(
-    String method,
-    Map<String, dynamic> args,
-  ) async {
+  /// 调一个 unary 接口并返回原始 value（可能是数组）
+  ///
+  /// 大多数接口返回对象；schedule/catalog 这类直接返回数组，
+  /// 不能按对象强转，否则会静默变成空值。
+  Future<Object?> callRaw(String method, Map<String, dynamic> args) async {
     final req = await _http.postUrl(base.replace(path: '/api/$method'));
     req.headers.contentType = ContentType.json;
     req.headers.set('Cookie', _cookie);
@@ -79,7 +80,15 @@ class DshConnection {
       final msg = err is Map ? (err['message']?.toString() ?? '') : '';
       throw StateError(msg.isEmpty ? '引擎调用失败' : msg);
     }
-    final value = result['value'];
+    return result['value'];
+  }
+
+  /// 返回对象结果的便捷封装；数组结果用 [callRaw]
+  Future<Map<String, dynamic>> call(
+    String method,
+    Map<String, dynamic> args,
+  ) async {
+    final value = await callRaw(method, args);
     return value is Map<String, dynamic> ? value : <String, dynamic>{};
   }
 

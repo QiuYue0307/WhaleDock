@@ -19,6 +19,7 @@ import 'logs_page.dart';
 import 'onboarding_page.dart';
 import 'help_page.dart';
 import 'jobs_page.dart';
+import 'schedules_page.dart';
 import 'workspace_files_page.dart';
 import 'permission_page.dart';
 import 'pet_settings_page.dart';
@@ -315,6 +316,13 @@ class _HarborPageState extends State<HarborPage> {
                       '存储与备份',
                       '占用、清理、导入导出',
                       () => _push(const StoragePage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.schedule_outlined,
+                      '自动化任务',
+                      '定时把指令送进新会话',
+                      () => _push(const SchedulesPage()),
                     ),
                     _divider(),
                     _row(

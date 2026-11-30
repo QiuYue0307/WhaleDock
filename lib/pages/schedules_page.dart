@@ -1,0 +1,370 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../chat/dsh_connection.dart';
+import '../service/manager.dart';
+import '../theme.dart';
+import '../theme/tokens.dart';
+
+/// 自动化任务：按时间把一条指令送进新会话，可立即运行一次
+///
+/// 任务在主机侧持久化，App 关掉也照样触发；这里只做查看、新建与运行。
+class SchedulesPage extends StatefulWidget {
+  const SchedulesPage({super.key});
+
+  @override
+  State<SchedulesPage> createState() => _SchedulesPageState();
+}
+
+class _Task {
+  final String id;
+  final String kind;
+  final String title;
+  final String prompt;
+  final String status;
+  final String scheduledAt;
+
+  const _Task({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.prompt,
+    required this.status,
+    required this.scheduledAt,
+  });
+}
+
+class _SchedulesPageState extends State<SchedulesPage> {
+  DshConnection? _conn;
+  List<_Task> _tasks = [];
+  bool _loading = true;
+  String _error = '';
+  String _busy = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<DshConnection?> _open() async {
+    if (_conn != null) return _conn;
+    final url = ServiceManager.instance.urlOf('dsh');
+    if (url.isEmpty) {
+      setState(() {
+        _loading = false;
+        _error = '引擎未运行';
+      });
+      return null;
+    }
+    try {
+      _conn = await DshConnection.open(url);
+      return _conn;
+    } catch (e) {
+      setState(() {
+        _loading = false;
+        _error = '连接失败：$e';
+      });
+      return null;
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
+    final conn = await _open();
+    if (conn == null) return;
+    try {
+      final raw = await conn.callRaw('schedule/catalog', <String, dynamic>{});
+      final list = raw is List ? raw : const [];
+      final out = <_Task>[];
+      for (final t in list) {
+        if (t is! Map) continue;
+        final id = t['id']?.toString() ?? '';
+        if (id.isEmpty) continue;
+        out.add(
+          _Task(
+            id: id,
+            kind: t['kind']?.toString() ?? '',
+            title: t['title']?.toString() ?? id,
+            prompt: t['prompt']?.toString() ?? '',
+            status: t['status']?.toString() ?? '',
+            scheduledAt: t['scheduledAt']?.toString() ?? '',
+          ),
+        );
+      }
+      out.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
+      if (!mounted) return;
+      setState(() {
+        _tasks = out;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '读取失败：$e';
+      });
+    }
+  }
+
+  Future<void> _runNow(_Task t) async {
+    final conn = await _open();
+    if (conn == null) return;
+    setState(() => _busy = t.id);
+    try {
+      await conn.call('schedule/run', {
+        'request': {'id': t.id},
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已投递，稍后在新会话里执行')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('运行失败：$e')));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  Future<void> _create() async {
+    final title = TextEditingController();
+    final prompt = TextEditingController();
+    final timeCtrl = TextEditingController(text: '09:00');
+    var mode = 'daily';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('新建自动化任务'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: title,
+                  decoration: const InputDecoration(labelText: '名称'),
+                ),
+                TextField(
+                  controller: prompt,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: '每次要执行的指令',
+                    hintText: '例如：整理今天的待办并汇报',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: mode,
+                        decoration: const InputDecoration(labelText: '触发方式'),
+                        items: const [
+                          DropdownMenuItem(value: 'daily', child: Text('每天')),
+                          DropdownMenuItem(value: 'after', child: Text('稍后一次')),
+                        ],
+                        onChanged: (v) => setD(() => mode = v ?? 'daily'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 96,
+                      child: TextField(
+                        controller: timeCtrl,
+                        decoration: InputDecoration(
+                          labelText: mode == 'daily' ? '时间' : '分钟',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('创建'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final t = title.text.trim();
+    final p = prompt.text.trim();
+    if (t.isEmpty || p.isEmpty) return;
+    Map<String, dynamic> timing;
+    if (mode == 'after') {
+      final minutes = int.tryParse(timeCtrl.text.trim()) ?? 30;
+      timing = {
+        'kind': 'after',
+        'after_seconds': minutes.clamp(1, 100000) * 60,
+      };
+    } else {
+      final parts = timeCtrl.text.trim().split(':');
+      final hh = (int.tryParse(parts.first) ?? 9).clamp(0, 23);
+      final mm = parts.length > 1
+          ? (int.tryParse(parts[1]) ?? 0).clamp(0, 59)
+          : 0;
+      final hhStr = hh.toString().padLeft(2, '0');
+      final mmStr = mm.toString().padLeft(2, '0');
+      timing = {
+        'kind': 'daily',
+        'daily': {'time': '$hhStr:$mmStr:00', 'time_zone': 'Asia/Shanghai'},
+      };
+    }
+    final conn = await _open();
+    if (conn == null) return;
+    setState(() => _busy = 'create');
+    try {
+      await conn.call('schedule/create', {
+        'request': {
+          'title': t,
+          'prompt': p,
+          'timing': timing,
+          'target': {'kind': 'new_once'},
+        },
+      });
+      if (!mounted) return;
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('创建失败：$e')));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: WhaleColors.bg,
+      appBar: AppBar(
+        title: const Text('自动化任务'),
+        actions: [
+          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _create,
+        child: const Icon(Icons.add),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: _body(),
+        ),
+      ),
+    );
+  }
+
+  Widget _body() {
+    if (_loading) {
+      return const Center(
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    if (_error.isNotEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(WD.pagePadding),
+        children: [
+          Text(
+            _error,
+            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+          ),
+          const SizedBox(height: WD.gap12),
+          FilledButton.tonal(onPressed: _load, child: const Text('重试')),
+        ],
+      );
+    }
+    if (_tasks.isEmpty) {
+      return Center(
+        child: Text(
+          '还没有自动化任务',
+          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(
+        WD.pagePadding,
+        WD.gap8,
+        WD.pagePadding,
+        WD.gap24 + 56,
+      ),
+      itemCount: _tasks.length,
+      separatorBuilder: (_, __) =>
+          Divider(height: 1, color: WhaleColors.divider),
+      itemBuilder: (_, i) {
+        final t = _tasks[i];
+        return ListTile(
+          dense: true,
+          leading: Icon(
+            t.status == 'active' ? Icons.alarm_on : Icons.alarm,
+            size: 20,
+            color: t.status == 'active'
+                ? WhaleColors.blue
+                : WhaleColors.textGrey,
+          ),
+          title: Text(t.title, style: TextStyle(fontSize: WD.fontBody)),
+          subtitle: Text(
+            '${_kindLabel(t.kind)} · ${_when(t.scheduledAt)}${t.status.isEmpty ? '' : ' · ${t.status}'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+          ),
+          trailing: _busy == t.id
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : TextButton(
+                  onPressed: () => _runNow(t),
+                  child: const Text('运行一次'),
+                ),
+        );
+      },
+    );
+  }
+
+  String _kindLabel(String kind) {
+    return switch (kind) {
+      'after' => '稍后一次',
+      'at' => '指定时间',
+      'every' => '固定间隔',
+      'daily' => '每天',
+      'weekly' => '每周',
+      'cron' => 'Cron',
+      'rrule' => '规则',
+      _ => kind,
+    };
+  }
+
+  String _when(String iso) {
+    if (iso.isEmpty) return '时间未知';
+    final t = DateTime.tryParse(iso)?.toLocal();
+    if (t == null) return iso;
+    final hh = t.hour.toString().padLeft(2, '0');
+    final mm = t.minute.toString().padLeft(2, '0');
+    return '${t.month}/${t.day} $hh:$mm';
+  }
+}

@@ -12,6 +12,7 @@ import '../store.dart';
 import '../speech/tts.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
+import '../util/file_attach.dart';
 import '../util/image_attach.dart';
 import '../util/perm.dart';
 import '../util/share.dart';
@@ -47,6 +48,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   /// 待发送的图片（发送后清空）
   PickedImage? _pendingImage;
+
+  /// 待发送的文件（发送后清空）
+  PickedFile? _pendingFile;
 
   /// 语音识别进行中：按钮换成实心麦克风并禁用
   bool _voiceBusy = false;
@@ -705,12 +709,49 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void _send({bool queue = false}) {
     final text = _input.text;
     final image = _pendingImage;
-    if (text.trim().isEmpty && image == null) return;
+    final file = _pendingFile;
+    if (text.trim().isEmpty && image == null && file == null) return;
     _input.clear();
     _drafts.remove(_c.sessionId);
     _stickToBottom = true;
-    setState(() => _pendingImage = null);
-    _c.send(text, image: image, queueWhileBusy: queue);
+    setState(() {
+      _pendingImage = null;
+      _pendingFile = null;
+    });
+    _c.send(text, image: image, file: file, queueWhileBusy: queue);
+  }
+
+  /// 附件菜单：图片或文件
+  Future<void> _attachMenu() async {
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.image_outlined),
+              title: const Text('图片'),
+              onTap: () => Navigator.of(ctx).pop('image'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.attach_file),
+              title: const Text('文件'),
+              onTap: () => Navigator.of(ctx).pop('file'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || kind == null) return;
+    if (kind == 'image') {
+      await _pickImage();
+    } else {
+      final picked = await FileAttach.pick();
+      if (!mounted || picked == null) return;
+      setState(() => _pendingFile = picked);
+    }
   }
 
   Future<void> _voiceInput() async {
@@ -1178,6 +1219,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                       child: Image.memory(
                         b.imageBytes!,
                         height: 160,
+                        cacheWidth: 640,
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                       ),
@@ -1489,7 +1531,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final canSend = _c.ready && !_booting;
     final hasText = _input.text.trim().isNotEmpty;
     final hasImage = _pendingImage != null;
-    final canSubmit = canSend && (hasText || hasImage);
+    final hasFile = _pendingFile != null;
+    final canSubmit = canSend && (hasText || hasImage || hasFile);
     // 一个按钮四种态：有字→发送（生成中则是插话），没字→生成中为停止
     final IconData icon;
     final VoidCallback? onTap;
@@ -1521,6 +1564,40 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _dockBar(),
+            if (hasFile)
+              Padding(
+                padding: const EdgeInsets.only(bottom: WD.gap8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.insert_drive_file_outlined,
+                      size: 20,
+                      color: WhaleColors.blue,
+                    ),
+                    const SizedBox(width: WD.gap8),
+                    Expanded(
+                      child: Text(
+                        '${_pendingFile!.name} · ${_pendingFile!.sizeLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: WD.fontAux,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '移除',
+                      onPressed: () => setState(() => _pendingFile = null),
+                      icon: Icon(
+                        Icons.close,
+                        size: 18,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (hasImage)
               Padding(
                 padding: const EdgeInsets.only(bottom: WD.gap8),
@@ -1532,6 +1609,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                         _pendingImage!.bytes,
                         width: 44,
                         height: 44,
+                        cacheWidth: 132,
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) =>
                             const SizedBox(width: 44, height: 44),
@@ -1562,8 +1640,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 IconButton(
-                  tooltip: '添加图片',
-                  onPressed: canSend ? _pickImage : null,
+                  tooltip: '添加附件',
+                  onPressed: canSend ? _attachMenu : null,
                   icon: Icon(
                     Icons.add_photo_alternate_outlined,
                     size: 22,

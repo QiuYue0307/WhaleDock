@@ -29,6 +29,8 @@ class MainActivity : FlutterActivity() {
     // 选图：等待系统选择器回传的一次结果
     private var pendingPickResult: MethodChannel.Result? = null
     private val pickImageRequest = 2001
+    private var pendingPickFileResult: MethodChannel.Result? = null
+    private val pickFileRequest = 2003
 
     // 语音输入：系统识别器回传文字
     private var pendingVoiceResult: MethodChannel.Result? = null
@@ -65,6 +67,53 @@ class MainActivity : FlutterActivity() {
                 null
             }
             pending.success(text)
+            return
+        }
+        if (requestCode == pickFileRequest) {
+            val pending = pendingPickFileResult
+            pendingPickFileResult = null
+            if (pending == null) return
+            if (resultCode != android.app.Activity.RESULT_OK) {
+                pending.success(null)
+                return
+            }
+            val uri = data?.data
+            if (uri == null) {
+                pending.success(null)
+                return
+            }
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes == null || bytes.isEmpty()) {
+                    pending.success(null)
+                    return
+                }
+                // 20MB 上限：再大就不适合走消息体上传
+                if (bytes.size > 20 * 1024 * 1024) {
+                    pending.error("tooLarge", "文件超过 20MB", null)
+                    return
+                }
+                var name = uri.lastPathSegment ?: "file"
+                try {
+                    contentResolver.query(uri, null, null, null, null)?.use { c ->
+                        val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0 && c.moveToFirst()) {
+                            name = c.getString(idx) ?: name
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+                val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                pending.success(
+                    mapOf(
+                        "name" to name,
+                        "mime" to (contentResolver.getType(uri) ?: "application/octet-stream"),
+                        "base64" to encoded
+                    )
+                )
+            } catch (e: Throwable) {
+                pending.error("readFailed", e.message, null)
+            }
             return
         }
         if (requestCode == pickImageRequest) {
@@ -224,6 +273,25 @@ class MainActivity : FlutterActivity() {
         MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/picker")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "pickFile" -> {
+                        if (pendingPickFileResult != null) {
+                            result.error("busy", "已有一个选择器在等待结果", null)
+                        } else {
+                            pendingPickFileResult = result
+                            try {
+                                val intent = android.content.Intent(
+                                    android.content.Intent.ACTION_OPEN_DOCUMENT
+                                ).apply {
+                                    addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                                    type = "*/*"
+                                }
+                                startActivityForResult(intent, pickFileRequest)
+                            } catch (e: Throwable) {
+                                pendingPickFileResult = null
+                                result.error("pickFile", e.message, null)
+                            }
+                        }
+                    }
                     "pickImage" -> {
                         if (pendingPickResult != null) {
                             result.error("busy", "已有一个选择器在等待结果", null)

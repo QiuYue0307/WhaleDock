@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import 'chat_parse.dart';
 import 'dsh_connection.dart';
+import '../util/file_attach.dart';
 import '../util/image_attach.dart';
 
 /// 一条消息气泡
@@ -187,6 +188,10 @@ class ChatController extends ChangeNotifier {
   int _retry = 0;
   Timer? _retryTimer;
 
+  /// 流式增量通知节流：每 50 毫秒最多重建一次界面，长对话不卡
+  Timer? _streamTimer;
+  bool _streamDirty = false;
+
   String _clientId = '';
 
   /// 当前模型（来自 model/selection 事件；目录加载后可补显示名）
@@ -274,6 +279,7 @@ class ChatController extends ChangeNotifier {
     goalPhase = '';
     planMode = false;
     _retryTimer?.cancel();
+    _streamTimer?.cancel();
     _retry = 0;
     _notify();
     unawaited(refreshSubagents());
@@ -706,7 +712,7 @@ class ChatController extends ChangeNotifier {
     } else {
       live.text += delta;
     }
-    _notify();
+    _notifyStreaming();
   }
 
   // ---------- 消息解析 ----------
@@ -888,17 +894,21 @@ class ChatController extends ChangeNotifier {
           'mediaType': image.mime,
           'data': base64Encode(image.bytes),
         },
+      if (fileReceipt.isNotEmpty) {'type': 'file', 'receiptId': fileReceipt},
     ];
     // 引擎正在跑这一轮时用 steer 插话：直接进下一步，不排队等整轮结束
     final mode = (_sending && !queueWhileBusy) ? 'steer' : 'queue';
     _sending = true;
     error = '';
-    _pendingSends.add(t);
+    final localText = t.isNotEmpty
+        ? t
+        : (file != null ? '文件：${file.name}' : '');
+    _pendingSends.add(localText);
     bubbles.add(
       ChatBubble(
         id: 'local-${DateTime.now().microsecondsSinceEpoch}',
         role: BubbleRole.user,
-        text: t,
+        text: localText,
         imageBytes: image?.bytes,
       ),
     );
@@ -1017,6 +1027,18 @@ class ChatController extends ChangeNotifier {
   void _setError(String s) {
     error = s;
     _notify();
+  }
+
+  void _notifyStreaming() {
+    _streamDirty = true;
+    if (_streamTimer?.isActive ?? false) return;
+    _streamTimer = Timer(const Duration(milliseconds: 50), () {
+      _streamTimer = null;
+      if (!_disposed && _streamDirty) {
+        _streamDirty = false;
+        _notify();
+      }
+    });
   }
 
   void _notify() {
