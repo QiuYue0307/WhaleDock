@@ -30,6 +30,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
   List<_Workspace> _items = [];
   bool _loading = true;
   String _error = '';
+  bool _busy = false;
 
   @override
   void initState() {
@@ -87,10 +88,18 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
   }
 
   Future<void> _create() async {
+    if (_busy) return;
     final dir = await DirPicker.pick();
     if (!mounted || dir == null || dir.isEmpty) return;
+    if (_items.any((w) => w.path == dir)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('这个目录已经是工作区')));
+      return;
+    }
     final conn = _conn;
     if (conn == null) return;
+    setState(() => _busy = true);
     try {
       await conn.call('workspace/create', {
         'request': {'path': dir},

@@ -130,6 +130,11 @@ class _AccessWalkPageState extends State<AccessWalkPage>
         await PhoneControl.openSettings();
     }
     await _refreshAll();
+    // 已开启就展示一下勾，再自动进入下一项；没有权限的项留在原地
+    if (_done[it.id] == true && mounted) {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      if (mounted) await _next();
+    }
   }
 
   Future<void> _next() async {

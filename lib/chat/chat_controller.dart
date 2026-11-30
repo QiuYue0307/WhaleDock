@@ -427,6 +427,28 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 读可用斜杠命令（带缓存），供输入框做补全
+  List<Map<String, dynamic>> commandCache = [];
+
+  Future<List<Map<String, dynamic>>> loadCommands() async {
+    if (commandCache.isNotEmpty) return commandCache;
+    final conn = _conn;
+    if (conn == null || sessionId.isEmpty) return const [];
+    try {
+      final raw = await conn.callRaw('commands/list', {'agentId': sessionId});
+      final list = raw is List
+          ? raw
+          : (raw is Map ? (raw['commands'] as List? ?? const []) : const []);
+      commandCache = [
+        for (final c in list)
+          if (c is Map) Map<String, dynamic>.from(c),
+      ];
+      return commandCache;
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// 执行一条斜杠命令（/plan、/compact、/image 等），结果作为一行提示显示
   Future<bool> runCommand(String line) async {
     final conn = _conn;

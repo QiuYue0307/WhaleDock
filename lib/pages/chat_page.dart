@@ -65,6 +65,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   /// 待发送的文件（发送后清空）
   PickedFile? _pendingFile;
 
+  /// 斜杠命令补全
+  List<Map<String, dynamic>> _slash = [];
+
   /// 语音识别进行中：按钮换成实心麦克风并禁用
   bool _voiceBusy = false;
 
@@ -1109,6 +1112,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _input.clear();
       _drafts.remove(_c.sessionId);
       _stickToBottom = true;
+      setState(() => _slash = []);
       _c.runCommand(text);
       return;
     }
@@ -1264,6 +1268,25 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   /// 生成：交给主机的生图命令（装了生图插件才有 /image）
+  /// 输入以 / 开头时给出命令补全（dsh-go 的斜杠面板简化版）
+  Future<void> _maybeSlash() async {
+    final text = _input.text;
+    if (!text.startsWith('/')) {
+      if (_slash.isNotEmpty) setState(() => _slash = []);
+      return;
+    }
+    final all = await _c.loadCommands();
+    if (!mounted) return;
+    final prefix = text.substring(1).split(' ').first.toLowerCase();
+    final next = all
+        .where(
+          (c) => (c['name']?.toString() ?? '').toLowerCase().startsWith(prefix),
+        )
+        .take(6)
+        .toList();
+    setState(() => _slash = next);
+  }
+
   Future<void> _showGenerate() async {
     final prompt = TextEditingController();
     final ok = await showDialog<bool>(
@@ -2302,6 +2325,30 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_slash.isNotEmpty)
+              Wrap(
+                spacing: WD.gap8,
+                runSpacing: WD.gap4,
+                children: [
+                  for (final c in _slash)
+                    ActionChip(
+                      label: Text(
+                        '/${c['name']}',
+                        style: TextStyle(fontSize: WD.fontAux),
+                      ),
+                      onPressed: () {
+                        final merged = '/${c['name']} ';
+                        _input.value = TextEditingValue(
+                          text: merged,
+                          selection: TextSelection.collapsed(
+                            offset: merged.length,
+                          ),
+                        );
+                        setState(() => _slash = []);
+                      },
+                    ),
+                ],
+              ),
             _dockBar(),
             if (hasFile)
               Padding(
@@ -2404,7 +2451,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                       minLines: 1,
                       maxLines: 6,
                       textInputAction: TextInputAction.newline,
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) {
+                        setState(() {});
+                        _maybeSlash();
+                      },
                       decoration: InputDecoration(
                         hintText: canSend
                             ? (_c.sending ? '插话会在下一步生效' : '和鲸鲸说点什么')

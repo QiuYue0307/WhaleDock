@@ -28,6 +28,7 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
   List<_Ns> _items = [];
   bool _loading = true;
   String _error = '';
+  bool _saving = false;
 
   static const _show = {
     'subagent',
@@ -149,6 +150,7 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
       next = current is num ? num.tryParse(v) : v;
       if (next == null) return;
     }
+    setState(() => _saving = true);
     try {
       await conn.call('settings/mutate', {
         'ns': ns.ns,
@@ -175,11 +177,18 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: _body(),
-        ),
+      body: Column(
+        children: [
+          if (_saving) const LinearProgressIndicator(minHeight: 2),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: _body(),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
