@@ -538,6 +538,21 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 取工作区图片的字节（生成图/预览都用）
+  Future<Uint8List?> workspaceImage(String path) async {
+    final conn = _conn;
+    if (conn == null || sessionId.isEmpty || path.isEmpty) return null;
+    try {
+      return await conn.fetchBytes('workspaceFiles/readBytes', {
+        'workspaceFileScopeId': sessionId,
+        'path': path,
+        'options': const <String, dynamic>{},
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 引用另一段对话：取最近一轮的标题与摘要文本
   Future<String> quoteSnippet(String id) async {
     final conn = _conn;

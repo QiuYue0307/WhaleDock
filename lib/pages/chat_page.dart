@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import '../chat/chat_controller.dart';
 import '../chat/error_kind.dart';
 import '../chat/session_titles.dart';
+import '../widgets/workspace_image.dart';
+import '../chat/protocol_parse.dart';
 import '../container/engine_service.dart';
 import '../service/manager.dart';
 import '../store.dart';
@@ -1942,6 +1944,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       );
     }
     // 助手：无框裸排、全宽；读起来像文档，不像聊天记录
+    final imgs = markdownImagePaths(b.text);
+    final shownText = imgs.isEmpty ? b.text : stripMarkdownImages(b.text);
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
@@ -1964,7 +1968,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               ],
               if (b.streaming)
                 _PacedText(
-                  text: b.text,
+                  text: shownText,
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.6,
@@ -1975,7 +1979,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 )
               else
                 Text(
-                  b.text,
+                  shownText,
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.6,
@@ -1983,6 +1987,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                         ? WhaleColors.danger
                         : WhaleColors.textPrimary,
                   ),
+                ),
+              for (final p in imgs)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: WorkspaceImage(path: p, fetch: _c.workspaceImage),
                 ),
             ],
           ),

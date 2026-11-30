@@ -37,3 +37,17 @@ List<({String id, String path})> workspacePaths(Map<String, dynamic> frame) {
 /// 命令结果的中文映射；认不出时返回 null
 String? commandCopyFor(String? name, String? text) =>
     commandResultCopy(name, text);
+
+/// 从助手正文里取 markdown 图片路径（生成图常用 ![](generated/xxx.png)）
+List<String> markdownImagePaths(String text) {
+  final out = <String>[];
+  for (final m in RegExp(r'!\[[^\]]*\]\(([^)\s]+)\)').allMatches(text)) {
+    final p = m.group(1)!.trim();
+    if (p.isNotEmpty && !out.contains(p)) out.add(p);
+  }
+  return out;
+}
+
+/// 去掉 markdown 图片语法，正文里不再显示链接
+String stripMarkdownImages(String text) =>
+    text.replaceAll(RegExp(r'!\[[^\]]*\]\(([^)\s]+)\)'), '').trim();

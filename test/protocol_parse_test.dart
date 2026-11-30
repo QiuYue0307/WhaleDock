@@ -56,4 +56,14 @@ void main() {
     expect(w, greaterThan(60));
     expect(w * 4 + WD.gap12 * 3 + WD.pagePadding * 2, closeTo(360, 0.01));
   });
+
+  test('markdown 图片路径提取与清理', () {
+    const text =
+        '画好了！\n![](generated/2026/cat.png)\n再看看 ![x](generated/dog.webp)';
+    final paths = markdownImagePaths(text);
+    expect(paths, ['generated/2026/cat.png', 'generated/dog.webp']);
+    final cleaned = stripMarkdownImages(text);
+    expect(cleaned.contains('!['), isFalse);
+    expect(cleaned.contains('画好了'), isTrue);
+  });
 }

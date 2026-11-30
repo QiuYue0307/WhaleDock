@@ -6,6 +6,7 @@ import '../chat/dsh_connection.dart';
 import '../service/manager.dart';
 import '../store.dart';
 import '../theme.dart';
+import '../widgets/workspace_image.dart';
 import '../theme/tokens.dart';
 
 /// 工作区文件：浏览当前会话工作区里的目录与文件，可看文本内容
@@ -255,11 +256,39 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage> {
     return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 
-  /// 文本预览：一次取 400 行；文件很大时只显示前段
+  /// 图片直接预览；文本取 400 行
   Future<void> _preview(String name) async {
     final conn = _conn;
     if (conn == null) return;
     final rel = _path.isEmpty ? name : '$_path/$name';
+    final lower = name.toLowerCase();
+    final isImage =
+        lower.endsWith('.png') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.webp') ||
+        lower.endsWith('.gif');
+    if (isImage) {
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(WD.pagePadding),
+            child: WorkspaceImage(
+              path: rel,
+              height: 320,
+              fetch: (p) async => conn.fetchBytes('workspaceFiles/readBytes', {
+                'workspaceFileScopeId': _sessionId,
+                'path': p,
+                'options': const <String, dynamic>{},
+              }),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

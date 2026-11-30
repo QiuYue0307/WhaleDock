@@ -28,6 +28,19 @@ class FileService {
     }
   }
 
+  /// 保存图片到系统相册；返回空串表示失败
+  static Future<String> saveImage(Uint8List bytes, String name) async {
+    try {
+      return await _ch.invokeMethod<String>('saveImage', {
+            'name': name,
+            'base64': base64Encode(bytes),
+          }) ??
+          '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   static Future<bool> shareFile(
     String path, {
     String mime = 'application/zip',

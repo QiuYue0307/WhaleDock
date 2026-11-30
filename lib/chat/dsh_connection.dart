@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// DSH 前端连接：Cookie 鉴权 + RPC 调用 + mux 流
 ///
@@ -90,6 +91,104 @@ class DshConnection {
   ) async {
     final value = await callRaw(method, args);
     return value is Map<String, dynamic> ? value : <String, dynamic>{};
+  }
+
+  /// 取接口返回的二进制（例如工作区图片）
+  ///
+  /// 引擎可能直接回原始字节、multipart 的一部分，或 JSON 里的 base64；
+  /// 三种都兼容，拿不到图片身份时返回 null。
+  Future<Uint8List?> fetchBytes(
+    String method,
+    Map<String, dynamic> args,
+  ) async {
+    final req = await _http.postUrl(base.replace(path: '/api/$method'));
+    req.headers.contentType = ContentType.json;
+    req.headers.set('Cookie', _cookie);
+    req.write(
+      jsonEncode({
+        'type': 'client-request',
+        'rpcId': '${DateTime.now().microsecondsSinceEpoch}',
+        'method': method,
+        'payload': {'args': args},
+      }),
+    );
+    final resp = await req.close();
+    final chunks = <int>[];
+    await for (final c in resp) {
+      chunks.addAll(c);
+    }
+    if (resp.statusCode != 200) return null;
+    final bytes = Uint8List.fromList(chunks);
+    final ct = resp.headers.contentType?.mimeType ?? '';
+    if (ct.startsWith('image/') || ct == 'application/octet-stream') {
+      return bytes;
+    }
+    if (ct.startsWith('multipart/')) {
+      final boundary = resp.headers.contentType?.parameters['boundary'] ?? '';
+      if (boundary.isNotEmpty) {
+        final marker = utf8.encode('--$boundary');
+        var start = _indexOf(bytes, marker);
+        while (start >= 0) {
+          final headerEnd = _indexOf(
+            bytes,
+            utf8.encode('\r\n\r\n'),
+            start + marker.length,
+          );
+          if (headerEnd < 0) break;
+          final partStart = headerEnd + 4;
+          final next = _indexOf(bytes, marker, partStart);
+          final partEnd = next < 0 ? bytes.length : next;
+          final headerText = utf8.decode(
+            bytes.sublist(start + marker.length, headerEnd),
+            allowMalformed: true,
+          );
+          if (headerText.contains('image/')) {
+            var end = partEnd;
+            while (end > partStart &&
+                (bytes[end - 1] == 10 || bytes[end - 1] == 13)) {
+              end--;
+            }
+            return Uint8List.sublistView(bytes, partStart, end);
+          }
+          start = next;
+        }
+      }
+      return null;
+    }
+    // JSON 里带 base64
+    try {
+      final j = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+      if (j is Map) {
+        final value = j['result']?['value'] ?? j;
+        final encoded = value is Map
+            ? (value['base64']?.toString() ?? value['data']?.toString() ?? '')
+            : '';
+        if (encoded.isNotEmpty) return base64Decode(encoded);
+      }
+    } catch (_) {}
+    // 兜底：看文件头
+    if (_looksLikeImage(bytes)) return bytes;
+    return null;
+  }
+
+  static bool _looksLikeImage(Uint8List b) {
+    if (b.length < 4) return false;
+    return (b[0] == 0x89 && b[1] == 0x50) || // png
+        (b[0] == 0xff && b[1] == 0xd8) || // jpg
+        (b[0] == 0x47 && b[1] == 0x49) || // gif
+        (b[0] == 0x52 && b[1] == 0x49); // webp(RIFF)
+  }
+
+  static int _indexOf(Uint8List data, List<int> pattern, [int from = 0]) {
+    if (pattern.isEmpty) return -1;
+    outer:
+    for (var i = from; i <= data.length - pattern.length; i++) {
+      for (var j = 0; j < pattern.length; j++) {
+        if (data[i + j] != pattern[j]) continue outer;
+      }
+      return i;
+    }
+    return -1;
   }
 
   /// 开一条 mux 流（$events / session/follow）。收到 end 或取消时结束
