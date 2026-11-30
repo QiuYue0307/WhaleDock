@@ -716,6 +716,46 @@ class _SettingsPageState extends State<SettingsPage>
 
   /// 工作台设置做成二级页，与其他设置项一致
   /// 主题三选：浅色 / 深色 / 跟随系统（与主流软件的选项一致）
+  Future<void> _pickAccent() async {
+    final picked = await showModalBottomSheet<WhaleAccent>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                '主题颜色',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+            ),
+            for (final a in whaleAccents)
+              ListTile(
+                leading: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: a.color,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                title: Text(a.name, style: const TextStyle(fontSize: 14)),
+                trailing: a.id == WhaleTheme.accent.value.id
+                    ? Icon(Icons.check, size: 18, color: WhaleColors.ok)
+                    : null,
+                onTap: () => Navigator.of(ctx).pop(a),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    WhaleTheme.accent.value = picked;
+    await Store.setThemeAccent(picked.id);
+  }
+
   Future<void> _pickTheme() async {
     final picked = await showModalBottomSheet<WhaleThemeMode>(
       context: context,
@@ -867,6 +907,12 @@ class _SettingsPageState extends State<SettingsPage>
         _Section(
           title: '外观',
           children: [
+            _SimpleRow(
+              icon: Icons.palette_outlined,
+              title: '主题颜色',
+              subtitle: WhaleTheme.accent.value.name,
+              onTap: _pickAccent,
+            ),
             _SimpleRow(
               icon: Icons.brightness_6_outlined,
               title: '主题',

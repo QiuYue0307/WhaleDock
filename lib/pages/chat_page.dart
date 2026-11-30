@@ -17,6 +17,7 @@ import '../util/image_attach.dart';
 import '../util/perm.dart';
 import '../util/share.dart';
 import '../util/voice_input.dart';
+import 'workspace_files_page.dart';
 
 /// 原生对话页：直接连本机 DSH 引擎，不再套 WebView
 ///
@@ -839,6 +840,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               title: const Text('文件'),
               onTap: () => Navigator.of(ctx).pop('file'),
             ),
+            ListTile(
+              leading: const Icon(Icons.alternate_email),
+              title: const Text('引用工作区文件'),
+              subtitle: const Text('把路径写进输入框，由引擎自己读取'),
+              onTap: () => Navigator.of(ctx).pop('ref'),
+            ),
           ],
         ),
       ),
@@ -846,7 +853,26 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     if (!mounted || kind == null) return;
     if (kind == 'image') {
       await _pickImage();
-    } else {
+      return;
+    }
+    if (kind == 'ref') {
+      final rel = await Navigator.of(context).push<String>(
+        MaterialPageRoute<String>(
+          builder: (_) => const WorkspaceFilesPage(pickMode: true),
+        ),
+      );
+      if (!mounted || rel == null || rel.isEmpty) return;
+      final prefix = _input.text.isEmpty ? '' : ' ';
+      final inserted = '$prefix@$rel ';
+      final merged = _input.text + inserted;
+      _input.value = TextEditingValue(
+        text: merged,
+        selection: TextSelection.collapsed(offset: merged.length),
+      );
+      setState(() {});
+      return;
+    }
+    {
       final picked = await FileAttach.pick();
       if (!mounted || picked == null) return;
       setState(() => _pendingFile = picked);

@@ -190,6 +190,12 @@ class Store {
   static Future<void> setAutoStartFails(int v) async =>
       (await _prefs()).setInt('auto_start_fails', v.clamp(0, 99));
 
+  /// 强调色 id（见 theme.dart 的 whaleAccents）
+  static Future<String> themeAccent() async =>
+      (await _prefs()).getString('theme_accent') ?? 'blue';
+  static Future<void> setThemeAccent(String id) async =>
+      (await _prefs()).setString('theme_accent', id);
+
   /// 横屏优先：默认锁定横屏（左右都行），真机想在竖屏用时可在设置里关掉
   static Future<bool> landscapeOnly() async =>
       (await _prefs()).getBool('landscape_only') ?? true;

@@ -21,6 +21,7 @@ import 'help_page.dart';
 import 'jobs_page.dart';
 import 'schedules_page.dart';
 import 'share_page.dart';
+import 'skills_page.dart';
 import 'workspace_files_page.dart';
 import 'permission_page.dart';
 import 'phone_control_page.dart';
@@ -318,6 +319,13 @@ class _HarborPageState extends State<HarborPage> {
                       '存储与备份',
                       '占用、清理、导入导出',
                       () => _push(const StoragePage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.auto_awesome,
+                      '技能',
+                      '已安装的技能包与说明',
+                      () => _push(const SkillsPage()),
                     ),
                     _divider(),
                     _row(

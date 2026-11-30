@@ -48,6 +48,7 @@ class _WhaleDockAppState extends State<WhaleDockApp>
     WidgetsBinding.instance.addObserver(this);
     WhaleTheme.mode.addListener(_onTheme);
     WhaleTheme.systemDark.addListener(_onTheme);
+    WhaleTheme.accent.addListener(_onTheme);
     _loadTheme();
     _syncSystem();
   }
@@ -64,6 +65,8 @@ class _WhaleDockAppState extends State<WhaleDockApp>
   }
 
   Future<void> _loadTheme() async {
+    final accent = await Store.themeAccent();
+    WhaleTheme.accent.value = whaleAccentById(accent);
     final v = await Store.themeMode();
     WhaleTheme.mode.value = switch (v) {
       'dark' => WhaleThemeMode.dark,
@@ -84,6 +87,7 @@ class _WhaleDockAppState extends State<WhaleDockApp>
     WidgetsBinding.instance.removeObserver(this);
     WhaleTheme.mode.removeListener(_onTheme);
     WhaleTheme.systemDark.removeListener(_onTheme);
+    WhaleTheme.accent.removeListener(_onTheme);
     super.dispose();
   }
 

@@ -15,38 +15,63 @@ class WhaleTheme {
   static final ValueNotifier<bool> systemDark = ValueNotifier<bool>(false);
 
   static bool get isDark => switch (mode.value) {
-        WhaleThemeMode.dark => true,
-        WhaleThemeMode.light => false,
-        WhaleThemeMode.system => systemDark.value,
-      };
+    WhaleThemeMode.dark => true,
+    WhaleThemeMode.light => false,
+    WhaleThemeMode.system => systemDark.value,
+  };
+
+  /// 当前强调色：六套可选，标题、按钮、选中态统一跟它走
+  static final ValueNotifier<WhaleAccent> accent = ValueNotifier<WhaleAccent>(
+    whaleAccents.first,
+  );
+}
+
+/// 一套强调色：color 用于主色，deep 用于渐变与按压
+class WhaleAccent {
+  final String id;
+  final String name;
+  final Color color;
+  final Color deep;
+
+  const WhaleAccent(this.id, this.name, this.color, this.deep);
+}
+
+const List<WhaleAccent> whaleAccents = [
+  WhaleAccent('blue', '深海蓝', Color(0xFF4D6BFE), Color(0xFF2F49D1)),
+  WhaleAccent('teal', '鲸青', Color(0xFF12B5A5), Color(0xFF0A8578)),
+  WhaleAccent('violet', '夜紫', Color(0xFF8B5CF6), Color(0xFF6D3FD6)),
+  WhaleAccent('amber', '琥珀', Color(0xFFF59E0B), Color(0xFFC77800)),
+  WhaleAccent('rose', '珊瑚', Color(0xFFEC4899), Color(0xFFC22C74)),
+  WhaleAccent('green', '海藻绿', Color(0xFF22C55E), Color(0xFF129345)),
+];
+
+WhaleAccent whaleAccentById(String id) {
+  for (final a in whaleAccents) {
+    if (a.id == id) return a;
+  }
+  return whaleAccents.first;
 }
 
 /// 鲸坞配色：浅色以 DeepSeek 蓝与白为主，深色用近黑底 + 冷灰字
 class WhaleColors {
-  static Color get blue => const Color(0xFF4D6BFE);
-  static Color get deepBlue => const Color(0xFF2F49D1);
+  static Color get blue => WhaleTheme.accent.value.color;
+  static Color get deepBlue => WhaleTheme.accent.value.deep;
   static Color get bg =>
       WhaleTheme.isDark ? const Color(0xFF0F131A) : const Color(0xFFF5F8FF);
   static Color get surface =>
       WhaleTheme.isDark ? const Color(0xFF181D26) : Colors.white;
-  static Color get textGrey => WhaleTheme.isDark
-      ? const Color(0xFF98A2B3)
-      : const Color(0xFF6B7280);
-  static Color get textPrimary => WhaleTheme.isDark
-      ? const Color(0xFFE6EAF2)
-      : const Color(0xFF1F2430);
-  static Color get divider => WhaleTheme.isDark
-      ? const Color(0xFF262C38)
-      : const Color(0xFFE2E8F0);
-  static Color get ok => WhaleTheme.isDark
-      ? const Color(0xFF3DD68C)
-      : const Color(0xFF22A06B);
-  static Color get warn => WhaleTheme.isDark
-      ? const Color(0xFFF0B44C)
-      : const Color(0xFFE8A33D);
-  static Color get danger => WhaleTheme.isDark
-      ? const Color(0xFFFF7A75)
-      : const Color(0xFFD9534F);
+  static Color get textGrey =>
+      WhaleTheme.isDark ? const Color(0xFF98A2B3) : const Color(0xFF6B7280);
+  static Color get textPrimary =>
+      WhaleTheme.isDark ? const Color(0xFFE6EAF2) : const Color(0xFF1F2430);
+  static Color get divider =>
+      WhaleTheme.isDark ? const Color(0xFF262C38) : const Color(0xFFE2E8F0);
+  static Color get ok =>
+      WhaleTheme.isDark ? const Color(0xFF3DD68C) : const Color(0xFF22A06B);
+  static Color get warn =>
+      WhaleTheme.isDark ? const Color(0xFFF0B44C) : const Color(0xFFE8A33D);
+  static Color get danger =>
+      WhaleTheme.isDark ? const Color(0xFFFF7A75) : const Color(0xFFD9534F);
 }
 
 /// 页面切换动画：淡入叠加轻微位移
@@ -148,7 +173,9 @@ class _WhalePressScaleState extends State<WhalePressScale> {
 ThemeData buildTheme([bool dark = false]) {
   final seed = dark
       ? ColorScheme.fromSeed(
-          seedColor: WhaleColors.blue, brightness: Brightness.dark)
+          seedColor: WhaleColors.blue,
+          brightness: Brightness.dark,
+        )
       : ColorScheme.fromSeed(seedColor: WhaleColors.blue);
   final bg = dark ? const Color(0xFF0F131A) : const Color(0xFFF5F8FF);
   final surface = dark ? const Color(0xFF181D26) : Colors.white;
@@ -173,25 +200,32 @@ ThemeData buildTheme([bool dark = false]) {
       centerTitle: false,
       iconTheme: IconThemeData(color: onSurface),
       titleTextStyle: TextStyle(
-          color: onSurface, fontSize: 18, fontWeight: FontWeight.w600),
+        color: onSurface,
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+      ),
     ),
-    cardTheme: CardTheme(
-      color: surface,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-    ),
+    cardTheme: CardTheme(color: surface, elevation: 0, margin: EdgeInsets.zero),
     dialogTheme: DialogTheme(
       backgroundColor: surface,
       titleTextStyle: TextStyle(
-          color: onSurface, fontSize: 17, fontWeight: FontWeight.w600),
+        color: onSurface,
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+      ),
       contentTextStyle: TextStyle(color: onSurface, fontSize: 13, height: 1.5),
     ),
-    textTheme: (dark
-            ? Typography.material2021(
-                platform: TargetPlatform.android, colorScheme: seed).white
-            : Typography.material2021(
-                platform: TargetPlatform.android, colorScheme: seed).black)
-        .apply(bodyColor: onSurface, displayColor: onSurface),
+    textTheme:
+        (dark
+                ? Typography.material2021(
+                    platform: TargetPlatform.android,
+                    colorScheme: seed,
+                  ).white
+                : Typography.material2021(
+                    platform: TargetPlatform.android,
+                    colorScheme: seed,
+                  ).black)
+            .apply(bodyColor: onSurface, displayColor: onSurface),
     listTileTheme: ListTileThemeData(
       textColor: onSurface,
       iconColor: dark ? const Color(0xFF98A2B3) : const Color(0xFF6B7280),

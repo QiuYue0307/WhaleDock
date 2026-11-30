@@ -13,7 +13,10 @@ import '../theme/tokens.dart';
 /// 引擎按会话身份授权路径（workspaceFileScopeId 就是会话号），
 /// 相对路径以工作区根为准；这里不做写入，只读浏览。
 class WorkspaceFilesPage extends StatefulWidget {
-  const WorkspaceFilesPage({super.key});
+  /// 选择模式：点文件时把相对路径回传给调用方，而不是预览
+  final bool pickMode;
+
+  const WorkspaceFilesPage({super.key, this.pickMode = false});
 
   @override
   State<WorkspaceFilesPage> createState() => _WorkspaceFilesPageState();
@@ -222,7 +225,18 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage> {
                   _sizeLabel(e.size),
                   style: TextStyle(fontSize: 10, color: WhaleColors.textGrey),
                 ),
-          onTap: () => e.dir ? _into(e.name) : _preview(e.name),
+          onTap: () {
+            if (e.dir) {
+              _into(e.name);
+              return;
+            }
+            if (widget.pickMode) {
+              final rel = _path.isEmpty ? e.name : '$_path/${e.name}';
+              Navigator.of(context).pop(rel);
+              return;
+            }
+            _preview(e.name);
+          },
         );
       },
     );

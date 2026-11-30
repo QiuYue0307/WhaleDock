@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../chat/dsh_connection.dart';
 import '../container/container_runner.dart';
@@ -169,6 +170,14 @@ class _SharePageState extends State<SharePage> {
                       onPressed: () => Share.text(_link),
                       icon: const Icon(Icons.ios_share, size: 16),
                       label: const Text('分享'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => launchUrl(
+                        Uri.parse(_link),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      icon: const Icon(Icons.open_in_browser, size: 16),
+                      label: const Text('在浏览器打开'),
                     ),
                   ],
                 ),
