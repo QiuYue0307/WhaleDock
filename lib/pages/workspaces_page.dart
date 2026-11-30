@@ -199,7 +199,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: WD.fontBody),
           ),
-          trailing: const Text(
+          trailing: Text(
             '新会话',
             style: TextStyle(fontSize: 11, color: WhaleColors.blue),
           ),
