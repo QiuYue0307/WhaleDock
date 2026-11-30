@@ -16,6 +16,7 @@ import '../theme.dart';
 import '../theme/tokens.dart';
 import '../pet/pet_view.dart';
 import '../widgets/whale_quips.dart';
+import '../widgets/app_background.dart';
 import '../widgets/wave_card.dart';
 import 'chat_page.dart';
 import 'harbor_page.dart';
@@ -311,38 +312,40 @@ class _HomeShellState extends State<HomeShell> {
         key: _scaffoldKey,
         backgroundColor: WhaleColors.bg,
         drawer: _drawer(),
-        body: SafeArea(
-          child: Stack(
-            children: [
-              Column(
-                children: [
-                  _topBar(),
-                  Expanded(
-                    child: IndexedStack(
-                      index: _tab,
-                      children: [
-                        ChatPage(
-                          key: ValueKey('chat-$_sessionId-$_chatTick'),
-                          embedded: true,
-                          initialSessionId: _sessionId,
-                        ),
-                        const HarborPage(),
-                      ],
+        body: AppBackground(
+          child: SafeArea(
+            child: Stack(
+              children: [
+                Column(
+                  children: [
+                    _topBar(),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _tab,
+                        children: [
+                          ChatPage(
+                            key: ValueKey('chat-$_sessionId-$_chatTick'),
+                            embedded: true,
+                            initialSessionId: _sessionId,
+                          ),
+                          const HarborPage(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (_petOn && _petHiddenUntil == null && _tab == 0)
+                  Positioned(
+                    right: 12,
+                    bottom: 8,
+                    child: PetOverlay(
+                      size: _petSize,
+                      quiet: _petQuiet,
+                      onLongPress: _petMenu,
                     ),
                   ),
-                ],
-              ),
-              if (_petOn && _petHiddenUntil == null && _tab == 0)
-                Positioned(
-                  right: 12,
-                  bottom: 8,
-                  child: PetOverlay(
-                    size: _petSize,
-                    quiet: _petQuiet,
-                    onLongPress: _petMenu,
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -351,7 +354,7 @@ class _HomeShellState extends State<HomeShell> {
 
   Widget _topBar() {
     return Container(
-      height: 52,
+      height: 46,
       padding: const EdgeInsets.symmetric(horizontal: WD.gap8),
       child: Row(
         children: [
@@ -384,10 +387,18 @@ class _HomeShellState extends State<HomeShell> {
 
   Widget _segmented() {
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: WhaleColors.surface,
-        borderRadius: BorderRadius.circular(WD.buttonRadius),
+        borderRadius: BorderRadius.circular(WD.buttonRadius + 2),
+        border: Border.all(color: WhaleColors.divider),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(WhaleTheme.isDark ? 0.18 : 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -403,7 +414,7 @@ class _HomeShellState extends State<HomeShell> {
       child: AnimatedContainer(
         duration: WD.switchMs,
         curve: WD.switchCurve,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         decoration: BoxDecoration(
           color: active ? WhaleColors.blue : Colors.transparent,
           borderRadius: BorderRadius.circular(9),
@@ -421,7 +432,13 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Widget _drawer() {
-    final width = math.min(MediaQuery.of(context).size.width * 0.4, 380.0);
+    // 竖屏（高>宽）：侧栏占大半个屏，接近整页导航
+    // 横屏（宽>高）：侧栏只占三成多，把横向空间留给内容
+    final size = MediaQuery.of(context).size;
+    final portrait = size.height >= size.width;
+    final width = portrait
+        ? math.min(size.width * 0.82, 360.0)
+        : math.min(size.width * 0.36, 340.0);
     return Drawer(
       width: width,
       backgroundColor: WhaleColors.bg,

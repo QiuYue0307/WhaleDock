@@ -96,6 +96,16 @@ class _WhaleDockAppState extends State<WhaleDockApp>
     final dark = WhaleTheme.isDark;
     return MaterialApp(
       navigatorKey: _navKey,
+      // 横屏高度矮：文字缩一档，配合更紧的间距，避免一屏塞不下
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        final landscape = mq.size.width > mq.size.height;
+        if (!landscape) return child ?? const SizedBox.shrink();
+        return MediaQuery(
+          data: mq.copyWith(textScaler: const TextScaler.linear(0.92)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       title: '鲸坞',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(false),
