@@ -526,6 +526,18 @@ class MainActivity : FlutterActivity() {
                             )
                         }
                     }
+                    "overlayStart" -> {
+                        if (!android.provider.Settings.canDrawOverlays(this)) {
+                            result.success(false)
+                        } else {
+                            com.whaledock.PetOverlayService.start(this)
+                            result.success(true)
+                        }
+                    }
+                    "overlayStop" -> {
+                        com.whaledock.PetOverlayService.stop(this)
+                        result.success(null)
+                    }
                     "engineStart" -> {
                         // 引擎归前台 Service（独立进程）所有；App 只负责叫它起来
                         com.whaledock.DshEngineService.start(this)

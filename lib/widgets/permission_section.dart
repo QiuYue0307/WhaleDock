@@ -29,6 +29,7 @@ class PermissionSectionState extends State<PermissionSection>
   bool _battery = false;
   bool _loaded = false;
   bool _notifyReply = true;
+  bool _overlay = false;
 
   @override
   void initState() {
@@ -52,6 +53,7 @@ class PermissionSectionState extends State<PermissionSection>
   Future<void> refresh() async {
     final notify = await Perm.notifyGranted();
     final battery = await Perm.batteryExempt();
+    final overlay = await Perm.overlayGranted();
     final notifyReply = await Store.notifyReply();
     if (!mounted) return;
     setState(() {
@@ -92,6 +94,19 @@ class PermissionSectionState extends State<PermissionSection>
         pendingText: '点按后弹出只针对鲸坞的系统确认框',
         onAsk: _askBattery,
         onManage: _askBattery,
+      ),
+      _divider(),
+      _row(
+        icon: Icons.picture_in_picture_alt_outlined,
+        title: '显示在其他应用上层',
+        granted: _overlay,
+        grantedText: '已允许：宠物可在桌面显示',
+        pendingText: '点按后弹出系统悬浮窗授权',
+        onAsk: () async {
+          await Perm.requestOverlay();
+          await refresh();
+        },
+        onManage: Perm.requestOverlay,
       ),
       _divider(),
       SwitchListTile(

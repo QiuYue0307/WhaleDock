@@ -154,6 +154,12 @@ class Store {
   static Future<void> setPetQuiet(bool v) async =>
       (await _prefs()).setBool('pet_quiet', v);
 
+  /// 宠物是否在应用外显示（桌面悬浮）
+  static Future<bool> petOverlay() async =>
+      (await _prefs()).getBool('pet_overlay') ?? false;
+  static Future<void> setPetOverlay(bool v) async =>
+      (await _prefs()).setBool('pet_overlay', v);
+
   /// 应用在后台时，回复完成是否发系统通知
   static Future<bool> notifyReply() async =>
       (await _prefs()).getBool('notify_reply') ?? true;

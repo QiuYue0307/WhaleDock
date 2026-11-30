@@ -284,6 +284,17 @@ def add_internet_permission():
                 '</application>',
                 1,
             )
+        # 宠物应用外显示：悬浮窗服务
+        if 'PetOverlayService' not in out:
+            out = out.replace(
+                '</application>',
+                '    <service\n'
+                '        android:name=".PetOverlayService"\n'
+                '        android:exported="false"\n'
+                '        android:foregroundServiceType="dataSync" />\n'
+                '</application>',
+                1,
+            )
         # 引擎前台 Service：独立进程，App 界面死掉它还在，下次打开只做重连
         if 'DshEngineService' not in out:
             out = out.replace(

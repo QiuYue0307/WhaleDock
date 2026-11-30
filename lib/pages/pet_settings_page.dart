@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../store.dart';
+import '../util/perm.dart';
+import '../util/overlay_pet.dart';
 import '../theme.dart';
 
 /// 宠物设置：显示开关、大小、安静模式
@@ -22,6 +24,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
   bool _enabled = true;
   double _size = 72;
   bool _quiet = false;
+  bool _outside = false;
   bool _loaded = false;
 
   @override
@@ -34,12 +37,14 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
     final enabled = await Store.petEnabled();
     final size = await Store.petSize();
     final quiet = await Store.petQuiet();
+    final outside = await Store.petOverlay();
     if (!mounted) return;
     setState(() {
       _enabled = enabled;
       // 越界的旧值按边界显示，Slider 收到范围外的值会直接断言
       _size = size.clamp(_minSize, _maxSize).toDouble();
       _quiet = quiet;
+      _outside = outside;
       _loaded = true;
     });
   }
@@ -47,6 +52,37 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
   Future<void> _setEnabled(bool value) async {
     setState(() => _enabled = value);
     await Store.setPetEnabled(value);
+  }
+
+  Future<void> _setOutside(bool v) async {
+    if (v) {
+      var granted = await OverlayPet.isGranted();
+      if (!granted) {
+        await Perm.requestOverlay();
+        granted = await OverlayPet.isGranted();
+      }
+      if (!granted) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('需要先允许「显示在其他应用上层」')));
+        return;
+      }
+      final ok = await OverlayPet.start();
+      if (!mounted) return;
+      if (!ok) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('启动失败，请检查悬浮窗权限')));
+        return;
+      }
+      await Store.setPetOverlay(true);
+      setState(() => _outside = true);
+    } else {
+      await OverlayPet.stop();
+      await Store.setPetOverlay(false);
+      if (mounted) setState(() => _outside = false);
+    }
   }
 
   Future<void> _setQuiet(bool value) async {
@@ -85,6 +121,27 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
                       ),
                     ),
                     _buildSizeRow(),
+                    SwitchListTile(
+                      value: _outside,
+                      onChanged: _setOutside,
+                      contentPadding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+                      secondary: Icon(
+                        Icons.picture_in_picture_alt_outlined,
+                        size: 20,
+                        color: WhaleColors.blue,
+                      ),
+                      title: const Text(
+                        '应用外显示',
+                        style: TextStyle(fontSize: 14),
+                      ),
+                      subtitle: Text(
+                        '在桌面也看得到鲸鲸；需要悬浮窗权限',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
+                    ),
                     SwitchListTile(
                       value: _quiet,
                       onChanged: _setQuiet,

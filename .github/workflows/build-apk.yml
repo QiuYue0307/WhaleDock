@@ -49,6 +49,7 @@ jobs:
           # 任务期间的前台服务与它同一包名，放在同目录
           cp android_overlay/WorkService.kt "$(dirname "$f")/WorkService.kt"
           cp android_overlay/DshEngineService.kt "$(dirname "$f")/DshEngineService.kt"
+          cp android_overlay/PetOverlayService.kt "$(dirname "$f")/PetOverlayService.kt"
 
       - name: 应用名改成鲸坞
         run: |
