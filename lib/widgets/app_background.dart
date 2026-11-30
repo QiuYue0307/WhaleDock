@@ -15,6 +15,7 @@ class AppBackground extends StatelessWidget {
     final dark = WhaleTheme.isDark;
     return DecoratedBox(
       decoration: BoxDecoration(
+        color: WhaleColors.bg,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -26,26 +27,6 @@ class AppBackground extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          Positioned(
-            top: -120,
-            right: -80,
-            child: _Glow(
-              size: 320,
-              color: dark
-                  ? WhaleColors.blue.withOpacity(0.18)
-                  : WhaleColors.blue.withOpacity(0.16),
-            ),
-          ),
-          Positioned(
-            bottom: -140,
-            left: -100,
-            child: _Glow(
-              size: 300,
-              color: dark
-                  ? const Color(0xFF12B5A5).withOpacity(0.12)
-                  : const Color(0xFF8ED8C8).withOpacity(0.18),
-            ),
-          ),
           Positioned.fill(child: child),
         ],
       ),

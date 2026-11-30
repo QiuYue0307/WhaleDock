@@ -165,6 +165,22 @@ class _WaveCardState extends State<WaveCard>
                   ),
                 ),
               ),
+              // 不画鲸鲸时，右下角放回饭团：只表示余额多少，不带角色
+              if (!widget.showCharacter)
+                Positioned(
+                  right: 6,
+                  bottom: 4,
+                  child: SizedBox(
+                    width: 84,
+                    height: 62,
+                    child: CustomPaint(
+                      painter: _RiceBowlPainter(
+                        fill: widget.riceFill,
+                        dark: WhaleTheme.isDark,
+                      ),
+                    ),
+                  ),
+                ),
               // 右下角鲸鱼形象：可在不需要的角色卡里关掉
               if (widget.showCharacter)
               Positioned(
@@ -324,4 +340,48 @@ class _PopRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PopRingPainter old) => old.t != t;
+}
+
+/// 余额饭团：碗 + 饭量，替代原来的鲸鲸形象
+class _RiceBowlPainter extends CustomPainter {
+  final double fill;
+  final bool dark;
+  _RiceBowlPainter({required this.fill, required this.dark});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final bowl = Rect.fromLTWH(w * 0.1, h * 0.42, w * 0.8, h * 0.5);
+    final outline = Paint()
+      ..color = (dark ? Colors.white : Colors.black).withOpacity(0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2;
+    final path = Path()
+      ..moveTo(bowl.left, bowl.top)
+      ..lineTo(bowl.right, bowl.top)
+      ..quadraticBezierTo(bowl.right, bowl.bottom, bowl.center.dx, bowl.bottom)
+      ..quadraticBezierTo(bowl.left, bowl.bottom, bowl.left, bowl.top)
+      ..close();
+    canvas.drawPath(path, Paint()..color = (dark ? const Color(0xFF20283A) : Colors.white));
+    // 米饭：从碗底往上填
+    final hh = bowl.height * fill.clamp(0.0, 1.0);
+    canvas.save();
+    canvas.clipPath(path);
+    canvas.drawRect(
+      Rect.fromLTWH(bowl.left, bowl.bottom - hh, bowl.width, hh),
+      Paint()..color = const Color(0xFFF7F2E4),
+    );
+    canvas.restore();
+    canvas.drawPath(path, outline);
+    // 碗沿
+    canvas.drawLine(
+      Offset(bowl.left, bowl.top),
+      Offset(bowl.right, bowl.top),
+      outline,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RiceBowlPainter old) =>
+      old.fill != fill || old.dark != dark;
 }

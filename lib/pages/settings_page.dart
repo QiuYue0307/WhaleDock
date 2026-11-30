@@ -12,7 +12,6 @@ import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
 import 'about_page.dart';
 import 'api_key_help_page.dart';
-import 'workbench_settings_page.dart';
 import 'accounting_page.dart';
 import 'backup_page.dart';
 import 'diagnose_page.dart';
@@ -114,9 +113,6 @@ class _SettingsPageState extends State<SettingsPage>
   // 网络：代理地址（空 = 直连，跟随系统 VPN）
   String _proxy = '';
 
-  // 工作台设置：缩放比例与全屏方向
-  double _wbZoom = 0.75;
-  String _wbOrient = 'auto';
 
   /// 打开应用后自动启动 DSH（默认开）
   bool _autoStart = true;
@@ -198,8 +194,6 @@ class _SettingsPageState extends State<SettingsPage>
     setState(() {
       _accounts = accounts;
       _proxy = proxy;
-      _wbZoom = zoom;
-      _wbOrient = orient;
       _autoStart = autoStart;
       _orientation = orientation;
       _apiKey = key;
@@ -767,6 +761,102 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
+  /// 模型与路由：给 DSH 指定每个供应商用哪个模型
+  Widget _modelSection() => _Section(
+        title: '模型',
+        children: [
+          _SimpleRow(
+            icon: Icons.hub_outlined,
+            title: '模型与路由',
+            subtitle: '指定各供应商用哪个模型；改完需重启引擎',
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const ModelsPage())),
+          ),
+        ],
+      );
+
+  Future<void> _pickAppearance() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('明暗',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+            ),
+            for (final m in [
+              (WhaleThemeMode.system, '跟随系统'),
+              (WhaleThemeMode.light, '浅色'),
+              (WhaleThemeMode.dark, '深色'),
+            ])
+              ListTile(
+                dense: true,
+                leading: Icon(
+                  m.$1 == WhaleTheme.mode.value
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                  size: 20,
+                  color: WhaleColors.blue,
+                ),
+                title: Text(m.$2, style: const TextStyle(fontSize: 14)),
+                onTap: () async {
+                  WhaleTheme.mode.value = m.$1;
+                  await Store.setThemeMode(m.$1.name);
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                },
+              ),
+            const Divider(height: 1),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 10, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('强调色',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+            ),
+            Wrap(
+              spacing: 14,
+              runSpacing: 10,
+              children: [
+                for (final a in whaleAccents)
+                  GestureDetector(
+                    onTap: () async {
+                      WhaleTheme.accent.value = a;
+                      await Store.setThemeAccent(a.id);
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: a.color,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: a.id == WhaleTheme.accent.value.id
+                              ? WhaleColors.textPrimary
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _pickAccent() async {
     final picked = await showModalBottomSheet<WhaleAccent>(
       context: context,
@@ -856,21 +946,6 @@ class _SettingsPageState extends State<SettingsPage>
     if (mounted) setState(() {});
   }
 
-  Future<void> _openWorkbenchSettings() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const WorkbenchSettingsPage()),
-    );
-    if (!mounted) return;
-    // 返回后同步一次，副标题上的数值要跟着变
-    final zoom = await Store.workbenchZoom();
-    final orient = await Store.workbenchOrientation();
-    if (!mounted) return;
-    setState(() {
-      _wbZoom = zoom;
-      _wbOrient = orient;
-    });
-  }
-
   Future<void> _openExternal(String url) async {
     final ok = await launchUrl(
       Uri.parse(url),
@@ -885,8 +960,11 @@ class _SettingsPageState extends State<SettingsPage>
 
   @override
   Widget build(BuildContext context) {
-    final content = ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+    final content = SafeArea(
+      top: true,
+      bottom: false,
+      child: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
         const Text(
           '选项',
@@ -924,36 +1002,20 @@ class _SettingsPageState extends State<SettingsPage>
             onRemove: () => _removeAccount(_active - 1),
           ),
         const SizedBox(height: 16),
+        _modelSection(),
+        const SizedBox(height: 16),
         _Section(
           title: '外观',
           children: [
             _SimpleRow(
               icon: Icons.palette_outlined,
-              title: '主题颜色',
-              subtitle: WhaleTheme.accent.value.name,
-              onTap: _pickAccent,
-            ),
-            _SimpleRow(
-              icon: Icons.brightness_6_outlined,
-              title: '主题',
+              title: '外观与主题',
               subtitle: switch (WhaleTheme.mode.value) {
                 WhaleThemeMode.light => '浅色',
                 WhaleThemeMode.dark => '深色',
                 WhaleThemeMode.system => '跟随系统',
               },
-              onTap: _pickTheme,
-            ),
-            _SimpleRow(
-              icon: Icons.zoom_out_map,
-              title: '工作台设置',
-              subtitle:
-                  '页面缩放 ${(_wbZoom * 100).round()}% · '
-                  '${switch (_wbOrient) {
-                    'portrait' => '固定竖屏',
-                    'landscape' => '固定横屏',
-                    _ => '自动',
-                  }}',
-              onTap: _openWorkbenchSettings,
+              onTap: _pickAppearance,
             ),
           ],
         ),
@@ -1025,34 +1087,6 @@ class _SettingsPageState extends State<SettingsPage>
                 await Store.setScreenOrientation(v);
                 await _applyOrientationPublic();
               },
-            ),
-            _SimpleRow(
-              icon: Icons.pets_outlined,
-              title: '宠物',
-              subtitle: '首页浮动的小鲸鲸，点一下会说话',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const PetSettingsPage(),
-                ),
-              ),
-            ),
-            _SimpleRow(
-              icon: Icons.record_voice_over_outlined,
-              title: '语音',
-              subtitle: '朗读回复的音色与语速',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SpeechSettingsPage(),
-                ),
-              ),
-            ),
-            _SimpleRow(
-              icon: Icons.forum_outlined,
-              title: 'QQ 接入',
-              subtitle: '连接远程 OneBot（NapCat / LLBot）',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const QqSettingsPage()),
-              ),
             ),
             _SimpleRow(
               icon: Icons.auto_awesome_outlined,
@@ -1141,6 +1175,7 @@ class _SettingsPageState extends State<SettingsPage>
           ),
         ),
       ],
+      ),
     );
     return Stack(
       clipBehavior: Clip.none,
@@ -1191,25 +1226,31 @@ class _Section extends StatelessWidget {
               fontSize: 12,
               color: WhaleColors.textGrey,
               fontWeight: FontWeight.w600,
+              decoration: TextDecoration.none,
             ),
           ),
         ),
         if (allNav)
           LayoutBuilder(
             builder: (context, constraints) {
-              final w = (constraints.maxWidth - 8) / 2;
+              final full = constraints.maxWidth;
+              final half = (full - 8) / 2;
+              final single = children.length == 1;
+              final odd = children.length.isOdd;
               return Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final c in children)
+                  for (var i = 0; i < children.length; i++)
                     SizedBox(
-                      width: w,
+                      width: single || (odd && i == children.length - 1)
+                          ? full
+                          : half,
                       child: Material(
                         color: WhaleColors.surface,
                         borderRadius: BorderRadius.circular(12),
                         clipBehavior: Clip.antiAlias,
-                        child: c,
+                        child: children[i],
                       ),
                     ),
                 ],

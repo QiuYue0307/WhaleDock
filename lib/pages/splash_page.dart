@@ -155,7 +155,7 @@ class _SplashPageState extends State<SplashPage>
           scale: 0.9 + 0.1 * iconAnim.value,
           child: ClipOval(
             child: Image.asset(
-              'assets/pet2/head.png',
+              'assets/app_icon.png',
               width: landscape ? 132 : 148,
               height: landscape ? 132 : 148,
               filterQuality: FilterQuality.medium,
@@ -278,7 +278,7 @@ class _SplashPageState extends State<SplashPage>
                 child: Opacity(
                   opacity: textAnim.value,
                   child: Image.asset(
-                    'assets/pet2/idle.png',
+                    'assets/splash_jingjing.png',
                     height: constraints.maxHeight * 0.92,
                     fit: BoxFit.contain,
                   ),

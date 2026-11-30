@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/services.dart';
 
 import 'pages/home_shell.dart';
 import 'pages/onboarding_page.dart';
@@ -106,18 +107,51 @@ class _WhaleDockAppState extends State<WhaleDockApp>
         final mq = MediaQuery.of(context);
         final landscape = mq.size.width > mq.size.height;
         final content = child ?? const SizedBox.shrink();
+        // 横屏整屏按比例缩：布局、间距、字号一起缩，缩完不会全往一边挤
+        const scale = 0.6;
         final scaled = landscape
-            ? MediaQuery(
-                data: mq.copyWith(textScaler: const TextScaler.linear(0.6)),
-                child: content,
+            ? ClipRect(
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: mq.size.width / scale,
+                    height: mq.size.height / scale,
+                    child: MediaQuery(
+                      data: mq.copyWith(
+                        size: Size(
+                          mq.size.width / scale,
+                          mq.size.height / scale,
+                        ),
+                        padding: mq.padding / scale,
+                        viewInsets: mq.viewInsets / scale,
+                      ),
+                      child: DefaultTextStyle.merge(
+                        style: const TextStyle(
+                          decoration: TextDecoration.none,
+                        ),
+                        child: content,
+                      ),
+                    ),
+                  ),
+                ),
               )
-            : content;
+            : DefaultTextStyle.merge(
+                style: const TextStyle(decoration: TextDecoration.none),
+                child: content,
+              );
         // 挂件浮在整个应用之上，二级页面也能看到
-        return ValueListenableBuilder<bool>(
+        final overlayStyle = dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle,
+          child: ValueListenableBuilder<bool>(
           valueListenable: PetHost.visible,
           child: scaled,
           builder: (context, visible, child) =>
               visible ? PetHost(navKey: _navKey, child: child!) : child!,
+          ),
         );
       },
       title: '鲸坞',

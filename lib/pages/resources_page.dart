@@ -218,6 +218,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
         ]),
         const SizedBox(height: 10),
         Row(
+          mainAxisAlignment: MainAxisAlignment.end,
           children: [
             OutlinedButton.icon(
               onPressed: _testing ? null : () => _testAll(context),

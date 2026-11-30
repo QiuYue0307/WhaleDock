@@ -20,13 +20,11 @@ import '../widgets/app_background.dart';
 import '../widgets/wave_card.dart';
 import 'chat_page.dart';
 import 'harbor_page.dart';
-import 'dsh_page.dart';
 import 'pet_settings_page.dart';
 import '../widgets/pet_host.dart';
 import 'accounting_page.dart';
 import 'models_page.dart';
 import 'settings_page.dart';
-import 'workbench_page.dart';
 
 /// 主页外壳：顶部 DSH / 鲸坞 两页，左侧抽屉放余额、会话树与「选项」
 ///
@@ -445,8 +443,7 @@ class _HomeShellState extends State<HomeShell> {
       width: width,
       backgroundColor: WhaleColors.bg,
       child: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
+        child: Column(
             children: [
               _balanceCard(),
               Divider(height: 1, color: WhaleColors.divider),
@@ -508,10 +505,7 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
               _newChatRow(),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 420),
-                child: _sessionList(),
-              ),
+              Expanded(child: _sessionList()),
               Divider(height: 1, color: WhaleColors.divider),
               _drawerCards(),
               Padding(
@@ -535,7 +529,6 @@ class _HomeShellState extends State<HomeShell> {
               ),
               const SizedBox(height: WD.gap8),
             ],
-          ),
         ),
       ),
     );
@@ -959,14 +952,66 @@ class _HomeShellState extends State<HomeShell> {
           ),
           SizedBox(
             width: 96,
-            child: card(Icons.desktop_windows_outlined, '工作台', '网页版 DSH',
-                WhaleColors.blue, () {
-              _push(const WorkbenchPage());
-            }),
+            child: card(
+              Icons.vpn_key_outlined,
+              'API Key',
+              '填写或修改',
+              WhaleColors.blue,
+              _editApiKey,
+            ),
           ),
         ],
       ),
     );
+  }
+
+  /// 直接从侧栏修改 API Key，不再跳到模型路由页
+  Future<void> _editApiKey() async {
+    final current = await Store.apiKey();
+    final ctrl = TextEditingController(text: current);
+    if (!mounted) return;
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('API Key'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'DeepSeek 密钥，用于启动引擎与查询余额',
+              style: TextStyle(fontSize: 12, color: WhaleColors.textGrey),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              minLines: 1,
+              maxLines: 3,
+              decoration: const InputDecoration(hintText: 'sk-...'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (value == null || !mounted) return;
+    await Store.setApiKey(value);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(value.isEmpty ? '已清除 API Key' : 'API Key 已保存')),
+      );
   }
 
   Widget _drawerRow(IconData icon, String title, VoidCallback onTap) {

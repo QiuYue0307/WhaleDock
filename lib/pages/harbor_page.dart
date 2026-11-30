@@ -15,7 +15,6 @@ import '../version.dart';
 import 'about_page.dart';
 import 'accounting_page.dart';
 import 'diagnose_page.dart';
-import 'dsh_page.dart';
 import 'engine_params_page.dart';
 import 'logs_page.dart';
 import 'onboarding_page.dart';
@@ -34,7 +33,6 @@ import 'qq_settings_page.dart';
 import 'resources_page.dart';
 import 'speech_settings_page.dart';
 import 'storage_page.dart';
-import 'workbench_page.dart';
 
 /// 鲸坞页：附加服务的启动卡片 + 其他全部功能
 ///
@@ -120,12 +118,6 @@ class _HarborPageState extends State<HarborPage> {
         ),
       );
     }
-  }
-
-  Future<void> _openWorkbench() async {
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const WorkbenchPage()));
   }
 
   Future<void> _push(Widget page) async {
@@ -225,27 +217,6 @@ class _HarborPageState extends State<HarborPage> {
                 child: Column(
                   children: [
                     _row(
-                      Icons.settings_suggest_outlined,
-                      '引擎与运行环境',
-                      '部署、日志、端口与自检',
-                      () {
-                        _push(
-                          DshPage(
-                            runner: RealRunner(),
-                            onOpenWorkbench: _openWorkbench,
-                            onOpenResources: () => _push(
-                              ResourcesPage(
-                                onBack: () {
-                                  Navigator.of(context).pop();
-                                },
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    _divider(),
-                    _row(
                       Icons.extension_outlined,
                       '资源与插件',
                       '插件市场、已装插件、镜像',
@@ -256,13 +227,6 @@ class _HarborPageState extends State<HarborPage> {
                           },
                         ),
                       ),
-                    ),
-                    _divider(),
-                    _row(
-                      Icons.desktop_windows_outlined,
-                      '网页工作台',
-                      '内嵌 DSH 网页版',
-                      _openWorkbench,
                     ),
                     _divider(),
                     _row(
@@ -313,13 +277,6 @@ class _HarborPageState extends State<HarborPage> {
                         await _push(const QqSettingsPage());
                         await _loadPrefs();
                       },
-                    ),
-                    _divider(),
-                    _row(
-                      Icons.inventory_2_outlined,
-                      '存储与备份',
-                      '占用、清理、导入导出',
-                      () => _push(const StoragePage()),
                     ),
                     _divider(),
                     _row(
@@ -394,12 +351,6 @@ class _HarborPageState extends State<HarborPage> {
                       () => _push(const PhoneControlPage()),
                     ),
                     _divider(),
-                    _row(
-                      Icons.verified_user_outlined,
-                      '系统权限',
-                      '通知、电池、悬浮窗、自启动、无障碍',
-                      () => _push(const PermissionPage()),
-                    ),
                     _divider(),
                     _row(
                       Icons.subject_outlined,
@@ -536,8 +487,6 @@ class _HarborPageState extends State<HarborPage> {
               ],
             ),
           ),
-          if (running && m.webui)
-            TextButton(onPressed: _openWorkbench, child: const Text('打开')),
           FilledButton.tonal(
             onPressed: starting ? null : () => _toggle(m, running, remote),
             child: Text(remote ? '配置' : (running ? '停止' : '启动')),

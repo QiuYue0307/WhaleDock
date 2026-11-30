@@ -2471,7 +2471,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               children: [
                 IconButton(
                   tooltip: '添加附件',
-                  onPressed: canSend ? _attachMenu : null,
+                  onPressed: _attachMenu,
                   icon: Icon(
                     Icons.add_photo_alternate_outlined,
                     size: 22,
@@ -2480,7 +2480,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 ),
                 IconButton(
                   tooltip: '语音输入',
-                  onPressed: canSend && !_voiceBusy ? _voiceInput : null,
+                  onPressed: !_voiceBusy ? _voiceInput : null,
                   icon: Icon(
                     _voiceBusy ? Icons.mic : Icons.mic_none,
                     size: 22,
