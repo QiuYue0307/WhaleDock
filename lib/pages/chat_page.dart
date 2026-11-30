@@ -507,13 +507,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                 style: TextStyle(fontSize: WD.fontBody),
                               ),
                               subtitle: Text(
-                                sa.status,
+                                sa.running ? '运行中' : '已结束',
                                 style: TextStyle(
                                   fontSize: WD.fontAux,
                                   color: WhaleColors.textGrey,
                                 ),
                               ),
-                              onTap: () => _c.openSession(sa.sessionId),
+                              onTap: () => _c.openSession(sa.id),
                             ),
                           if (_c.subagents.isEmpty)
                             Text(

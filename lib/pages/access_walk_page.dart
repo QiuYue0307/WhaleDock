@@ -72,7 +72,6 @@ class _AccessWalkPageState extends State<AccessWalkPage>
       title: '自启动',
       why: '被系统清理后能自己恢复',
       effect: '系统清理进程后不会自动恢复，下次打开是完整的冷启动',
-      effect: '系统清理进程后不会自动恢复，下次打开是完整的冷启动',
     ),
     _Item(
       id: 'accessibility',

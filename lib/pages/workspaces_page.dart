@@ -173,7 +173,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
         final w = _items[i];
         return ListTile(
           dense: true,
-          leading: const Icon(Icons.folder_outlined, color: WhaleColors.blue),
+          leading: Icon(Icons.folder_outlined, color: WhaleColors.blue),
           title: Text(
             w.path.isEmpty ? w.id : w.path,
             maxLines: 1,
