@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:whaledock/chat/command_copy.dart';
 import 'package:whaledock/chat/protocol_parse.dart';
+import 'package:whaledock/theme/tokens.dart';
 import 'package:whaledock/widgets/composer_metrics.dart';
 
 void main() {
@@ -53,6 +54,6 @@ void main() {
   test('加号磁贴在 360dp 下不溢出', () {
     final w = plusTileWidth(360);
     expect(w, greaterThan(60));
-    expect(w * 4 + 12 * 3 + 12 * 2, closeTo(360, 0.01));
+    expect(w * 4 + WD.gap12 * 3 + WD.pagePadding * 2, closeTo(360, 0.01));
   });
 }
