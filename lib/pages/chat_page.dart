@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../chat/chat_controller.dart';
+import '../chat/error_kind.dart';
 import '../container/engine_service.dart';
 import '../service/manager.dart';
 import '../store.dart';
@@ -1743,16 +1744,41 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           borderRadius: BorderRadius.circular(WD.buttonRadius),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(Icons.error_outline, size: 18, color: WhaleColors.danger),
             const SizedBox(width: WD.gap8),
             Expanded(
-              child: Text(
-                err,
-                style: TextStyle(
-                  fontSize: WD.fontAux,
-                  color: WhaleColors.textGrey,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    classifyChatError(err).title,
+                    style: TextStyle(
+                      fontSize: WD.fontAux,
+                      fontWeight: FontWeight.w600,
+                      color: WhaleColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    classifyChatError(err).hint,
+                    style: TextStyle(
+                      fontSize: WD.fontAux,
+                      color: WhaleColors.textGrey,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    err,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: WhaleColors.textGrey.withOpacity(0.8),
+                    ),
+                  ),
+                ],
               ),
             ),
             TextButton(onPressed: _boot, child: const Text('重试')),

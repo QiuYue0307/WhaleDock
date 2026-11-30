@@ -31,6 +31,9 @@ class ChatBubble {
   /// 本地发送的图片（引擎回传的历史不带宽高信息，只展示本地这份）
   Uint8List? imageBytes;
 
+  /// 本地消息的 requestId：引擎回显时按它核销，避免按文本猜
+  String requestId;
+
   /// 思考过程：默认折叠，点开才看
   String reasoning;
 
@@ -46,6 +49,7 @@ class ChatBubble {
     this.detail = '',
     this.imageBytes,
     this.reasoning = '',
+    this.requestId = '',
   });
 }
 
@@ -924,6 +928,22 @@ class ChatController extends ChangeNotifier {
     final source = data['source'];
     final kind = source is Map ? source['kind']?.toString() : '';
     if (kind == 'time-context' || kind == 'system') return;
+    // 引擎会原样带回 rpcId：优先按它核销本地乐观气泡
+    final rpc = source is Map ? (source['rpcId']?.toString() ?? '') : '';
+    if (rpc.isNotEmpty) {
+      final idx = bubbles.indexWhere(
+        (b) => b.role == BubbleRole.user && b.requestId == rpc,
+      );
+      if (idx >= 0) {
+        final text = partsText(data['content']);
+        if (text.isNotEmpty && bubbles[idx].text.trim() != text.trim()) {
+          bubbles[idx].text = text;
+        }
+        _pendingSends.remove(text.trim());
+        _notify();
+        return;
+      }
+    }
     final text = partsText(data['content']);
     final hasImage =
         (data['content'] is List) &&
@@ -1120,6 +1140,7 @@ class ChatController extends ChangeNotifier {
       if (fileReceipt.isNotEmpty) {'type': 'file', 'receiptId': fileReceipt},
     ];
     // 引擎正在跑这一轮时用 steer 插话：直接进下一步，不排队等整轮结束
+    final requestId = 'wd-${DateTime.now().microsecondsSinceEpoch}';
     final mode = (_sending && !queueWhileBusy) ? 'steer' : 'queue';
     _sending = true;
     error = '';
@@ -1133,6 +1154,7 @@ class ChatController extends ChangeNotifier {
         role: BubbleRole.user,
         text: localText,
         imageBytes: image?.bytes,
+        requestId: requestId,
       ),
     );
     _setStatus(
@@ -1141,7 +1163,7 @@ class ChatController extends ChangeNotifier {
     try {
       await _conn!.call('session/prompt', {
         'request': {
-          'requestId': 'wd-${DateTime.now().microsecondsSinceEpoch}',
+          'requestId': requestId,
           'sessionId': sessionId,
           'mode': mode,
           'content': content,
