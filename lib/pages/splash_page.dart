@@ -278,8 +278,8 @@ class _SplashPageState extends State<SplashPage>
                 child: Opacity(
                   opacity: textAnim.value,
                   child: Image.asset(
-                    'assets/splash_jingjing.png',
-                    height: constraints.maxHeight * 0.96,
+                    'assets/pet2/idle.png',
+                    height: constraints.maxHeight * 0.92,
                     fit: BoxFit.contain,
                   ),
                 ),

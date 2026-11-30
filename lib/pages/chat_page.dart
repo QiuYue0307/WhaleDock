@@ -649,9 +649,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         BubbleRole.user => '用户',
         BubbleRole.assistant => '鲸鲸',
         BubbleRole.tool => '工具',
-        _ => '',
       };
-      if (role.isEmpty) continue;
       md.writeln('## $role\n');
       if (b.reasoning.isNotEmpty) {
         md.writeln('<details>\n<summary>思考过程</summary>\n');
