@@ -87,7 +87,7 @@ class MainActivity : FlutterActivity() {
                 val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
                 val rel = docId?.substringAfter(':', "") ?: ""
                 val root = android.os.Environment.getExternalStorageDirectory().absolutePath
-                pending.success(if (rel.isEmpty) root else "$root/$rel")
+                pending.success(if (rel.isEmpty()) root else "$root/$rel")
             } catch (e: Throwable) {
                 pending.error("pickDirectory", e.message, null)
             }
