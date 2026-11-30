@@ -20,6 +20,7 @@ import 'onboarding_page.dart';
 import 'help_page.dart';
 import 'jobs_page.dart';
 import 'schedules_page.dart';
+import 'share_page.dart';
 import 'workspace_files_page.dart';
 import 'permission_page.dart';
 import 'pet_settings_page.dart';
@@ -316,6 +317,13 @@ class _HarborPageState extends State<HarborPage> {
                       '存储与备份',
                       '占用、清理、导入导出',
                       () => _push(const StoragePage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.ios_share,
+                      '分享对话',
+                      '把当前会话发布成只读链接',
+                      () => _push(const SharePage()),
                     ),
                     _divider(),
                     _row(
