@@ -295,6 +295,7 @@ def add_internet_permission():
             '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n'
             '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n'
             '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>\n'
+            '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>\n'
             '    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
             '    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>\n'
             '    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n'
@@ -369,7 +370,12 @@ def add_internet_permission():
                 '        android:name=".DshEngineService"\n'
                 '        android:exported="false"\n'
                 '        android:process=":engine"\n'
-                '        android:foregroundServiceType="dataSync" />\n'
+                '        android:foregroundServiceType="specialUse"\n'
+                '        android:stopWithTask="false">\n'
+                '        <property\n'
+                '            android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"\n'
+                '            android:value="Runs the local DSH engine for this app" />\n'
+                '    </service>\n'
                 '</application>',
                 1,
             )

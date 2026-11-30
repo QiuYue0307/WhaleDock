@@ -2134,6 +2134,18 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   Widget _dockBar() {
     final chips = <Widget>[];
+    final usedTokens = _c.inputTokens + _c.outputTokens;
+    if (usedTokens > 60000) {
+      chips.add(
+        _dockChip(
+          Icons.memory,
+          '上下文较长 · 新开对话',
+          () async {
+            await _c.newSession();
+          },
+        ),
+      );
+    }
     if (_c.planMode) {
       chips.add(_dockChip(Icons.lightbulb_outline, '计划模式', null));
     }

@@ -155,7 +155,7 @@ class _SplashPageState extends State<SplashPage>
           scale: 0.9 + 0.1 * iconAnim.value,
           child: ClipOval(
             child: Image.asset(
-              'assets/app_icon.png',
+              'assets/pet2/head.png',
               width: landscape ? 132 : 148,
               height: landscape ? 132 : 148,
               filterQuality: FilterQuality.medium,

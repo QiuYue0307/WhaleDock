@@ -37,6 +37,8 @@ class DshEngineService : Service() {
         @Volatile
         private var process: Process? = null
 
+        private var wakeLock: android.os.PowerManager.WakeLock? = null
+
         @Volatile
         private var stopping = false
 
@@ -88,6 +90,7 @@ class DshEngineService : Service() {
             else -> {
                 startForegroundCompat()
                 startEngineIfNeeded()
+                acquireWake()
                 START_STICKY
             }
         }
@@ -105,7 +108,7 @@ class DshEngineService : Service() {
         }
         val notification = buildNotification("引擎启动中")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFY_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            startForeground(NOTIFY_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFY_ID, notification)
         }
@@ -309,12 +312,34 @@ class DshEngineService : Service() {
         marker("webui_url", "")
         marker("webui_port", "")
         runCatching { File(stateDir(), "dsh.pid").delete() }
+        releaseWake()
         stopForegroundCompat()
         stopSelf()
     }
 
+    private fun acquireWake() {
+        runCatching {
+            if (wakeLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            wakeLock = pm.newWakeLock(
+                android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                "whaledock:engine"
+            ).apply {
+                setReferenceCounted(false)
+                // 12 小时上限，避免异常情况下一直占着
+                acquire(12 * 60 * 60 * 1000L)
+            }
+        }
+    }
+
+    private fun releaseWake() {
+        runCatching { wakeLock?.release() }
+        wakeLock = null
+    }
+
     override fun onDestroy() {
         // Service 被系统回收时不主动杀引擎：下次拉起会接管它（START_STICKY）
+        releaseWake()
         super.onDestroy()
     }
 
