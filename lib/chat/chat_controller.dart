@@ -8,6 +8,7 @@ import 'chat_parse.dart';
 import 'chat_reducer.dart';
 import 'session_titles.dart';
 import 'command_copy.dart';
+import '../pet/pet_mood.dart';
 import 'dsh_connection.dart';
 import '../util/file_attach.dart';
 import '../util/image_attach.dart';
@@ -700,6 +701,7 @@ class ChatController extends ChangeNotifier {
       final r = req is Map<String, dynamic> ? req : const <String, dynamic>{};
       final display = r['displayReason'];
       final zh = display is Map ? display['zh']?.toString() : null;
+      PetMoodBus.send(PetSignal.waitingApproval);
       pendingApproval = PendingApproval(
         eventId: frame['eventId']?.toString() ?? '',
         toolName: r['toolName']?.toString() ?? '工具',
@@ -714,6 +716,7 @@ class ChatController extends ChangeNotifier {
         frame['event']?.toString() == 'user-questions/request') {
       final req = frame['request'];
       final r = req is Map<String, dynamic> ? req : const <String, dynamic>{};
+      PetMoodBus.send(PetSignal.waitingQuestion);
       final raw = (r['questions'] as List?) ?? const [];
       final list = <ChatQuestion>[];
       for (final q in raw) {
@@ -904,6 +907,7 @@ class ChatController extends ChangeNotifier {
       return;
     }
     if (type == 'end') {
+      PetMoodBus.send(PetSignal.turnEnd);
       final live = _find(_liveId);
       if (live != null) live.streaming = false;
       _liveId = '';
@@ -1022,6 +1026,7 @@ class ChatController extends ChangeNotifier {
     final name = (data['name'] ?? data['toolName'] ?? data['tool'] ?? '工具')
         .toString();
     if (!isResult) {
+      PetMoodBus.send(PetSignal.toolStart);
       _toolsThisTurn++;
       bubbles.add(
         ChatBubble(
@@ -1051,6 +1056,7 @@ class ChatController extends ChangeNotifier {
   }
 
   void _onTurnEnd(Map<String, dynamic> data) {
+    PetMoodBus.send(PetSignal.turnEnd);
     _setStatus('');
     _sending = false;
     if (_toolsThisTurn > 0) {
@@ -1121,6 +1127,7 @@ class ChatController extends ChangeNotifier {
       if (fileReceipt.isNotEmpty) {'type': 'file', 'receiptId': fileReceipt},
     ];
     // 引擎正在跑这一轮时用 steer 插话：直接进下一步，不排队等整轮结束
+    PetMoodBus.send(PetSignal.turnStart);
     final requestId = 'wd-${DateTime.now().microsecondsSinceEpoch}';
     final mode = (_sending && !queueWhileBusy) ? 'steer' : 'queue';
     _sending = true;

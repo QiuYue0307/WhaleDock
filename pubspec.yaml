@@ -26,6 +26,7 @@ flutter:
     # 用目录声明，避免本地干净 clone 因缺少 CI 生成的前缀清单而构建失败
     # （prefix-symlinks.txt / prefix-modes.txt 由 tools/build_prefix.py 产出）
     - assets/
+    - assets/pet2/
     - assets/icons/
     - assets/scripts/
     - assets/services/

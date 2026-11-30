@@ -1,0 +1,161 @@
+{
+ "schema": 1,
+ "id": "whale-captain",
+ "name": "鲸鲸·船长",
+ "author": "鲸坞",
+ "license": "鲸坞自有素材",
+ "pixelArt": false,
+ "scale": 1,
+ "canvas": {
+  "w": 384,
+  "h": 576
+ },
+ "anchor": {
+  "x": 192,
+  "baseline": 560
+ },
+ "animations": {
+  "idle": {
+   "files": [
+    "idle.png",
+    "breath_1.png",
+    "idle.png",
+    "blink_1.png",
+    "blink_2.png",
+    "idle.png",
+    "breath_2.png"
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "ms": 1600
+    },
+    {
+     "i": 1,
+     "ms": 900
+    },
+    {
+     "i": 2,
+     "ms": 500
+    },
+    {
+     "i": 3,
+     "ms": 120
+    },
+    {
+     "i": 4,
+     "ms": 140
+    },
+    {
+     "i": 5,
+     "ms": 700
+    },
+    {
+     "i": 6,
+     "ms": 900
+    }
+   ],
+   "loop": true
+  },
+  "thinking": {
+   "files": [
+    "thinking.png"
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "ms": 400
+    }
+   ],
+   "loop": true
+  },
+  "working": {
+   "files": [
+    "working.png"
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "ms": 400
+    }
+   ],
+   "loop": true
+  },
+  "attention": {
+   "files": [
+    "attention.png"
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "ms": 400
+    }
+   ],
+   "loop": true
+  },
+  "notice": {
+   "files": [
+    "notice.png"
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "ms": 400
+    }
+   ],
+   "loop": true
+  },
+  "error": {
+   "files": [
+    "error.png"
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "ms": 400
+    }
+   ],
+   "loop": true
+  },
+  "bonus": {
+   "files": [
+    "bonus_1.png",
+    "bonus_2.png",
+    "bonus_3.png",
+    "bonus_4.png"
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "ms": 200
+    },
+    {
+     "i": 1,
+     "ms": 260
+    },
+    {
+     "i": 2,
+     "ms": 260
+    },
+    {
+     "i": 3,
+     "ms": 1000
+    }
+   ],
+   "loop": false
+  }
+ },
+ "states": {
+  "idle": "idle",
+  "thinking": "thinking",
+  "working": "working",
+  "attention": "attention",
+  "notice": "notice",
+  "error": "error"
+ },
+ "bonus": {
+  "animations": [
+   "bonus"
+  ]
+ }
+}

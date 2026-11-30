@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'pet_mood.dart';
 import 'pet_sound.dart';
+import 'pet_sprite.dart';
 
 /// 首页右下角浮动的鲸鲸
 ///
@@ -274,26 +276,9 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
           final scale = _breathScale.value * _popScale.value;
           return Transform.scale(scale: scale, child: child);
         },
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(widget.size * 0.3),
-          child: Image.asset(
-            'assets/whale.png',
-            width: widget.size,
-            height: widget.size,
-            fit: BoxFit.cover,
-            // 素材缺失时给个浅色占位：首页糊一块红屏比没有宠物更糟
-            errorBuilder: (context, error, stackTrace) => Container(
-              width: widget.size,
-              height: widget.size,
-              color: const Color(0xFFE8EEFF),
-              alignment: Alignment.center,
-              child: Icon(
-                Icons.pets,
-                size: widget.size * 0.45,
-                color: const Color(0xFF9AA6C4),
-              ),
-            ),
-          ),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: PetSprite(height: widget.size * 1.45),
         ),
       ),
     );
