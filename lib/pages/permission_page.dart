@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../widgets/permission_section.dart';
+import 'access_walk_page.dart';
 
 /// 权限与后台：与首次引导共用同一个权限组件，流程完全一致
 ///
@@ -27,6 +28,16 @@ class PermissionPage extends StatelessWidget {
           Text(
             '只申请实际用到的权限；点按某一项时才会向系统申请',
             style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+          ),
+          const SizedBox(height: WD.gap12),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    AccessWalkPage(onDone: () => Navigator.of(context).pop()),
+              ),
+            ),
+            child: const Text('逐项设置权限'),
           ),
           const SizedBox(height: WD.gap12),
           const PermissionSection(),

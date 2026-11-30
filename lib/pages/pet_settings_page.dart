@@ -25,6 +25,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
   double _size = 72;
   bool _quiet = false;
   bool _outside = false;
+  String _alias = '老大';
   bool _loaded = false;
 
   @override
@@ -38,6 +39,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
     final size = await Store.petSize();
     final quiet = await Store.petQuiet();
     final outside = await Store.petOverlay();
+    final alias = await Store.userAlias();
     if (!mounted) return;
     setState(() {
       _enabled = enabled;
@@ -45,6 +47,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
       _size = size.clamp(_minSize, _maxSize).toDouble();
       _quiet = quiet;
       _outside = outside;
+      _alias = alias;
       _loaded = true;
     });
   }
@@ -52,6 +55,35 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
   Future<void> _setEnabled(bool value) async {
     setState(() => _enabled = value);
     await Store.setPetEnabled(value);
+  }
+
+  Future<void> _editAlias() async {
+    final ctrl = TextEditingController(text: _alias);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('对你的称呼'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '例如：老大'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (v == null || !mounted) return;
+    await Store.setUserAlias(v);
+    final saved = await Store.userAlias();
+    if (mounted) setState(() => _alias = saved);
   }
 
   Future<void> _setOutside(bool v) async {
@@ -141,6 +173,30 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
                           color: WhaleColors.textGrey,
                         ),
                       ),
+                    ),
+                    ListTile(
+                      contentPadding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+                      leading: Icon(
+                        Icons.record_voice_over_outlined,
+                        size: 20,
+                        color: WhaleColors.blue,
+                      ),
+                      title: const Text(
+                        '对你的称呼',
+                        style: TextStyle(fontSize: 14),
+                      ),
+                      subtitle: Text(
+                        '播报和台词里怎么叫你，默认「老大」',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
+                      trailing: Text(
+                        _alias,
+                        style: TextStyle(fontSize: 13, color: WhaleColors.blue),
+                      ),
+                      onTap: _editAlias,
                     ),
                     SwitchListTile(
                       value: _quiet,

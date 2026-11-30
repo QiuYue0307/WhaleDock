@@ -11,6 +11,11 @@ import '../theme.dart';
 /// 安静模式都由父级读 Store 后当参数传进来——组件不碰存储，就不需要知道设置
 /// 页长什么样，挪到别的页面也能直接用。
 class PetOverlay extends StatefulWidget {
+  /// 外部播报：设置一句话后挂件冒气泡，几秒后自动收起
+  static final ValueNotifier<String?> broadcast = ValueNotifier<String?>(null);
+
+  static void say(String text) => broadcast.value = text;
+
   /// 宠物显示边长（逻辑像素），建议 56~120
   final double size;
 
@@ -70,6 +75,7 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    PetOverlay.broadcast.addListener(_onBroadcast);
     _breath = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -114,8 +120,25 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
     if (widget.quiet && !oldWidget.quiet) _dismissBubble();
   }
 
+  /// 外部播报：直接复用气泡，忽略安静模式（播报是信息，不是闲聊）
+  void _onBroadcast() {
+    final text = PetOverlay.broadcast.value;
+    if (text == null || text.isEmpty) return;
+    PetOverlay.broadcast.value = null;
+    if (!mounted) return;
+    _hideTimer?.cancel();
+    setState(() {
+      _line = text;
+      _bubbleVisible = true;
+    });
+    _hideTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _bubbleVisible = false);
+    });
+  }
+
   @override
   void dispose() {
+    PetOverlay.broadcast.removeListener(_onBroadcast);
     _hideTimer?.cancel();
     _breath.dispose();
     _pop.dispose();

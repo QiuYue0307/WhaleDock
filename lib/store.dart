@@ -190,6 +190,12 @@ class Store {
   static Future<void> setAutoStartFails(int v) async =>
       (await _prefs()).setInt('auto_start_fails', v.clamp(0, 99));
 
+  /// 鲸鲸对用户的称呼，默认「老大」
+  static Future<String> userAlias() async =>
+      (await _prefs()).getString('user_alias') ?? '老大';
+  static Future<void> setUserAlias(String v) async =>
+      (await _prefs()).setString('user_alias', v.trim().isEmpty ? '老大' : v.trim());
+
   /// 强调色 id（见 theme.dart 的 whaleAccents）
   static Future<String> themeAccent() async =>
       (await _prefs()).getString('theme_accent') ?? 'blue';

@@ -127,6 +127,23 @@ class PermissionSectionState extends State<PermissionSection>
           style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
         ),
       ),
+      _divider(),
+      ListTile(
+        dense: true,
+        leading: Icon(Icons.restart_alt, size: 20, color: WhaleColors.blue),
+        title: Text('自启动', style: TextStyle(fontSize: WD.fontBody)),
+        subtitle: Text(
+          '厂商 ROM 的自启动管理，入口在应用信息里',
+          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        ),
+        trailing: Icon(
+          Icons.chevron_right,
+          size: 18,
+          color: WhaleColors.textGrey,
+        ),
+        onTap: Perm.openAppSettings,
+      ),
+      _divider(),
       ListTile(
         dense: true,
         leading: Icon(

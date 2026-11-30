@@ -10,6 +10,7 @@ import '../container/engine_service.dart';
 import '../service/manager.dart';
 import '../store.dart';
 import '../speech/tts.dart';
+import '../pet/pet_broadcast.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../util/file_attach.dart';
@@ -60,6 +61,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   bool _voiceBusy = false;
 
   String _savedSession = '';
+  DateTime? _turnStarted;
+  bool _lastSending = false;
+  bool _lastBusy = false;
+  bool _lastError = false;
 
   /// 「朗读回复」开关（选项 › 语音）：开着时新回复落地就念
   bool _autoRead = false;
@@ -137,6 +142,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   void _onChange() {
     if (!mounted) return;
+    _petBroadcast();
     setState(() {});
     if (_c.sessionId.isNotEmpty && _c.sessionId != _savedSession) {
       _savedSession = _c.sessionId;
@@ -162,6 +168,34 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   /// 新回复落地且开了朗读时，自动念出来（只念一次，流式中不念）
+  /// 挂件播报：开始/结束/等确认/出错各说一句
+  void _petBroadcast() {
+    final busy = _c.pendingApproval != null || _c.pendingQuestion != null;
+    if (busy && !_lastBusy) {
+      if (_c.pendingApproval != null) {
+        PetBroadcast.review();
+      } else {
+        PetBroadcast.question();
+      }
+    }
+    _lastBusy = busy;
+    if (_lastSending && !_c.sending) {
+      final started = _turnStarted;
+      var secs = 0;
+      if (started != null) {
+        secs = DateTime.now().difference(started).inSeconds;
+      }
+      final tokens = _c.inputTokens + _c.outputTokens;
+      if (secs > 0 || tokens > 0) {
+        PetBroadcast.done(tokens: tokens, seconds: secs);
+      }
+    }
+    _lastSending = _c.sending;
+    final hasError = _c.error.isNotEmpty;
+    if (hasError && !_lastError) PetBroadcast.failed();
+    _lastError = hasError;
+  }
+
   void _maybeAutoRead() {
     if (!_autoRead) return;
     if (_c.bubbles.isEmpty) return;
@@ -829,6 +863,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _pendingImage = null;
       _pendingFile = null;
     });
+    _turnStarted = DateTime.now();
+    PetBroadcast.start();
     _c.send(text, image: image, file: file, queueWhileBusy: queue);
   }
 

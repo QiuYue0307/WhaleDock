@@ -10,6 +10,7 @@ import 'container/engine_service.dart';
 import 'container/runtime_env.dart';
 import 'store.dart';
 import 'theme.dart';
+import 'widgets/pet_host.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -100,11 +101,15 @@ class _WhaleDockAppState extends State<WhaleDockApp>
       builder: (context, child) {
         final mq = MediaQuery.of(context);
         final landscape = mq.size.width > mq.size.height;
-        if (!landscape) return child ?? const SizedBox.shrink();
-        return MediaQuery(
-          data: mq.copyWith(textScaler: const TextScaler.linear(0.92)),
-          child: child ?? const SizedBox.shrink(),
-        );
+        final content = child ?? const SizedBox.shrink();
+        final scaled = landscape
+            ? MediaQuery(
+                data: mq.copyWith(textScaler: const TextScaler.linear(0.92)),
+                child: content,
+              )
+            : content;
+        // 挂件浮在整个应用之上，二级页面也能看到
+        return PetHost(navKey: _navKey, child: scaled);
       },
       title: '鲸坞',
       debugShowCheckedModeBanner: false,

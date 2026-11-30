@@ -14,7 +14,6 @@ import '../util/overlay_pet.dart';
 import '../util/phone_bridge.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
-import '../pet/pet_view.dart';
 import '../widgets/whale_quips.dart';
 import '../widgets/app_background.dart';
 import '../widgets/wave_card.dart';
@@ -334,16 +333,6 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   ],
                 ),
-                if (_petOn && _petHiddenUntil == null && _tab == 0)
-                  Positioned(
-                    right: 12,
-                    bottom: 8,
-                    child: PetOverlay(
-                      size: _petSize,
-                      quiet: _petQuiet,
-                      onLongPress: _petMenu,
-                    ),
-                  ),
               ],
             ),
           ),

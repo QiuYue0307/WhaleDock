@@ -720,9 +720,10 @@ class _SettingsPageState extends State<SettingsPage>
   Widget _accountCompact() {
     final hasAcct = _accounts.isNotEmpty;
     final acct = hasAcct ? _accounts[_active > 0 ? _active - 1 : 0] : null;
+    final bal = _balance;
     final balanceText = _poked
         ? '¥0.00'
-        : (_balance.isEmpty ? '点按查询' : '¥$_balance');
+        : (bal == null ? '点按查询' : '¥${bal.total}');
     return _Section(
       title: '账户与余额',
       children: [
