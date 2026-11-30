@@ -11,6 +11,7 @@ import '../model/provider_balance.dart';
 import '../service/manager.dart';
 import '../store.dart';
 import '../util/overlay_pet.dart';
+import '../util/phone_bridge.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../pet/pet_view.dart';
@@ -64,6 +65,7 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _restoreOverlay();
+    _restorePhoneBridge();
     _tree.addListener(_onTree);
     _loadBalance();
     _loadPet();
@@ -261,6 +263,12 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   /// 上次开着应用外显示就静默拉起；没有权限时保持关闭，等用户手动开启
+  /// 上次允许引擎调用手机操控就静默恢复桥；无障碍被关掉则跳过
+  Future<void> _restorePhoneBridge() async {
+    if (!await Store.phoneBridge()) return;
+    await PhoneBridge.start();
+  }
+
   Future<void> _restoreOverlay() async {
     if (!await Store.petOverlay()) return;
     if (!await OverlayPet.isGranted()) return;

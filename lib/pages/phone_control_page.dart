@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import '../theme/tokens.dart';
+import '../store.dart';
+import '../util/phone_bridge.dart';
 import '../util/phone_control.dart';
 
 /// 手机操控：开启无障碍服务后，引擎可以读屏并执行点按、滑动、返回
@@ -20,6 +22,7 @@ class _PhoneControlPageState extends State<PhoneControlPage>
   bool _ready = false;
   String _screen = '';
   bool _busy = false;
+  bool _bridge = false;
 
   @override
   void initState() {
@@ -41,8 +44,35 @@ class _PhoneControlPageState extends State<PhoneControlPage>
 
   Future<void> _refresh() async {
     final ready = await PhoneControl.ready();
+    final bridge = await Store.phoneBridge();
     if (!mounted) return;
-    setState(() => _ready = ready);
+    setState(() {
+      _ready = ready;
+      _bridge = bridge && PhoneBridge.running;
+    });
+  }
+
+  Future<void> _setBridge(bool on) async {
+    if (on) {
+      final ok = await PhoneBridge.start();
+      if (!mounted) return;
+      if (!ok) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('桥启动失败，请确认无障碍服务已开启')));
+        return;
+      }
+      await Store.setPhoneBridge(true);
+      setState(() => _bridge = true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已允许引擎调用；重启引擎后工具才会加载')));
+    } else {
+      await PhoneBridge.stop();
+      await Store.setPhoneBridge(false);
+      if (mounted) setState(() => _bridge = false);
+    }
   }
 
   Future<void> _readScreen() async {
@@ -72,6 +102,40 @@ class _PhoneControlPageState extends State<PhoneControlPage>
             ),
             children: [
               _statusCard(),
+              const SizedBox(height: WD.gap12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: WhaleColors.surface,
+                  borderRadius: BorderRadius.circular(WD.cardRadius),
+                ),
+                child: SwitchListTile(
+                  value: _bridge,
+                  onChanged: _ready ? _setBridge : null,
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(
+                    Icons.link,
+                    size: 20,
+                    color: WhaleColors.blue,
+                  ),
+                  title: Text(
+                    '允许引擎调用手机操控',
+                    style: TextStyle(fontSize: WD.fontBody),
+                  ),
+                  subtitle: Text(
+                    _bridge
+                        ? '桥已开启；引擎重启后 AI 可以使用读屏与点按工具'
+                        : '开启后 AI 能读屏并执行点按、滑动、输入；随时可关',
+                    style: TextStyle(
+                      fontSize: WD.fontAux,
+                      color: WhaleColors.textGrey,
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(height: WD.gap16),
               Text(
                 '能做什么',

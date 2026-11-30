@@ -187,6 +187,11 @@ jobs:
           ls -lh "$PTY/pty.node" \
              "$RT/node_modules/node-addon-require-builtin/build/napi/napi-v9-android-arm64/require_builtin.node" \
              "$NSA/bin/system.node"
+          # 手机操控工具插件：随运行时分发，profile 补丁加载它
+          mkdir -p "$RT/node_modules/@whaledock"
+          rm -rf "$RT/node_modules/@whaledock/tool-phone"
+          cp -r assets/phone-plugin "$RT/node_modules/@whaledock/tool-phone"
+          ls "$RT/node_modules/@whaledock/tool-phone/lib/index.js"
           bash tools/pack_runtime.sh "$RT/node_modules" build/rtpkg 0.2.2-rc.5 base
           cp build/rtpkg/runtime-0.2.2-rc.5.tar.zst android/app/src/main/assets/
           # 完整性清单：把随包运行时的哈希写进代码，设备侧装完对账。

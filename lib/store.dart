@@ -154,6 +154,12 @@ class Store {
   static Future<void> setPetQuiet(bool v) async =>
       (await _prefs()).setBool('pet_quiet', v);
 
+  /// 是否允许引擎调用手机操控（桥与工具插件）
+  static Future<bool> phoneBridge() async =>
+      (await _prefs()).getBool('phone_bridge') ?? false;
+  static Future<void> setPhoneBridge(bool v) async =>
+      (await _prefs()).setBool('phone_bridge', v);
+
   /// 宠物是否在应用外显示（桌面悬浮）
   static Future<bool> petOverlay() async =>
       (await _prefs()).getBool('pet_overlay') ?? false;

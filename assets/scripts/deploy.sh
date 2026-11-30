@@ -51,7 +51,29 @@ else
   say "尚未配置 API Key，跳过（可在设置里补）"
 fi
 
-say "[4/4] 记录状态"
+say "[4/5] 挂载手机操控工具"
+# 插件随运行时分发；profile 的补丁层负责把它加载进引擎。
+# 只用 id 判断是否写过，重复部署不会叠加。
+PATCH_FILE="$HOME_DIR/.dsh/profiles/web/cordis.patch.yml"
+if [ -f "$PATCH_FILE" ] || mkdir -p "$HOME_DIR/.dsh/profiles/web"; then
+  if ! grep -q "whaledock-phone" "$PATCH_FILE" 2>/dev/null; then
+    if [ ! -s "$PATCH_FILE" ]; then
+      printf '# Your patch layer for this dsh profile.\n' > "$PATCH_FILE"
+    fi
+    # 空数组 [] 不能直接接列表项：先去掉空数组那一行
+    if grep -qx '\[\]' "$PATCH_FILE" 2>/dev/null; then
+      sed -i 's/^\[\]$//' "$PATCH_FILE"
+    fi
+    printf -- '- id: whaledock-phone\n  name: "@whaledock/tool-phone"\n' >> "$PATCH_FILE"
+    say "已挂载手机操控工具"
+  else
+    say "手机操控工具已挂载"
+  fi
+else
+  say "profile 目录不可写，跳过手机操控工具挂载"
+fi
+
+say "[5/5] 记录状态"
 echo "done" > "$STATE_DIR/deploy_state"
 echo "$VER" > "$STATE_DIR/dsh_version"
 say "部署完成"

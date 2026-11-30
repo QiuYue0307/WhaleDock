@@ -1,0 +1,17 @@
+{
+  "name": "@whaledock/tool-phone",
+  "version": "1.0.0",
+  "description": "Phone control tools: read the screen and perform taps, swipes and typing through the WhaleDock accessibility bridge",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "license": "AGPL-3.0",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+  }
+}
