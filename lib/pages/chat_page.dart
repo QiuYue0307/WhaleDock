@@ -1492,9 +1492,14 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           minimumSize: const Size(0, 32),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        child: Text(
-          _c.currentModelLabel,
-          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.blue),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 110),
+          child: Text(
+            _c.currentModelLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.blue),
+          ),
         ),
       ),
     PopupMenuButton<String>(

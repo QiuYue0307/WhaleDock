@@ -162,9 +162,19 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
     }
     if (_items.isEmpty) {
       return Center(
-        child: Text(
-          '还没有工作区，点右上角添加目录',
-          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.work_outline, size: 28, color: WhaleColors.textGrey),
+            const SizedBox(height: WD.gap8),
+            Text(
+              '还没有工作区，点右上角添加目录',
+              style: TextStyle(
+                fontSize: WD.fontAux,
+                color: WhaleColors.textGrey,
+              ),
+            ),
+          ],
         ),
       );
     }

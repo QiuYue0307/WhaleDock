@@ -89,6 +89,8 @@ class FadeSlideTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    // 系统关闭动画时直接切换，遵守无障碍设置
+    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return child;
     final curved = CurvedAnimation(
       parent: animation,
       curve: Curves.easeOutCubic,

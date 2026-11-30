@@ -279,9 +279,23 @@ class _JobsPageState extends State<JobsPage> {
     }
     if (_jobs.isEmpty) {
       return Center(
-        child: Text(
-          '没有后台任务',
-          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.task_alt_outlined,
+              size: 28,
+              color: WhaleColors.textGrey,
+            ),
+            const SizedBox(height: WD.gap8),
+            Text(
+              '没有后台任务',
+              style: TextStyle(
+                fontSize: WD.fontAux,
+                color: WhaleColors.textGrey,
+              ),
+            ),
+          ],
         ),
       );
     }
