@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 import 'chat_parse.dart';
+import 'chat_reducer.dart';
+import 'session_titles.dart';
 import 'command_copy.dart';
 import 'dsh_connection.dart';
 import '../util/file_attach.dart';
@@ -925,31 +927,25 @@ class ChatController extends ChangeNotifier {
 
   /// 用户消息：只认真正的用户输入，跳过引擎注入的时间上下文
   void _addUser(Map<String, dynamic> data) {
-    final source = data['source'];
-    final kind = source is Map ? source['kind']?.toString() : '';
-    if (kind == 'time-context' || kind == 'system') return;
+    final echo = parseUserEcho(data);
+    if (echo.skip) return;
     // 引擎会原样带回 rpcId：优先按它核销本地乐观气泡
-    final rpc = source is Map ? (source['rpcId']?.toString() ?? '') : '';
-    if (rpc.isNotEmpty) {
+    if (echo.rpcId.isNotEmpty) {
       final idx = bubbles.indexWhere(
-        (b) => b.role == BubbleRole.user && b.requestId == rpc,
+        (b) => b.role == BubbleRole.user && b.requestId == echo.rpcId,
       );
       if (idx >= 0) {
-        final text = partsText(data['content']);
-        if (text.isNotEmpty && bubbles[idx].text.trim() != text.trim()) {
-          bubbles[idx].text = text;
+        if (echo.text.isNotEmpty &&
+            bubbles[idx].text.trim() != echo.text.trim()) {
+          bubbles[idx].text = echo.text;
         }
-        _pendingSends.remove(text.trim());
+        _pendingSends.remove(echo.text.trim());
         _notify();
         return;
       }
     }
-    final text = partsText(data['content']);
-    final hasImage =
-        (data['content'] is List) &&
-        (data['content'] as List).any(
-          (p) => p is Map && p['type']?.toString() == 'image',
-        );
+    final text = echo.text;
+    final hasImage = echo.hasImage;
     // 纯图片消息：本地已乐观显示过就跳过；别的客户端发的给一个文字占位
     if (text.isEmpty) {
       if (!hasImage) return;
@@ -990,41 +986,11 @@ class ChatController extends ChangeNotifier {
   }
 
   void _addAssistant(Map<String, dynamic> data) {
-    final usage = data['usage'];
-    if (usage is Map) {
-      inputTokens = (usage['inputTokens'] as num?)?.toInt() ?? inputTokens;
-      outputTokens = (usage['outputTokens'] as num?)?.toInt() ?? outputTokens;
-    }
-    var text = '';
-    var reasoning = '';
-    final message = data['message'];
-    if (message is Map) {
-      text = partsText(message['content']);
-      reasoning = partsTextOfType(message['content'], 'reasoning');
-    }
-    if (text.isEmpty) {
-      final stream = data['stream'];
-      if (stream is List) {
-        final buf = StringBuffer();
-        for (final item in stream) {
-          if (item is! Map) continue;
-          if (item['type']?.toString() == 'text-chunks') {
-            final texts = item['texts'];
-            if (texts is List) {
-              for (final t in texts) {
-                buf.write(t);
-              }
-            }
-            continue;
-          }
-          final chunk = item['chunk'];
-          if (chunk is Map && chunk['type']?.toString() == 'text-delta') {
-            buf.write(chunk['text']?.toString() ?? '');
-          }
-        }
-        text = buf.toString();
-      }
-    }
+    final echo = parseAssistantEcho(data);
+    inputTokens = echo.inputTokens ?? inputTokens;
+    outputTokens = echo.outputTokens ?? outputTokens;
+    final text = echo.text;
+    final reasoning = echo.reasoning;
     if (text.isEmpty && reasoning.isEmpty) return;
     bubbles.add(
       ChatBubble(
@@ -1287,6 +1253,9 @@ class ChatController extends ChangeNotifier {
   }
 
   void _notify() {
+    if (sessionId.isNotEmpty && title.isNotEmpty) {
+      SessionTitles.instance.set(sessionId, title);
+    }
     if (!_disposed) notifyListeners();
   }
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../chat/session_tree.dart';
+import '../chat/session_titles.dart';
 import '../container/dsh_service.dart';
 import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
@@ -74,6 +75,7 @@ class _HomeShellState extends State<HomeShell> {
     _restoreOverlay();
     _restorePhoneBridge();
     _tree.addListener(_onTree);
+    SessionTitles.instance.addListener(_onTree);
     _loadBalance();
     _loadPet();
     ServiceManager.instance.tick.addListener(_onServiceTick);
@@ -294,6 +296,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _petTimer?.cancel();
+    SessionTitles.instance.removeListener(_onTree);
     _tree.removeListener(_onTree);
     ServiceManager.instance.tick.removeListener(_onServiceTick);
     _tree.dispose();
@@ -810,7 +813,7 @@ class _HomeShellState extends State<HomeShell> {
                 const SizedBox(width: WD.gap8),
                 Expanded(
                   child: Text(
-                    s.title,
+                    SessionTitles.instance.titleOf(s.id) ?? s.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

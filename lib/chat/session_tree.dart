@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../service/manager.dart';
 import 'dsh_connection.dart';
+import 'session_titles.dart';
 
 /// 侧栏会话树里的一条
 class SessionNode {
@@ -57,10 +58,13 @@ class SessionTreeController extends ChangeNotifier {
         if ((it['parentSessionId']?.toString() ?? '').isNotEmpty) continue;
         final at = (it['updatedAt'] as num?)?.toInt() ?? 0;
         final rawTitle = it['title']?.toString() ?? '';
+        if (rawTitle.isNotEmpty) SessionTitles.instance.set(id, rawTitle);
         out.add(
           SessionNode(
             id: id,
-            title: rawTitle.isEmpty ? '新对话' : rawTitle,
+            title:
+                SessionTitles.instance.titleOf(id) ??
+                (rawTitle.isEmpty ? '新对话' : rawTitle),
             at: at > 0 ? DateTime.fromMillisecondsSinceEpoch(at) : null,
             running: it['running'] == true,
           ),

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../chat/chat_controller.dart';
 import '../chat/error_kind.dart';
+import '../chat/session_titles.dart';
 import '../container/engine_service.dart';
 import '../service/manager.dart';
 import '../store.dart';
@@ -893,9 +894,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   itemBuilder: (_, i) {
                     final s = list[i];
                     final at = s.updatedAt;
+                    final title = SessionTitles.instance.titleOf(s.id);
                     final label = at == null
-                        ? s.id
-                        : '${_relative(at)} · ${s.id.substring(0, 8)}';
+                        ? (title ?? s.id)
+                        : '${title ?? s.id.substring(0, 8)} · ${_relative(at)}';
                     return ListTile(
                       leading: Icon(
                         Icons.chat_bubble_outline,
