@@ -184,7 +184,39 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
-    /// 本应用是否已豁免电池优化（引擎保活的前提）
+    private var petSoundPlayer: android.media.MediaPlayer? = null
+
+    /// 播放挂件音效；文件按需从 flutter_assets 拷出来一次
+    private fun playPetSound(name: String) {
+        val file = when (name) {
+            "approve" -> "approve.wav"
+            "ask" -> "ask.wav"
+            "cost" -> "cost.wav"
+            "task_end" -> "task_end.wav"
+            else -> "poke.mp3"
+        }
+        val dir = java.io.File(filesDir, "pet-sound").apply { mkdirs() }
+        val target = java.io.File(dir, file)
+        if (!target.exists()) {
+            assets.open("flutter_assets/assets/pet/$file").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        try {
+            petSoundPlayer?.release()
+            petSoundPlayer = android.media.MediaPlayer().apply {
+                setDataSource(target.absolutePath)
+                setOnCompletionListener { it.release() }
+                prepare()
+                start()
+            }
+        } catch (_: Throwable) {
+            petSoundPlayer?.release()
+            petSoundPlayer = null
+        }
+    }
+
+    /// 本应用是否已豁免电池优化（引擎保活的前提）    /// 本应用是否已豁免电池优化（引擎保活的前提）
     private fun isBatteryExempt(): Boolean {
         return try {
             val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
@@ -261,6 +293,21 @@ class MainActivity : FlutterActivity() {
                         } catch (e: Throwable) {
                             result.error("share", e.message, null)
                         }
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        // 挂件音效：从 assets/pet 取一次拷到缓存，再用 MediaPlayer 播放
+        MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/sound")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "play") {
+                    try {
+                        playPetSound(call.argument<String>("name") ?: "poke")
+                        result.success(null)
+                    } catch (e: Throwable) {
+                        result.error("play", e.message, null)
                     }
                 } else {
                     result.notImplemented()

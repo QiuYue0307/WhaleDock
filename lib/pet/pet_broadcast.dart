@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../store.dart';
+import 'pet_sound.dart';
 import 'pet_view.dart';
 
 /// 挂件播报：请求开始、结束、等待确认等用随机话术说一声
@@ -60,19 +61,32 @@ class PetBroadcast {
     '{user}，这次没成，等我收拾一下',
   ];
 
-  static Future<void> start() => _say(_start);
+  static Future<void> start() {
+    PetSound.poke();
+    return _say(_start);
+  }
 
   static Future<void> done({required int tokens, required int seconds}) async {
+    PetSound.taskEnd();
     await _loadAlias();
-    final text = _pick(_done)
-        .replaceAll('{tokens}', '$tokens')
-        .replaceAll('{seconds}', '$seconds');
+    final text = _pick(
+      _done,
+    ).replaceAll('{tokens}', '$tokens').replaceAll('{seconds}', '$seconds');
     PetOverlay.say(text);
   }
 
-  static Future<void> review() => _say(_review);
+  static Future<void> review() {
+    PetSound.approve();
+    return _say(_review);
+  }
 
-  static Future<void> question() => _say(_question);
+  static Future<void> question() {
+    PetSound.ask();
+    return _say(_question);
+  }
 
-  static Future<void> failed() => _say(_failed);
+  static Future<void> failed() {
+    PetSound.ask();
+    return _say(_failed);
+  }
 }

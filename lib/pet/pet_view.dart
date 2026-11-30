@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'pet_sound.dart';
 
 /// 首页右下角浮动的鲸鲸
 ///
@@ -61,6 +62,9 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
 
   String _line = '';
   bool _bubbleVisible = false;
+  bool _rua = false;
+  int _pokeCount = 0;
+  DateTime _lastPokeAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _hideTimer;
   String? _lastLine;
 
@@ -148,6 +152,16 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
   void _handleTap() {
     // 先弹跳：安静模式下也要有「摸到了」的反馈
     _pop.forward(from: 0);
+    PetSound.poke();
+    final now = DateTime.now();
+    if (now.difference(_lastPokeAt).inSeconds > 8) _pokeCount = 0;
+    _lastPokeAt = now;
+    _pokeCount++;
+    if (_pokeCount >= 4) {
+      _pokeCount = 0;
+      _showRua();
+      return;
+    }
     if (widget.quiet) return;
     final geometry = _measureBubble();
     _hideTimer?.cancel();
@@ -161,6 +175,28 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
     });
     _hideTimer = Timer(const Duration(milliseconds: 3500), () {
       if (mounted) setState(() => _bubbleVisible = false);
+    });
+  }
+
+  /// 连点 4 次：冒 rua.gif 彩蛋
+  void _showRua() {
+    _hideTimer?.cancel();
+    final geometry = _measureBubble();
+    setState(() {
+      _rua = true;
+      _bubbleVisible = true;
+      if (geometry != null) {
+        _extendLeft = geometry.extendLeft;
+        _room = geometry.room;
+      }
+    });
+    _hideTimer = Timer(const Duration(milliseconds: 3200), () {
+      if (mounted) {
+        setState(() {
+          _bubbleVisible = false;
+          _rua = false;
+        });
+      }
     });
   }
 
@@ -307,16 +343,26 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
                     ),
                   ],
                 ),
-                child: Text(
-                  _line,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.35,
-                    color: WhaleColors.textPrimary,
-                  ),
-                ),
+                child: _rua
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.asset(
+                          'assets/pet/rua.gif',
+                          width: maxWidth,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        ),
+                      )
+                    : Text(
+                        _line,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.35,
+                          color: WhaleColors.textPrimary,
+                        ),
+                      ),
               ),
             ),
           ),
