@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../chat/dsh_connection.dart';
+import '../chat/protocol_parse.dart';
 import '../service/manager.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
