@@ -716,6 +716,44 @@ class _SettingsPageState extends State<SettingsPage>
 
   /// 工作台设置做成二级页，与其他设置项一致
   /// 主题三选：浅色 / 深色 / 跟随系统（与主流软件的选项一致）
+  /// 账户区：只保留可操作的信息，大头像鲸鲸卡不再出现在选项页
+  Widget _accountCompact() {
+    final hasAcct = _accounts.isNotEmpty;
+    final acct = hasAcct ? _accounts[_active > 0 ? _active - 1 : 0] : null;
+    final balanceText = _poked
+        ? '¥0.00'
+        : (_balance.isEmpty ? '点按查询' : '¥$_balance');
+    return _Section(
+      title: '账户与余额',
+      children: [
+        _SimpleRow(
+          icon: Icons.account_balance_wallet_outlined,
+          title: acct?.name ?? '尚未配置账户',
+          subtitle: _loadingBalance ? '正在查询余额' : balanceText,
+          onTap: () => _refreshBalance(),
+        ),
+        _SimpleRow(
+          icon: Icons.vpn_key_outlined,
+          title: 'API Key',
+          subtitle: _apiKey.isEmpty ? '未填写' : '已填写（点按修改）',
+          onTap: _saveKey,
+        ),
+        _SimpleRow(
+          icon: Icons.receipt_long_outlined,
+          title: '账本',
+          subtitle: '按余额观测的日 / 周 / 累计消费',
+          onTap: _openAccounting,
+        ),
+        _SimpleRow(
+          icon: Icons.add_card,
+          title: '账户与充值',
+          subtitle: '管理供应商账户、打开平台充值',
+          onTap: _openAddAccount,
+        ),
+      ],
+    );
+  }
+
   Future<void> _pickAccent() async {
     final picked = await showModalBottomSheet<WhaleAccent>(
       context: context,
@@ -867,29 +905,7 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         const SizedBox(height: 6),
         if (_active == 0)
-          _AccountSection(
-            riceFill: _poked ? 0 : _riceFill(),
-            zeroed: _poked,
-            onPoke: _poke,
-            riceKey: _riceKey,
-            queried: _queried,
-            failed: _failed,
-            rollFrom: _poked ? 0 : _rollFrom,
-            rollTo: _poked ? 0 : _rollTo,
-            bubbleText: _bubble,
-            onTapCharacter: _sayQuip,
-            onOpenAccounting: _openAccounting,
-            apiKey: _apiKey,
-            balance: _balance,
-            loading: _loadingBalance,
-            onEditKey: _saveKey,
-            onEggQuery: _eggQuery,
-            flashOk: _flashOk,
-            onOpenPlatform: () =>
-                _openExternal('https://platform.deepseek.com/api_keys'),
-            onTopUp: () =>
-                _openExternal('https://platform.deepseek.com/top_up'),
-          )
+          _accountCompact()
         else
           _ProviderCard(
             account: _accounts[_active - 1],

@@ -15,6 +15,8 @@ import '../util/phone_bridge.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../pet/pet_view.dart';
+import '../widgets/whale_quips.dart';
+import '../widgets/wave_card.dart';
 import 'chat_page.dart';
 import 'harbor_page.dart';
 import 'pet_settings_page.dart';
@@ -48,6 +50,11 @@ class _HomeShellState extends State<HomeShell> {
   int _acct = 0;
   bool _refreshing = false;
   String _balanceNote = '';
+
+  // 余额卡彩蛋：摇晃/倒置把饭撒了，余额显示归零，点余额查一下才恢复
+  bool _poked = false;
+  String? _eggBubble;
+  Timer? _eggTimer;
 
   /// 会话搜索词（只在本地过滤）
   String _sessionQuery = '';
@@ -194,6 +201,15 @@ class _HomeShellState extends State<HomeShell> {
         _balanceNote = '刷新失败：$e';
       });
     }
+  }
+
+  void _openAccounting() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            AccountingPage(onBack: () => Navigator.of(context).pop()),
+      ),
+    );
   }
 
   Future<void> _openTopUp() async {
@@ -410,85 +426,90 @@ class _HomeShellState extends State<HomeShell> {
       width: width,
       backgroundColor: WhaleColors.bg,
       child: SafeArea(
-        child: Column(
-          children: [
-            _balanceCard(),
-            Divider(height: 1, color: WhaleColors.divider),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                WD.pagePadding,
-                WD.gap8,
-                WD.pagePadding,
-                0,
-              ),
-              child: TextField(
-                onChanged: (v) => setState(() => _sessionQuery = v.trim()),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: '搜索会话',
-                  prefixIcon: Icon(
-                    Icons.search,
-                    size: 18,
-                    color: WhaleColors.textGrey,
-                  ),
-                  fillColor: WhaleColors.surface,
-                  filled: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(WD.buttonRadius),
-                    borderSide: BorderSide(color: WhaleColors.divider),
-                  ),
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              _balanceCard(),
+              Divider(height: 1, color: WhaleColors.divider),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  WD.pagePadding,
+                  WD.gap8,
+                  WD.pagePadding,
+                  0,
                 ),
-                style: TextStyle(fontSize: WD.fontAux),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                WD.pagePadding,
-                WD.gap12,
-                WD.gap8,
-                WD.gap4,
-              ),
-              child: Row(
-                children: [
-                  Text(
-                    '工作区',
-                    style: TextStyle(
-                      fontSize: WD.fontAux,
-                      fontWeight: FontWeight.w600,
-                      color: WhaleColors.textGrey,
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: '刷新会话',
-                    onPressed: _tree.refresh,
-                    icon: Icon(
-                      Icons.refresh,
+                child: TextField(
+                  onChanged: (v) => setState(() => _sessionQuery = v.trim()),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: '搜索会话',
+                    prefixIcon: Icon(
+                      Icons.search,
                       size: 18,
                       color: WhaleColors.textGrey,
                     ),
+                    fillColor: WhaleColors.surface,
+                    filled: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(WD.buttonRadius),
+                      borderSide: BorderSide(color: WhaleColors.divider),
+                    ),
                   ),
-                ],
-              ),
-            ),
-            _newChatRow(),
-            Expanded(child: _sessionList()),
-            Divider(height: 1, color: WhaleColors.divider),
-            _drawerRow(Icons.settings_outlined, '选项', () {
-              _push(
-                SettingsPage(
-                  runner: RealRunner(),
-                  refreshTick: 0,
-                  visible: true,
+                  style: TextStyle(fontSize: WD.fontAux),
                 ),
-              );
-            }),
-            _drawerRow(Icons.desktop_windows_outlined, '网页工作台', () {
-              _push(const WorkbenchPage());
-            }),
-            _engineRow(),
-            const SizedBox(height: WD.gap8),
-          ],
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  WD.pagePadding,
+                  WD.gap12,
+                  WD.gap8,
+                  WD.gap4,
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      '工作区',
+                      style: TextStyle(
+                        fontSize: WD.fontAux,
+                        fontWeight: FontWeight.w600,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: '刷新会话',
+                      onPressed: _tree.refresh,
+                      icon: Icon(
+                        Icons.refresh,
+                        size: 18,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _newChatRow(),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 420),
+                child: _sessionList(),
+              ),
+              Divider(height: 1, color: WhaleColors.divider),
+              _drawerRow(Icons.settings_outlined, '选项', () {
+                _push(
+                  SettingsPage(
+                    runner: RealRunner(),
+                    refreshTick: 0,
+                    visible: true,
+                  ),
+                );
+              }),
+              _drawerRow(Icons.desktop_windows_outlined, '网页工作台', () {
+                _push(const WorkbenchPage());
+              }),
+              _engineRow(),
+              const SizedBox(height: WD.gap8),
+            ],
+          ),
         ),
       ),
     );
@@ -497,35 +518,40 @@ class _HomeShellState extends State<HomeShell> {
   Widget _balanceCard() {
     final hasAcct = _accounts.isNotEmpty;
     final acct = hasAcct ? _accounts[_acct] : null;
-    final hasBalance = _balance.isNotEmpty;
-    final show = hasBalance
-        ? (_currency == 'CNY' ? '¥$_balance' : '$_balance $_currency')
-        : (hasAcct ? '点按查询刷新余额' : '点按配置 API Key');
-    return Container(
+    final show = _poked
+        ? '¥0.00'
+        : (_balance.isEmpty
+              ? (hasAcct ? '点按查询余额' : '点按配置 API Key')
+              : (_currency == 'CNY' ? '¥$_balance' : '$_balance $_currency'));
+    return Padding(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap12,
-        WD.pagePadding,
         WD.gap8,
+        WD.pagePadding,
+        WD.gap4,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 多供应商：一行可切换的分栏，保留原来账户卡的分栏语义
-          if (_accounts.length > 1)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (var i = 0; i < _accounts.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: GestureDetector(
+      child: WaveCard(
+        radius: WD.cardRadius,
+        riceFill: _poked ? 0 : _riceFill(),
+        bubbleText: _eggBubble,
+        onTapCharacter: _sayQuip,
+        onShake: (ax, ay) => _shakeEgg(ax, ay),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_accounts.length > 1)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < _accounts.length; i++)
+                      GestureDetector(
                         onTap: () => setState(() => _acct = i),
                         child: Container(
+                          margin: const EdgeInsets.only(right: 6, bottom: 4),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
+                            horizontal: 8,
+                            vertical: 3,
                           ),
                           decoration: BoxDecoration(
                             color: _acct == i
@@ -536,7 +562,7 @@ class _HomeShellState extends State<HomeShell> {
                           child: Text(
                             _accounts[i].name,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 10,
                               color: _acct == i
                                   ? WhaleColors.blue
                                   : WhaleColors.textGrey,
@@ -544,139 +570,120 @@ class _HomeShellState extends State<HomeShell> {
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-          InkWell(
-            onTap: () => _push(
-              SettingsPage(runner: RealRunner(), refreshTick: 0, visible: true),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: WhaleColors.blue.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.account_balance_wallet_outlined,
-                    size: 20,
-                    color: WhaleColors.blue,
-                  ),
+                  ],
                 ),
-                const SizedBox(width: WD.gap12),
+              ),
+            Row(
+              children: [
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        acct == null ? '账户与余额' : acct.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        show,
                         style: TextStyle(
-                          fontSize: WD.fontAux,
-                          color: WhaleColors.textGrey,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: WhaleColors.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        show,
+                        _balanceNote.isEmpty
+                            ? (acct == null ? '账户与余额' : acct.name)
+                            : _balanceNote,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: hasBalance ? 20 : WD.fontAux,
-                          fontWeight: hasBalance
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                          color: hasBalance
-                              ? WhaleColors.textPrimary
-                              : WhaleColors.textGrey,
+                          fontSize: 10,
+                          color: WhaleColors.textGrey,
                         ),
                       ),
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: '查询余额',
-                  onPressed: _refreshing ? null : _refreshBalance,
-                  icon: _refreshing
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(Icons.refresh, size: 20, color: WhaleColors.blue),
-                ),
+                if (_refreshing)
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  IconButton(
+                    tooltip: '刷新余额',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () {
+                      setState(() => _poked = false);
+                      _refreshBalance();
+                    },
+                    icon: Icon(
+                      Icons.refresh,
+                      size: 18,
+                      color: WhaleColors.blue,
+                    ),
+                  ),
               ],
             ),
-          ),
-          const SizedBox(height: WD.gap4),
-          Row(
-            children: [
-              TextButton(
-                onPressed: _openTopUp,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 28),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text(
-                  '充值',
-                  style: TextStyle(
-                    fontSize: WD.fontAux,
-                    color: WhaleColors.blue,
+            Row(
+              children: [
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: const Size(0, 28),
                   ),
+                  onPressed: _openAccounting,
+                  child: const Text('账本', style: TextStyle(fontSize: 11)),
                 ),
-              ),
-              TextButton(
-                onPressed: () => _push(AccountingPage(onBack: _popPage)),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 28),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text(
-                  '账本',
-                  style: TextStyle(
-                    fontSize: WD.fontAux,
-                    color: WhaleColors.blue,
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: const Size(0, 28),
                   ),
+                  onPressed: _openTopUp,
+                  child: const Text('充值', style: TextStyle(fontSize: 11)),
                 ),
-              ),
-              const Spacer(),
-              if (_balanceNote.isNotEmpty)
-                Flexible(
-                  child: Text(
-                    _balanceNote,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+                const Spacer(),
+                if (_poked)
+                  Text(
+                    '点余额处恢复',
+                    style: TextStyle(fontSize: 10, color: WhaleColors.textGrey),
                   ),
-                )
-              else if (_balanceAt != null)
-                Text(
-                  _relTime(_balanceAt!),
-                  style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  /// 从抽屉里推页：关掉抽屉再推，这里给二级页一个统一的返回
-  void _popPage() => Navigator.of(context).maybePop();
+  /// 饭量与余额挂钩：钱多饭就满一点，最少留一点底
+  double _riceFill() {
+    final n = double.tryParse(_balance.replaceAll(',', '')) ?? 0;
+    if (n <= 0) return 0.35;
+    return (n / 100).clamp(0.15, 1.0);
+  }
 
-  String _relTime(DateTime at) {
-    final d = DateTime.now().difference(at);
-    if (d.inMinutes < 1) return '刚刚更新';
-    if (d.inHours < 1) return '${d.inMinutes} 分钟前更新';
-    if (d.inDays < 1) return '${d.inHours} 小时前更新';
-    return '${d.inDays} 天前更新';
+  void _sayQuip() {
+    _eggTimer?.cancel();
+    setState(() => _eggBubble = WhaleQuips.pick());
+    _eggTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _eggBubble = null);
+    });
+  }
+
+  /// 摇晃/倒置触发：饭撒掉、余额显示归零，等于一次「不可信状态」提醒
+  void _shakeEgg(double ax, double ay) {
+    if (_poked) return;
+    _eggTimer?.cancel();
+    setState(() {
+      _poked = true;
+      _eggBubble = WhaleQuips.pickEgg();
+    });
+    _eggTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _eggBubble = null);
+    });
   }
 
   Widget _newChatRow() {
@@ -824,7 +831,11 @@ class _HomeShellState extends State<HomeShell> {
         ),
       );
     }
-    return ListView(children: children);
+    return ListView(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      children: children,
+    );
   }
 
   String _timeLabel(DateTime at) {

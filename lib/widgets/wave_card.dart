@@ -95,8 +95,10 @@ class _WaveCardState extends State<WaveCard>
           // 摇晃过度：合加速度远超重力（约 9.8），超过 24 触发
           final mag = math.sqrt(x * x + y * y + z * z);
           final shaking = mag > 24;
-          // 屏幕倒置：竖屏倒转（y ≈ -9.8）或屏幕朝下（z ≈ -9.8）
-          final inverted = y < -7.0 || z < -7.0;
+          // 屏幕倒置：竖屏看 y 轴，横屏看 x 轴；屏幕朝下看 z 轴
+          // 横屏时重力压在 x 上，|x| 明显大于 |y| 且超过阈值即视为横屏倒置
+          final landscapeInverted = x.abs() > 7.0 && x.abs() > y.abs();
+          final inverted = y < -7.0 || z < -7.0 || landscapeInverted;
           // 触发判据只认「一次动作」：摇晃是瞬时事件，倒置是持续姿态。
           // 关键修改：解锁之后（_lastShake 时间已过）持续倒置必须能**再次**触发，
           // 所以倒置计时器在冷却到期后重新武装，而不是只在状态跳变时启动

@@ -218,7 +218,7 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(widget.size * 0.3),
           child: Image.asset(
-            'assets/jing.png',
+            'assets/whale.png',
             width: widget.size,
             height: widget.size,
             fit: BoxFit.cover,

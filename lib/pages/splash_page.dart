@@ -37,6 +37,7 @@ class _SplashPageState extends State<SplashPage>
   Timer? _stepTimer;
   bool _detected = false;
   bool _finished = false;
+  bool _leaving = false;
   DateTime _startedAt = DateTime.now();
 
   @override
@@ -98,7 +99,11 @@ class _SplashPageState extends State<SplashPage>
     if (mounted) _leave();
   }
 
-  void _leave() {
+  Future<void> _leave() async {
+    if (_finished) return;
+    if (mounted) setState(() => _leaving = true);
+    // 留一帧让淡出动画跑完再切，避免直接硬切出一帧黑
+    await Future<void>.delayed(const Duration(milliseconds: 180));
     if (_finished) return;
     _finished = true;
     widget.onDone();
@@ -141,10 +146,6 @@ class _SplashPageState extends State<SplashPage>
       parent: _c,
       curve: const Interval(0.20, 0.62, curve: Curves.easeOutCubic),
     );
-    final exitAnim = CurvedAnimation(
-      parent: _c,
-      curve: const Interval(0.92, 1.0, curve: Curves.easeInCubic),
-    );
     final bob = math.sin(t * math.pi * 2 / 0.92) * 4;
 
     final icon = Transform.translate(
@@ -161,6 +162,45 @@ class _SplashPageState extends State<SplashPage>
               filterQuality: FilterQuality.medium,
             ),
           ),
+        ),
+      ),
+    );
+
+    final textBlockLarge = Opacity(
+      opacity: textAnim.value,
+      child: Transform.translate(
+        offset: Offset(0, 10 * (1 - textAnim.value)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '鲸坞',
+              style: TextStyle(
+                fontSize: 40,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 5,
+                color: WhaleColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '把鲸鲸和她的伙伴们放进一个坞里',
+              style: TextStyle(fontSize: 16, color: WhaleColors.textGrey),
+            ),
+            const SizedBox(height: 24),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              child: Text(
+                _detected ? '点按跳过' : _steps[_step],
+                key: ValueKey(_detected ? -1 : _step),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: WhaleColors.textGrey.withOpacity(0.75),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -208,8 +248,9 @@ class _SplashPageState extends State<SplashPage>
       ),
     );
 
-    return Opacity(
-      opacity: 1 - exitAnim.value,
+    return AnimatedOpacity(
+      opacity: _leaving ? 0 : (0.3 + 0.7 * t.clamp(0.0, 1.0)),
+      duration: const Duration(milliseconds: 160),
       child: Container(
         constraints: const BoxConstraints.expand(),
         decoration: BoxDecoration(
@@ -230,19 +271,30 @@ class _SplashPageState extends State<SplashPage>
               child: CustomPaint(painter: _WaterPainter(progress: t)),
             ),
             ..._bubbles(t),
+            if (landscape)
+              // 横屏：鲸鲸贴右边，文本在左边；开屏文字比别的页面大一号
+              Positioned(
+                right: -constraints.maxWidth * 0.02,
+                bottom: -constraints.maxHeight * 0.06,
+                child: Opacity(
+                  opacity: textAnim.value,
+                  child: Image.asset(
+                    'assets/splash_jingjing.png',
+                    height: constraints.maxHeight * 0.96,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
             Positioned.fill(
               child: landscape
-                  // 横屏：左图标、右文字，中间留出水面的呼吸感
-                  ? Row(
-                      children: [
-                        Expanded(child: Center(child: icon)),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 32),
-                            child: Center(child: textBlock),
-                          ),
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          left: constraints.maxWidth * 0.1,
                         ),
-                      ],
+                        child: textBlockLarge,
+                      ),
                     )
                   : Column(
                       mainAxisAlignment: MainAxisAlignment.center,

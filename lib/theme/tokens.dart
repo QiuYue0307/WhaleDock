@@ -8,20 +8,20 @@ class WD {
   const WD._();
 
   // 间距
-  static const double gap4 = 4;
-  static const double gap8 = 8;
-  static const double gap12 = 12;
-  static const double gap16 = 16;
-  static const double gap24 = 24;
+  static const double gap4 = 3;
+  static const double gap8 = 6;
+  static const double gap12 = 10;
+  static const double gap16 = 12;
+  static const double gap24 = 18;
 
   /// 卡片之间的间距：比服务列表更松，避免一眼看着像挤在一起
-  static const double cardGap = 12;
-  static const double pagePadding = 16;
+  static const double cardGap = 10;
+  static const double pagePadding = 12;
 
   // 圆角
-  static const double cardRadius = 16;
-  static const double buttonRadius = 12;
-  static const double bubbleRadius = 14;
+  static const double cardRadius = 14;
+  static const double buttonRadius = 10;
+  static const double bubbleRadius = 12;
 
   // 动效：按压 90 / 快 160 / 标准 240 / 折叠 280 / 胶囊 340，统一 easeOutCubic
   static const Duration pressMs = Duration(milliseconds: 90);
@@ -35,11 +35,11 @@ class WD {
   static const Curve switchCurve = Curves.easeOutCubic;
 
   // 字号
-  static const double fontAux = 12;
-  static const double fontBody = 14;
-  static const double fontStrong = 16;
-  static const double fontTitle = 20;
-  static const double fontNumber = 24;
+  static const double fontAux = 11;
+  static const double fontBody = 13;
+  static const double fontStrong = 15;
+  static const double fontTitle = 18;
+  static const double fontNumber = 22;
 
   /// 首屏卡片上限：超过就该收进二级页或合并
   static const int maxCardsFirstScreen = 5;
