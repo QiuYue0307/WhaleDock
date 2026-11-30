@@ -70,6 +70,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   String _savedSession = '';
   DateTime? _turnStarted;
+  int _turnTokensAtStart = 0;
   bool _lastSending = false;
   bool _lastBusy = false;
   bool _lastError = false;
@@ -198,7 +199,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       if (started != null) {
         secs = DateTime.now().difference(started).inSeconds;
       }
-      final tokens = _c.inputTokens + _c.outputTokens;
+      final total = _c.inputTokens + _c.outputTokens;
+      final tokens = total > _turnTokensAtStart
+          ? total - _turnTokensAtStart
+          : total;
       if (secs > 0 || tokens > 0) {
         PetBroadcast.done(tokens: tokens, seconds: secs);
       }
@@ -1116,6 +1120,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _pendingFile = null;
     });
     _turnStarted = DateTime.now();
+    _turnTokensAtStart = _c.inputTokens + _c.outputTokens;
     PetBroadcast.start();
     _c.send(text, image: image, file: file, queueWhileBusy: queue);
   }
@@ -1469,20 +1474,24 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.blue),
         ),
       ),
-    IconButton(
-      tooltip: '排队消息',
-      onPressed: _showQueue,
-      icon: const Icon(Icons.queue_outlined),
-    ),
-    IconButton(
-      tooltip: '对话详情',
-      onPressed: _showChatDetails,
-      icon: const Icon(Icons.info_outline),
-    ),
-    IconButton(
-      tooltip: '导出对话',
-      onPressed: _exportMenu,
-      icon: const Icon(Icons.ios_share),
+    PopupMenuButton<String>(
+      tooltip: '更多',
+      icon: const Icon(Icons.more_horiz),
+      onSelected: (v) {
+        switch (v) {
+          case 'queue':
+            _showQueue();
+          case 'detail':
+            _showChatDetails();
+          case 'export':
+            _exportMenu();
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'queue', child: Text('排队消息')),
+        PopupMenuItem(value: 'detail', child: Text('对话详情')),
+        PopupMenuItem(value: 'export', child: Text('导出对话')),
+      ],
     ),
     IconButton(
       tooltip: '会话',

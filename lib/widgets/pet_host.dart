@@ -185,7 +185,7 @@ class _PetHostState extends State<PetHost> {
     final defaultPos = Offset(mq.size.width - _size - 12, maxY);
     var pos = _pos ?? defaultPos;
     if (_avoidKeyboard && _keyboard > 0) {
-      pos = Offset(pos.dx, math.min(pos.dy, maxY));
+      pos = Offset(pos.dx, math.min(pos.dy, maxY).toDouble());
     }
     pos = Offset(pos.dx.clamp(12.0, maxX), pos.dy.clamp(8.0, maxY));
     return Stack(
