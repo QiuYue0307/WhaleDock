@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../store.dart';
 import '../util/perm.dart';
+import '../widgets/pet_host.dart';
 import '../util/overlay_pet.dart';
 import '../theme.dart';
 
@@ -61,6 +62,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
   Future<void> _setEnabled(bool value) async {
     setState(() => _enabled = value);
     await Store.setPetEnabled(value);
+    PetHost.reload.value++;
   }
 
   Future<void> _editAlias() async {
@@ -115,10 +117,12 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
         return;
       }
       await Store.setPetOverlay(true);
+      PetHost.reload.value++;
       setState(() => _outside = true);
     } else {
       await OverlayPet.stop();
       await Store.setPetOverlay(false);
+      PetHost.reload.value++;
       if (mounted) setState(() => _outside = false);
     }
   }
@@ -126,6 +130,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
   Future<void> _setQuiet(bool value) async {
     setState(() => _quiet = value);
     await Store.setPetQuiet(value);
+    PetHost.reload.value++;
   }
 
   @override
@@ -209,6 +214,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
                       onChanged: (v) async {
                         setState(() => _snap = v);
                         await Store.setPetSnap(v);
+                        PetHost.reload.value++;
                       },
                       contentPadding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
                       secondary: Icon(
@@ -233,6 +239,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
                       onChanged: (v) async {
                         setState(() => _avoidKb = v);
                         await Store.setPetAvoidKeyboard(v);
+                        PetHost.reload.value++;
                       },
                       contentPadding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
                       secondary: Icon(
@@ -313,7 +320,10 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
             divisions: (_maxSize - _minSize).round(),
             label: '${_size.round()}',
             onChanged: (value) => setState(() => _size = value),
-            onChangeEnd: (value) => Store.setPetSize(value),
+            onChangeEnd: (value) async {
+              await Store.setPetSize(value);
+              PetHost.reload.value++;
+            },
           ),
         ],
       ),

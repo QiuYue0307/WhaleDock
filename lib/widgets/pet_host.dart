@@ -16,6 +16,9 @@ import '../theme/tokens.dart';
 /// 拖动松手是否吸附、键盘弹出是否上移，都按宠物设置里的选项执行；
 /// 气泡由宿主自己画，保证不会被键盘遮住。
 class PetHost extends StatefulWidget {
+  /// 设置页改完挂件参数后 +1，让全局挂件立即生效
+  static final ValueNotifier<int> reload = ValueNotifier<int>(0);
+
   final Widget child;
   final GlobalKey<NavigatorState> navKey;
 
@@ -45,8 +48,11 @@ class _PetHostState extends State<PetHost> {
   @override
   void initState() {
     super.initState();
+    PetHost.reload.addListener(_onReload);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
+
+  void _onReload() => _load();
 
   @override
   void didChangeDependencies() {
@@ -67,6 +73,7 @@ class _PetHostState extends State<PetHost> {
 
   @override
   void dispose() {
+    PetHost.reload.removeListener(_onReload);
     _bubbleTimer?.cancel();
     _restTimer?.cancel();
     super.dispose();
