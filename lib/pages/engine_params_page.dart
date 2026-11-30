@@ -1,0 +1,255 @@
+import 'package:flutter/material.dart';
+
+import '../chat/dsh_connection.dart';
+import '../service/manager.dart';
+import '../theme.dart';
+import '../theme/tokens.dart';
+
+/// 引擎参数：按命名空间查看与编辑主机设置（子代理、循环、权限等）
+///
+/// 读 settings/describe，写 settings/mutate；只渲染基础类型字段，
+/// 对象型设置显示为只读路径，避免猜错结构把主机配置写坏。
+class EngineParamsPage extends StatefulWidget {
+  const EngineParamsPage({super.key});
+
+  @override
+  State<EngineParamsPage> createState() => _EngineParamsPageState();
+}
+
+class _Ns {
+  final String ns;
+  final Map<String, dynamic> value;
+
+  const _Ns({required this.ns, required this.value});
+}
+
+class _EngineParamsPageState extends State<EngineParamsPage> {
+  DshConnection? _conn;
+  List<_Ns> _items = [];
+  bool _loading = true;
+  String _error = '';
+
+  static const _show = {
+    'subagent',
+    'subagent-model-selection-settings',
+    'agent-loop',
+    'permission',
+    'ui-conversation',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _openConn() async {
+    if (_conn != null) return;
+    final url = ServiceManager.instance.urlOf('dsh');
+    if (url.isEmpty) {
+      setState(() {
+        _loading = false;
+        _error = '引擎未运行';
+      });
+      return;
+    }
+    _conn = await DshConnection.open(url);
+  }
+
+  Future<void> _load() async {
+    try {
+      await _openConn();
+      final conn = _conn;
+      if (conn == null) return;
+      final r = await conn.call('settings/describe', const {});
+      final ns = (r['namespaces'] as List?) ?? const [];
+      final out = <_Ns>[];
+      for (final n in ns) {
+        if (n is! Map) continue;
+        final name = n['ns']?.toString() ?? '';
+        if (!_show.contains(name)) continue;
+        final value = n['value'];
+        out.add(
+          _Ns(
+            ns: name,
+            value: value is Map<String, dynamic> ? value : <String, dynamic>{},
+          ),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _items = out;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '$e';
+      });
+    }
+  }
+
+  /// 把值对象展开成可编辑的叶子路径
+  List<({List<String> path, Object? value})> _leaves(
+    Map<String, dynamic> v, [
+    List<String> prefix = const [],
+  ]) {
+    final out = <({List<String> path, Object? value})>[];
+    for (final e in v.entries) {
+      final val = e.value;
+      final path = [...prefix, e.key];
+      if (val is Map<String, dynamic>) {
+        out.addAll(_leaves(val, path));
+      } else {
+        out.add((path: path, value: val));
+      }
+    }
+    return out;
+  }
+
+  Future<void> _edit(_Ns ns, List<String> path, Object? current) async {
+    final conn = _conn;
+    if (conn == null) return;
+    Object? next;
+    if (current is bool) {
+      final v = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(path.join('.')),
+          content: SwitchListTile(
+            value: current,
+            onChanged: (x) => Navigator.of(ctx).pop(x),
+            title: const Text('开启'),
+          ),
+        ),
+      );
+      if (v == null) return;
+      next = v;
+    } else {
+      final ctrl = TextEditingController(text: '$current');
+      final v = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(path.join('.')),
+          content: TextField(controller: ctrl, autofocus: true),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      );
+      if (v == null) return;
+      next = current is num ? num.tryParse(v) : v;
+      if (next == null) return;
+    }
+    try {
+      await conn.call('settings/mutate', {
+        'ns': ns.ns,
+        'ops': [
+          {'op': 'set', 'path': path, 'value': next},
+        ],
+      });
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('保存失败：$e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: WhaleColors.bg,
+      appBar: AppBar(
+        title: const Text('引擎参数'),
+        actions: [
+          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+        ],
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: _body(),
+        ),
+      ),
+    );
+  }
+
+  Widget _body() {
+    if (_loading) {
+      return const Center(
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    if (_error.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(WD.pagePadding),
+        child: Text(
+          '读取失败：$_error',
+          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        ),
+      );
+    }
+    if (_items.isEmpty) {
+      return Center(
+        child: Text(
+          '主机没有可编辑的参数',
+          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(
+        WD.pagePadding,
+        WD.gap8,
+        WD.pagePadding,
+        WD.gap24,
+      ),
+      itemCount: _items.length,
+      separatorBuilder: (_, __) =>
+          Divider(height: 1, color: WhaleColors.divider),
+      itemBuilder: (_, i) {
+        final ns = _items[i];
+        final leaves = _leaves(ns.value);
+        return ExpansionTile(
+          title: Text(ns.ns, style: TextStyle(fontSize: WD.fontBody)),
+          subtitle: Text(
+            '${leaves.length} 项设置',
+            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+          ),
+          children: [
+            for (final leaf in leaves)
+              ListTile(
+                dense: true,
+                title: Text(
+                  leaf.path.join('.'),
+                  style: TextStyle(fontSize: WD.fontAux),
+                ),
+                trailing: Text(
+                  '${leaf.value}',
+                  style: TextStyle(
+                    fontSize: WD.fontAux,
+                    color: WhaleColors.textGrey,
+                  ),
+                ),
+                onTap: () => _edit(ns, leaf.path, leaf.value),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}

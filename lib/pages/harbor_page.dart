@@ -17,6 +17,7 @@ import 'accounting_page.dart';
 import 'backup_page.dart';
 import 'diagnose_page.dart';
 import 'dsh_page.dart';
+import 'engine_params_page.dart';
 import 'logs_page.dart';
 import 'onboarding_page.dart';
 import 'help_page.dart';
@@ -321,6 +322,13 @@ class _HarborPageState extends State<HarborPage> {
                       '存储与备份',
                       '占用、清理、导入导出',
                       () => _push(const StoragePage()),
+                    ),
+                    _divider(),
+                    _row(
+                      Icons.tune,
+                      '引擎参数',
+                      '子代理、循环与权限设置',
+                      () => _push(const EngineParamsPage()),
                     ),
                     _divider(),
                     _row(

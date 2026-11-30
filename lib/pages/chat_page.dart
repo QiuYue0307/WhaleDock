@@ -343,98 +343,211 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     return '';
   }
 
-  /// 对话详情：会话、模型、轮次、工具调用、子代理与最近用量
-  void _showChatDetails() {
+  /// 对话详情：轨迹、统计、子代理四个页签，一页看完
+  Future<void> _showChatDetails() async {
+    final projections = await _c.loadProjections();
+    if (!mounted) return;
     final turns = _c.bubbles
         .where((b) => b.role == BubbleRole.assistant && !b.summary)
         .length;
     final tools = _c.bubbles.where((b) => b.role == BubbleRole.tool).length;
+    final stats = projections['sessionStats'];
+    final outline = projections['turnOutline'];
     final sid = _c.sessionId;
     final shortId = sid.length > 8 ? sid.substring(0, 8) : sid;
-    showModalBottomSheet<void>(
+    await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(
-            WD.pagePadding,
-            0,
-            WD.pagePadding,
-            WD.gap24,
-          ),
-          children: [
-            Text(
-              '对话详情',
-              style: TextStyle(
-                fontSize: WD.fontStrong,
-                fontWeight: FontWeight.w600,
-                color: WhaleColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: WD.gap12),
-            _detailRow('会话号', shortId.isEmpty ? '未打开会话' : shortId),
-            _detailRow(
-              '模型',
-              _c.currentModelLabel.isEmpty ? '未读取' : _c.currentModelLabel,
-            ),
-            _detailRow('回复轮次', '$turns'),
-            _detailRow('工具调用', '$tools'),
-            _detailRow('子代理', '${_c.subagents.length}'),
-            if (_c.inputTokens + _c.outputTokens > 0)
-              _detailRow(
-                '最近用量',
-                '输入 ${_c.inputTokens} · 输出 ${_c.outputTokens}',
-              ),
-            FutureBuilder<Map<String, dynamic>>(
-              future: _c.loadProjections(),
-              builder: (ctx, snap) {
-                final v = snap.data ?? const <String, dynamic>{};
-                final stats = v['sessionStats'];
-                final outline = v['turnOutline'];
-                if (stats is! Map && (outline is! List || outline.isEmpty)) {
-                  return const SizedBox.shrink();
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (stats is Map)
-                      _detailRow(
-                        '引擎统计',
-                        '${stats['turns'] ?? 0} 轮 · ${stats['steps'] ?? 0} 步'
-                            ' · 工具 ${((stats['toolMs'] as num?)?.toDouble() ?? 0) ~/ 1000} 秒',
-                      ),
-                    if (outline is List && outline.isNotEmpty) ...[
-                      const SizedBox(height: WD.gap8),
+        child: DefaultTabController(
+          length: 4,
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.78,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    WD.pagePadding,
+                    0,
+                    WD.pagePadding,
+                    0,
+                  ),
+                  child: Row(
+                    children: [
                       Text(
-                        '最近轮次',
+                        '对话详情',
+                        style: TextStyle(
+                          fontSize: WD.fontStrong,
+                          fontWeight: FontWeight.w600,
+                          color: WhaleColors.textPrimary,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        shortId,
                         style: TextStyle(
                           fontSize: WD.fontAux,
                           color: WhaleColors.textGrey,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      for (final t in outline.reversed.take(5))
-                        if (t is Map)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Text(
-                              '第 ${t['turn']} 轮：'
-                              '${(t['prompt']?.toString() ?? '').isEmpty ? '（无输入）' : t['prompt']}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                    ],
+                  ),
+                ),
+                TabBar(
+                  labelStyle: TextStyle(fontSize: WD.fontAux),
+                  tabs: const [
+                    Tab(text: '轨迹'),
+                    Tab(text: '统计'),
+                    Tab(text: '子代理'),
+                    Tab(text: '文件'),
+                  ],
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      // 轨迹：最近轮次
+                      ListView(
+                        padding: const EdgeInsets.all(WD.pagePadding),
+                        children: [
+                          if (outline is List && outline.isNotEmpty)
+                            for (final t in outline.reversed)
+                              if (t is Map)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '第 ${t['turn']} 轮',
+                                        style: TextStyle(
+                                          fontSize: WD.fontAux,
+                                          fontWeight: FontWeight.w600,
+                                          color: WhaleColors.blue,
+                                        ),
+                                      ),
+                                      Text(
+                                        (t['prompt']?.toString() ?? '').isEmpty
+                                            ? '（无输入）'
+                                            : t['prompt'].toString(),
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: WD.fontAux,
+                                          height: 1.5,
+                                          color: WhaleColors.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else
+                                Text(
+                                  '暂无轮次记录',
+                                  style: TextStyle(
+                                    fontSize: WD.fontAux,
+                                    color: WhaleColors.textGrey,
+                                  ),
+                                ),
+                        ],
+                      ),
+                      // 统计
+                      ListView(
+                        padding: const EdgeInsets.all(WD.pagePadding),
+                        children: [
+                          _detailRow('回复轮次', '$turns'),
+                          _detailRow('工具调用', '$tools'),
+                          _detailRow(
+                            '模型',
+                            _c.currentModelLabel.isEmpty
+                                ? '未读取'
+                                : _c.currentModelLabel,
+                          ),
+                          _detailRow('子代理', '${_c.subagents.length}'),
+                          if (stats is Map)
+                            _detailRow(
+                              '引擎统计',
+                              '${stats['turns'] ?? 0} 轮 · ${stats['steps'] ?? 0} 步'
+                                  ' · 工具 ${((stats['toolMs'] as num?)?.toDouble() ?? 0) ~/ 1000} 秒',
+                            ),
+                          if (_c.inputTokens + _c.outputTokens > 0)
+                            _detailRow(
+                              '最近用量',
+                              '输入 ${_c.inputTokens} · 输出 ${_c.outputTokens}',
+                            ),
+                        ],
+                      ),
+                      // 子代理
+                      ListView(
+                        padding: const EdgeInsets.all(WD.pagePadding),
+                        children: [
+                          for (final sa in _c.subagents)
+                            ListTile(
+                              dense: true,
+                              title: Text(
+                                sa.title,
+                                style: TextStyle(fontSize: WD.fontBody),
+                              ),
+                              subtitle: Text(
+                                sa.status,
+                                style: TextStyle(
+                                  fontSize: WD.fontAux,
+                                  color: WhaleColors.textGrey,
+                                ),
+                              ),
+                              onTap: () => _c.openSession(sa.sessionId),
+                            ),
+                          if (_c.subagents.isEmpty)
+                            Text(
+                              '没有派出子代理',
                               style: TextStyle(
                                 fontSize: WD.fontAux,
-                                color: WhaleColors.textPrimary,
+                                color: WhaleColors.textGrey,
                               ),
                             ),
+                        ],
+                      ),
+                      // 文件
+                      ListView(
+                        padding: const EdgeInsets.all(WD.pagePadding),
+                        children: [
+                          ListTile(
+                            leading: const Icon(Icons.folder_open_outlined),
+                            title: const Text('工作区文件'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const WorkspaceFilesPage(),
+                                ),
+                              );
+                            },
                           ),
+                          ListTile(
+                            leading: const Icon(Icons.photo_library_outlined),
+                            title: const Text('产出的文件'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const WorkspaceFilesPage(
+                                    initialPath: 'generated',
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
                     ],
-                  ],
-                );
-              },
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -697,8 +810,45 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                         await _c.openSession(s.id);
                       },
                       onLongPress: () async {
-                        Navigator.of(ctx).pop();
-                        await _renameSession(s.id, s.title);
+                        final act = await showModalBottomSheet<String>(
+                          context: context,
+                          builder: (m) => SafeArea(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ListTile(
+                                  leading: const Icon(Icons.edit_outlined),
+                                  title: const Text('重命名'),
+                                  onTap: () => Navigator.of(m).pop('rename'),
+                                ),
+                                ListTile(
+                                  leading: const Icon(
+                                    Icons.format_quote_outlined,
+                                  ),
+                                  title: const Text('引用到输入框'),
+                                  onTap: () => Navigator.of(m).pop('quote'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                        if (!mounted || act == null) return;
+                        if (act == 'rename') {
+                          await _renameSession(s.id, s.title);
+                          return;
+                        }
+                        final snippet = await _c.quoteSnippet(s.id);
+                        if (!mounted || snippet.isEmpty) return;
+                        final merged =
+                            '${_input.text}${_input.text.isEmpty ? '' : '\n'}$snippet\n';
+                        _input.value = TextEditingValue(
+                          text: merged,
+                          selection: TextSelection.collapsed(
+                            offset: merged.length,
+                          ),
+                        );
+                        setState(() {});
+                        if (ctx.mounted) Navigator.of(ctx).pop();
                       },
                     );
                   },

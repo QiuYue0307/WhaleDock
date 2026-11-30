@@ -128,6 +128,99 @@ class _JobsPageState extends State<JobsPage> {
     });
   }
 
+  /// 任务输出：订阅 job/follow，按帧追加
+  Future<void> _showOutput(_JobRow job) async {
+    final conn = _conn;
+    if (conn == null) return;
+    final buffer = StringBuffer();
+    StreamSubscription<Map<String, dynamic>>? sub;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          sub ??= conn
+              .stream('job/follow', {
+                'request': {'sessionId': _sessionId, 'jobId': job.id},
+              })
+              .listen((frame) {
+                final type = frame['type']?.toString() ?? '';
+                if (type == 'output') {
+                  final chunks = (frame['chunks'] as List?) ?? const [];
+                  for (final c in chunks) {
+                    if (c is Map) {
+                      final text =
+                          c['text']?.toString() ?? c['data']?.toString() ?? '';
+                      if (text.isNotEmpty) buffer.write(text);
+                    }
+                  }
+                  setD(() {});
+                } else if (type == 'status') {
+                  setD(() {});
+                }
+              }, onError: (_) {});
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.7,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      WD.pagePadding,
+                      0,
+                      WD.pagePadding,
+                      WD.gap8,
+                    ),
+                    child: Text(
+                      job.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: WD.fontStrong,
+                        fontWeight: FontWeight.w600,
+                        color: WhaleColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: WD.pagePadding,
+                      ),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: WhaleColors.bg,
+                        borderRadius: BorderRadius.circular(WD.cardRadius),
+                        border: Border.all(color: WhaleColors.divider),
+                      ),
+                      child: ListView(
+                        children: [
+                          SelectableText(
+                            buffer.isEmpty ? '等待输出…' : buffer.toString(),
+                            style: TextStyle(
+                              fontSize: 11,
+                              height: 1.5,
+                              fontFamily: 'monospace',
+                              color: WhaleColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: WD.gap8),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    await sub?.cancel();
+  }
+
   Future<void> _kill(_JobRow job) async {
     final conn = _conn;
     if (conn == null) return;
@@ -208,46 +301,50 @@ class _JobsPageState extends State<JobsPage> {
               color: WhaleColors.surface,
               borderRadius: BorderRadius.circular(WD.cardRadius),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  j.running
-                      ? Icons.play_circle_outline
-                      : Icons.check_circle_outline,
-                  size: 18,
-                  color: j.running ? WhaleColors.blue : WhaleColors.textGrey,
-                ),
-                const SizedBox(width: WD.gap12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        j.label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WD.fontBody,
-                          color: WhaleColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${j.kind} · ${j.status}',
-                        style: TextStyle(
-                          fontSize: WD.fontAux,
-                          color: WhaleColors.textGrey,
-                        ),
-                      ),
-                    ],
+            child: InkWell(
+              borderRadius: BorderRadius.circular(WD.cardRadius),
+              onTap: () => _showOutput(j),
+              child: Row(
+                children: [
+                  Icon(
+                    j.running
+                        ? Icons.play_circle_outline
+                        : Icons.check_circle_outline,
+                    size: 18,
+                    color: j.running ? WhaleColors.blue : WhaleColors.textGrey,
                   ),
-                ),
-                if (j.running)
-                  TextButton(
-                    onPressed: () => _kill(j),
-                    child: const Text('停止'),
+                  const SizedBox(width: WD.gap12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          j.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: WD.fontBody,
+                            color: WhaleColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${j.kind} · ${j.status}',
+                          style: TextStyle(
+                            fontSize: WD.fontAux,
+                            color: WhaleColors.textGrey,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-              ],
+                  if (j.running)
+                    TextButton(
+                      onPressed: () => _kill(j),
+                      child: const Text('停止'),
+                    ),
+                ],
+              ),
             ),
           ),
       ],

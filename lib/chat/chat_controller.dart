@@ -505,6 +505,30 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 引用另一段对话：取最近一轮的标题与摘要文本
+  Future<String> quoteSnippet(String id) async {
+    final conn = _conn;
+    if (conn == null || id.isEmpty) return '';
+    try {
+      final r = await conn.call('session/projections', {
+        'request': {'sessionId': id},
+      });
+      final v = r['values'];
+      final outline = v is Map ? v['turnOutline'] : null;
+      if (outline is! List || outline.isEmpty) return '';
+      final last = outline.last;
+      if (last is! Map) return '';
+      final prompt = last['prompt']?.toString() ?? '';
+      final response = last['response']?.toString() ?? '';
+      final brief = response.length > 120
+          ? '${response.substring(0, 120)}…'
+          : response;
+      return '> 引自对话 ${last['turn']} 轮\n> ${prompt.isEmpty ? '（无输入）' : prompt}\n> $brief';
+    } catch (_) {
+      return '';
+    }
+  }
+
   /// 创建目标（当前会话身份）
   Future<bool> createGoal(String objective, {int? maxRounds}) async {
     final conn = _conn;
