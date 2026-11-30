@@ -130,7 +130,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       if (EngineService.instance.phase.value != EnginePhase.running) {
         await EngineService.instance.reconcile();
       }
-      final url = ServiceManager.instance.urlOf('dsh');
+      var url = ServiceManager.instance.urlOf('dsh');
+      // 引擎未运行：按设置自动启动一次，避免用户看到「未就绪」却不知道要按按钮
+      if (url.isEmpty &&
+          EngineService.instance.phase.value != EnginePhase.starting &&
+          await Store.autoStart()) {
+        await EngineService.instance.start();
+        if (!mounted) return;
+        url = ServiceManager.instance.urlOf('dsh');
+      }
       if (url.isEmpty) return;
       await _c.start(url);
       _c.startSubagentPolling();
