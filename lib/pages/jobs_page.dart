@@ -311,10 +311,7 @@ class _JobsPageState extends State<JobsPage> {
           Container(
             margin: const EdgeInsets.only(bottom: WD.gap8),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: WhaleColors.surface,
-              borderRadius: BorderRadius.circular(WD.cardRadius),
-            ),
+            decoration: whaleCardDecoration(radius: WD.cardRadius),
             child: InkWell(
               borderRadius: BorderRadius.circular(WD.cardRadius),
               onTap: () => _showOutput(j),

@@ -26,23 +26,77 @@ class WhaleTheme {
   );
 }
 
-/// 一套强调色：color 用于主色，deep 用于渐变与按压
+/// 一套强调色：浅色主题与深色主题各一套值
+///
+/// 浅色下用加深的主色（保证与浅底、白字的对比度），深色下用提亮的主色
+/// （保证与深底的对比度）；两套都在 test/contrast_test.dart 里校验。
 class WhaleAccent {
   final String id;
   final String name;
   final Color color;
   final Color deep;
+  final Color dark;
+  final Color darkDeep;
 
-  const WhaleAccent(this.id, this.name, this.color, this.deep);
+  const WhaleAccent(
+    this.id,
+    this.name,
+    this.color,
+    this.deep,
+    this.dark,
+    this.darkDeep,
+  );
 }
 
 const List<WhaleAccent> whaleAccents = [
-  WhaleAccent('blue', '深海蓝', Color(0xFF4D6BFE), Color(0xFF2F49D1)),
-  WhaleAccent('teal', '鲸青', Color(0xFF12B5A5), Color(0xFF0A8578)),
-  WhaleAccent('violet', '夜紫', Color(0xFF8B5CF6), Color(0xFF6D3FD6)),
-  WhaleAccent('amber', '琥珀', Color(0xFFF59E0B), Color(0xFFC77800)),
-  WhaleAccent('rose', '珊瑚', Color(0xFFEC4899), Color(0xFFC22C74)),
-  WhaleAccent('green', '海藻绿', Color(0xFF22C55E), Color(0xFF129345)),
+  WhaleAccent(
+    'blue',
+    '深海蓝',
+    Color(0xFF2F49D1),
+    Color(0xFF22379E),
+    Color(0xFF7D93FF),
+    Color(0xFF4D6BFE),
+  ),
+  WhaleAccent(
+    'teal',
+    '鲸青',
+    Color(0xFF0A7A6F),
+    Color(0xFF075F56),
+    Color(0xFF2ED3C2),
+    Color(0xFF12B5A5),
+  ),
+  WhaleAccent(
+    'violet',
+    '夜紫',
+    Color(0xFF6D3FD6),
+    Color(0xFF5530A8),
+    Color(0xFFB49BFF),
+    Color(0xFF8B5CF6),
+  ),
+  WhaleAccent(
+    'amber',
+    '琥珀',
+    Color(0xFF8A5A00),
+    Color(0xFF6C4600),
+    Color(0xFFF5B84B),
+    Color(0xFFD89A2A),
+  ),
+  WhaleAccent(
+    'rose',
+    '珊瑚',
+    Color(0xFFB02862),
+    Color(0xFF8E1F4F),
+    Color(0xFFF584B8),
+    Color(0xFFEC4899),
+  ),
+  WhaleAccent(
+    'green',
+    '海藻绿',
+    Color(0xFF137A3C),
+    Color(0xFF0E5C2D),
+    Color(0xFF4ADE80),
+    Color(0xFF22C55E),
+  ),
 ];
 
 WhaleAccent whaleAccentById(String id) {
@@ -54,8 +108,12 @@ WhaleAccent whaleAccentById(String id) {
 
 /// 鲸坞配色：浅色以 DeepSeek 蓝与白为主，深色用近黑底 + 冷灰字
 class WhaleColors {
-  static Color get blue => WhaleTheme.accent.value.color;
-  static Color get deepBlue => WhaleTheme.accent.value.deep;
+  static Color get blue => WhaleTheme.isDark
+      ? WhaleTheme.accent.value.dark
+      : WhaleTheme.accent.value.color;
+  static Color get deepBlue => WhaleTheme.isDark
+      ? WhaleTheme.accent.value.darkDeep
+      : WhaleTheme.accent.value.deep;
   static Color get bg =>
       WhaleTheme.isDark ? const Color(0xFF0F131A) : const Color(0xFFF5F8FF);
   static Color get surface =>
@@ -240,3 +298,17 @@ ThemeData buildTheme([bool dark = false]) {
     ),
   );
 }
+
+/// 卡片统一装饰：一层表面 + 细边 + 极轻阴影，避免盒子套盒子
+BoxDecoration whaleCardDecoration({double radius = 14}) => BoxDecoration(
+  color: WhaleColors.surface,
+  borderRadius: BorderRadius.circular(radius),
+  border: Border.all(color: WhaleColors.divider),
+  boxShadow: [
+    BoxShadow(
+      color: Colors.black.withOpacity(WhaleTheme.isDark ? 0.18 : 0.03),
+      blurRadius: 10,
+      offset: const Offset(0, 3),
+    ),
+  ],
+);

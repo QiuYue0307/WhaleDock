@@ -14,6 +14,7 @@ import '../speech/tts.dart';
 import '../pet/pet_broadcast.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
+import '../widgets/composer_metrics.dart';
 import '../util/file_attach.dart';
 import '../util/file_service.dart';
 import '../util/file_service.dart';
@@ -1213,11 +1214,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     return GestureDetector(
       onTap: () => Navigator.of(sheetCtx).pop(value),
       child: Container(
-        width:
-            (MediaQuery.of(context).size.width -
-                WD.pagePadding * 2 -
-                WD.gap12 * 3) /
-            4,
+        width: plusTileWidth(MediaQuery.sizeOf(context).width),
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
           color: WhaleColors.surface,

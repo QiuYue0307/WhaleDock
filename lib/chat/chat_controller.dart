@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 import 'chat_parse.dart';
+import 'command_copy.dart';
 import 'dsh_connection.dart';
 import '../util/file_attach.dart';
 import '../util/image_attach.dart';
@@ -463,7 +464,9 @@ class ChatController extends ChangeNotifier {
         'submittedAttachments': const [],
       });
       final ok = r['success'] == true;
-      final text = r['text']?.toString() ?? '';
+      final raw = r['text']?.toString() ?? '';
+      final name = trimmed.substring(1).split(' ').first;
+      final text = commandResultCopy(name, raw) ?? raw;
       if (text.isNotEmpty) {
         bubbles.add(
           ChatBubble(

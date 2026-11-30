@@ -61,18 +61,10 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
           .stream('workspace/follow', const {})
           .first
           .timeout(const Duration(seconds: 8));
-      final value = frame['value'];
-      final items = value is Map ? value['items'] : null;
-      final out = <_Workspace>[];
-      if (items is List) {
-        for (final it in items) {
-          if (it is! Map) continue;
-          final id = it['id']?.toString() ?? '';
-          final path = it['path']?.toString() ?? it['cwd']?.toString() ?? '';
-          if (id.isEmpty) continue;
-          out.add(_Workspace(id: id, path: path));
-        }
-      }
+      final out = [
+        for (final w in workspacePaths(frame))
+          _Workspace(id: w.id, path: w.path),
+      ];
       if (!mounted) return;
       setState(() {
         _items = out;
