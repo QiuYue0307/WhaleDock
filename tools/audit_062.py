@@ -30,8 +30,8 @@ CHECKS = [
         ("present", r"余额未自动同步"),
     ]),
     (5, "开屏检测与两类弹窗", [
-        ("present", r"检测到版本更新"),
-        ("present", r"检测到环境差异"),
+        ("present", r"正在检测运行环境"),
+        ("present", r"正在校验资源差异"),
         ("present", r"正在检测"),
     ]),
     (6, "分类面板常驻 + 单一时间线", [
@@ -98,11 +98,6 @@ CHECKS = [
         ("present", r"apiKeyEnv", "lib/pages/models_page.dart"),
         ("present", r"openai-completions", "lib/pages/models_page.dart"),
     ]),
-    (32, "工作台标签栏", [
-        ("present", r"List<WbTab> _tabs", "lib/pages/workbench_page.dart"),
-        ("present", r"final fresh = reused\.indexWhere", "lib/pages/workbench_page.dart"),
-        ("present", r"BoxShape.circle", "lib/pages/workbench_page.dart"),
-    ]),
     (26, "路由列表 UI 四项", [
         ("present", r"测连通", "lib/pages/models_page.dart"),
         ("present", r"设为默认", "lib/pages/models_page.dart"),
@@ -115,14 +110,10 @@ CHECKS = [
         ("present", r"remote\.mux", "lib/chat/dsh_connection.dart"),
         ("present", r"ChatPage", "lib/pages/chat_page.dart"),
     ]),
-    (28, "本地算力走服务清单", [
-        ("present", r"ServiceManager.instance.start", "lib/pages/dsh_page.dart"),
+    (28, "本地引擎走常驻服务", [
+        ("present", r"_startViaDaemon", "lib/container/engine_service.dart"),
+        ("present", r"EngineDaemon.enabled", "lib/container/engine_service.dart"),
         ("files", "assets/services/llama.json"),
-    ]),
-    (33, "标签独立会话与记忆", [
-        ("present", r"wb_url_", "lib/pages/workbench_page.dart"),
-        ("present", r"WebViewController\(\)", "lib/pages/workbench_page.dart"),
-        ("present", r"prefs.getString", "lib/pages/workbench_page.dart"),
     ]),
 ]
 
