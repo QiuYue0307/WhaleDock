@@ -296,6 +296,7 @@ def add_internet_permission():
             '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n'
             '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>\n'
             '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>\n'
+            '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n'
             '    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
             '    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>\n'
             '    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n'
@@ -315,6 +316,20 @@ def add_internet_permission():
                 '        android:exported="false"\n'
                 '        android:foregroundServiceType="dataSync" />\n'
                 '</application>',
+                1,
+            )
+        # 开机自启：引擎常驻服务
+        if 'BootReceiver' not in out:
+            out = out.replace(
+                '    </application>',
+                '    <receiver\n'
+                '        android:name=".BootReceiver"\n'
+                '        android:exported="false">\n'
+                '        <intent-filter>\n'
+                '            <action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+                '        </intent-filter>\n'
+                '    </receiver>\n'
+                '    </application>',
                 1,
             )
         # 导出文件分享用的 FileProvider

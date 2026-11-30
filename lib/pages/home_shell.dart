@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../chat/session_tree.dart';
 import '../chat/session_titles.dart';
 import '../container/dsh_service.dart';
+import '../container/engine_state.dart';
 import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
 import '../service/manager.dart';
@@ -80,6 +81,7 @@ class _HomeShellState extends State<HomeShell> {
     _loadBalance();
     _loadPet();
     ServiceManager.instance.tick.addListener(_onServiceTick);
+    EngineStateMachine.instance.addListener(_onServiceTick);
   }
 
   void _onTree() {
@@ -300,6 +302,7 @@ class _HomeShellState extends State<HomeShell> {
     SessionTitles.instance.removeListener(_onTree);
     _tree.removeListener(_onTree);
     ServiceManager.instance.tick.removeListener(_onServiceTick);
+    EngineStateMachine.instance.removeListener(_onServiceTick);
     _tree.dispose();
     super.dispose();
   }
@@ -429,10 +432,11 @@ class _HomeShellState extends State<HomeShell> {
     // 竖屏（高>宽）：侧栏占大半个屏，接近整页导航
     // 横屏（宽>高）：侧栏只占三成多，把横向空间留给内容
     final size = MediaQuery.of(context).size;
-    final phase = ServiceManager.instance.phaseOf('dsh');
-    final (engineText, engineColor) = switch (phase) {
-      ServicePhase.running => ('引擎运行中', WhaleColors.ok),
-      ServicePhase.starting || ServicePhase.stopping => ('引擎启动中', WhaleColors.warn),
+    final st = EngineStateMachine.instance.status;
+    final (engineText, engineColor) = switch (st) {
+      EngineStatus.ready => ('引擎运行中', WhaleColors.ok),
+      EngineStatus.starting || EngineStatus.stopping => ('引擎启动中', WhaleColors.warn),
+      EngineStatus.failed => ('引擎异常', WhaleColors.danger),
       _ => ('引擎未启动', WhaleColors.textGrey),
     };
     final portrait = size.height >= size.width;

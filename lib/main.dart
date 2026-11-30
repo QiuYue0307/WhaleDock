@@ -8,6 +8,7 @@ import 'pages/home_shell.dart';
 import 'pages/onboarding_page.dart';
 import 'pages/splash_page.dart';
 import 'container/engine_service.dart';
+import 'container/engine_state.dart';
 import 'container/runtime_env.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -231,15 +232,11 @@ class _SplashGateState extends State<SplashGate> {
     try {
       if (!await Store.autoStart()) return;
       if (!await Store.runtimeBuilt()) return;
-      final phase = EngineService.instance.phase.value;
-      if (phase == EnginePhase.running || phase == EnginePhase.starting) {
-        return;
-      }
       // 连续两次自动启动失败就停手：每次冷启动都试只会刷失败日志
       final fails = await Store.autoStartFails();
       if (fails >= 2) return;
-      final r = await EngineService.instance.start();
-      await Store.setAutoStartFails(r.ok ? 0 : fails + 1);
+      final ok = await EngineStateMachine.instance.ensureReady();
+      await Store.setAutoStartFails(ok ? 0 : fails + 1);
     } catch (_) {}
   }
 

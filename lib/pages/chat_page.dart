@@ -11,6 +11,7 @@ import '../chat/session_titles.dart';
 import '../widgets/workspace_image.dart';
 import '../chat/protocol_parse.dart';
 import '../container/engine_service.dart';
+import '../container/engine_state.dart';
 import '../service/manager.dart';
 import '../store.dart';
 import '../speech/tts.dart';
@@ -98,6 +99,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    EngineStateMachine.instance.addListener(_onEngineState);
     WidgetsBinding.instance.addObserver(this);
     _c.addListener(_onChange);
     _scroll.addListener(_onScroll);
@@ -130,15 +132,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       if (EngineService.instance.phase.value != EnginePhase.running) {
         await EngineService.instance.reconcile();
       }
-      var url = ServiceManager.instance.urlOf('dsh');
-      // 引擎未运行：按设置自动启动一次，避免用户看到「未就绪」却不知道要按按钮
-      if (url.isEmpty &&
-          EngineService.instance.phase.value != EnginePhase.starting &&
-          await Store.autoStart()) {
-        await EngineService.instance.start();
+      // 引擎状态统一由状态机负责：未就绪时按设置自动准备一次
+      if (EngineStateMachine.instance.status != EngineStatus.ready) {
+        await EngineStateMachine.instance.ensureReady();
         if (!mounted) return;
-        url = ServiceManager.instance.urlOf('dsh');
       }
+      final url = EngineStateMachine.instance.url;
       if (url.isEmpty) return;
       await _c.start(url);
       _c.startSubagentPolling();
@@ -161,10 +160,14 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   Future<void> _startEngine() async {
     if (_startingEngine) return;
     setState(() => _startingEngine = true);
-    await EngineService.instance.start();
+    await EngineStateMachine.instance.ensureReady();
     if (!mounted) return;
     setState(() => _startingEngine = false);
     await _boot();
+  }
+
+  void _onEngineState() {
+    if (mounted) setState(() {});
   }
 
   void _onChange() {
@@ -1464,6 +1467,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    EngineStateMachine.instance.removeListener(_onEngineState);
     WidgetsBinding.instance.removeObserver(this);
     _c.removeListener(_onChange);
     _c.dispose();
@@ -1538,7 +1542,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   ];
 
   Widget _content() {
-    final engineRunning = ServiceManager.instance.urlOf('dsh').isNotEmpty;
+    final engineRunning = EngineStateMachine.instance.isReady;
     return Column(
       children: [
         if (widget.embedded) _embeddedHeader(),

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../chat/dsh_connection.dart';
 import '../container/container_runner.dart';
 import '../container/engine_service.dart';
+import '../container/engine_state.dart';
 import '../service/manager.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -107,9 +108,7 @@ class _SharePageState extends State<SharePage> {
     });
     if (r.code == 0) {
       // 插件装完要重启引擎才会加载
-      await EngineService.instance.stop();
-      if (!mounted) return;
-      await EngineService.instance.start();
+      await EngineStateMachine.instance.restart();
       if (!mounted) return;
       setState(() => _enableLog = '$_enableLog\n引擎已重启，可再次生成链接');
     }
