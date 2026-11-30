@@ -54,7 +54,9 @@ class PetMood {
       case PetSignal.error:
         _set('error', now, const Duration(seconds: 6));
       case PetSignal.turnEnd:
-        _set('idle', now, const Duration(seconds: 2));
+        // 回合结束无条件回 idle：working 的 30 秒保护不能把结束挡掉
+        state = 'idle';
+        _until = now.add(const Duration(seconds: 2));
     }
   }
 
