@@ -345,6 +345,7 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
                           fontSize: 12,
                           height: 1.35,
                           color: WhaleColors.textPrimary,
+                          decoration: TextDecoration.none,
                         ),
                       ),
               ),

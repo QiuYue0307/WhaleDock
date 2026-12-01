@@ -400,6 +400,16 @@ class MainActivity : FlutterActivity() {
             }
 
         // 语音输入：交给系统识别器，识别完回传文字；录音权限在点按时才申请
+        MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/pet_overlay")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "state") {
+                    val mood = call.argument<String>("mood") ?: "idle"
+                    com.whaledock.PetOverlayService.instance?.setMood(mood)
+                    result.success(true)
+                } else {
+                    result.notImplemented()
+                }
+            }
         MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/voice")
             .setMethodCallHandler { call, result ->
                 if (call.method == "dictationStart") {

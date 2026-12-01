@@ -149,8 +149,12 @@ class _WhaleDockAppState extends State<WhaleDockApp>
           child: ValueListenableBuilder<bool>(
           valueListenable: PetHost.visible,
           child: scaled,
-          builder: (context, visible, child) =>
-              visible ? PetHost(navKey: _navKey, child: child!) : child!,
+          builder: (context, visible, child) => visible
+              ? DefaultTextStyle.merge(
+                  style: const TextStyle(decoration: TextDecoration.none),
+                  child: PetHost(navKey: _navKey, child: child!),
+                )
+              : child!,
           ),
         );
       },

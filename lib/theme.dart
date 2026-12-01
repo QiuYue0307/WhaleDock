@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'design/tokens/colors.dart';
+
 /// 主题模式：浅色 / 深色 / 跟随系统
 enum WhaleThemeMode { light, dark, system }
 
@@ -115,21 +117,21 @@ class WhaleColors {
       ? WhaleTheme.accent.value.darkDeep
       : WhaleTheme.accent.value.deep;
   static Color get bg =>
-      WhaleTheme.isDark ? const Color(0xFF11151C) : const Color(0xFFF6F7FA);
+      WhaleTheme.isDark ? AppPalette.darkBg : AppPalette.lightBg;
   static Color get surface =>
-      WhaleTheme.isDark ? const Color(0xFF1A202B) : Colors.white;
+      WhaleTheme.isDark ? AppPalette.darkSurface : AppPalette.lightSurface;
   static Color get textGrey =>
-      WhaleTheme.isDark ? const Color(0xFF9AA6B8) : const Color(0xFF6B7280);
+      WhaleTheme.isDark ? AppPalette.darkTextSecondary : AppPalette.lightTextSecondary;
   static Color get textPrimary =>
-      WhaleTheme.isDark ? const Color(0xFFE7EBF2) : const Color(0xFF1F2430);
+      WhaleTheme.isDark ? AppPalette.darkText : AppPalette.lightText;
   static Color get divider =>
-      WhaleTheme.isDark ? const Color(0xFF303A4C) : const Color(0xFFE1E6EF);
+      WhaleTheme.isDark ? AppPalette.darkBorder : AppPalette.lightBorder;
   static Color get ok =>
-      WhaleTheme.isDark ? const Color(0xFF3DD68C) : const Color(0xFF22A06B);
+      WhaleTheme.isDark ? AppPalette.okDark : AppPalette.okLight;
   static Color get warn =>
-      WhaleTheme.isDark ? const Color(0xFFF0B44C) : const Color(0xFFE8A33D);
+      WhaleTheme.isDark ? AppPalette.warnDark : AppPalette.warnLight;
   static Color get danger =>
-      WhaleTheme.isDark ? const Color(0xFFFF7A75) : const Color(0xFFD9534F);
+      WhaleTheme.isDark ? AppPalette.dangerDark : AppPalette.dangerLight;
 }
 
 /// 页面切换动画：淡入叠加轻微位移
@@ -261,17 +263,17 @@ ThemeData buildTheme([bool dark = false]) {
     ),
     scaffoldBackgroundColor: bg,
     canvasColor: bg,
-    dividerColor: dark ? const Color(0xFF262C38) : const Color(0xFFE2E8F0),
+    dividerColor: WhaleColors.divider,
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: dark ? const Color(0xFF2A3140) : const Color(0xFFD7DFEE)),
+        borderSide: BorderSide(color: WhaleColors.divider),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: dark ? const Color(0xFF2A3140) : const Color(0xFFD7DFEE)),
+        borderSide: BorderSide(color: WhaleColors.divider),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
@@ -292,6 +294,15 @@ ThemeData buildTheme([bool dark = false]) {
       ),
     ),
     cardTheme: CardTheme(color: surface, elevation: 0, margin: EdgeInsets.zero),
+    popupMenuTheme: PopupMenuThemeData(
+      color: surface,
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: WhaleColors.divider),
+      ),
+      textStyle: TextStyle(color: WhaleColors.textPrimary, fontSize: 13),
+    ),
     dialogTheme: DialogTheme(
       backgroundColor: surface,
       titleTextStyle: TextStyle(

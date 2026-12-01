@@ -26,6 +26,9 @@ import android.widget.TextView
  */
 class PetOverlayService : Service() {
     companion object {
+        @Volatile
+        var instance: PetOverlayService? = null
+
         const val ACTION_START = "com.whaledock.pet.START"
         const val ACTION_STOP = "com.whaledock.pet.STOP"
         private const val CHANNEL_ID = "whaledock_pet"
@@ -129,11 +132,41 @@ class PetOverlayService : Service() {
     private var petImageView: android.widget.ImageView? = null
     private val petHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val petCache = mutableMapOf<String, android.graphics.Bitmap?>()
-    private val petFrames = listOf(
+    private var petFrames: List<String> = listOf(
         "idle.png", "breath_1.png", "idle.png", "breath_2.png",
         "idle.png", "blink_1.png", "blink_2.png"
     )
+    private var petDurations: List<Int> = listOf(1600, 900, 500, 120, 140, 700, 900)
     private var petFrame = 0
+
+    /// 读 pack.json：帧名与每帧时长都由素材包决定，不在代码里写死
+    private fun loadPack() = loadAnimation("idle")
+
+    private fun loadAnimation(name: String) {
+        try {
+            assets.open("flutter_assets/assets/pet2/pack.json").use { input ->
+                val text = input.bufferedReader().readText()
+                val root = org.json.JSONObject(text)
+                val animations = root.getJSONObject("animations")
+                val idle = if (animations.has(name)) animations.getJSONObject(name) else animations.getJSONObject("idle")
+                val filesJson = idle.getJSONArray("files")
+                val framesJson = idle.getJSONArray("frames")
+                val files = mutableListOf<String>()
+                for (i in 0 until filesJson.length()) files.add(filesJson.getString(i))
+                val durations = mutableListOf<Int>()
+                for (i in 0 until framesJson.length()) {
+                    durations.add(framesJson.getJSONObject(i).optInt("ms", 900))
+                }
+                if (files.isNotEmpty()) {
+                    petFrames = files
+                    petDurations = if (durations.size == files.size) durations
+                    else List(files.size) { 900 }
+                }
+            }
+        } catch (_: Throwable) {
+            // 素材包缺字段时用内置待机序列兜底
+        }
+    }
 
     private fun petBitmap(name: String): android.graphics.Bitmap? =
         petCache.getOrPut(name) {
@@ -146,12 +179,22 @@ class PetOverlayService : Service() {
             }
         }
 
+    fun setMood(mood: String) {
+        runOnUiThread {
+            loadAnimation(mood)
+            petFrame = 0
+            petImageView?.let { v -> petBitmap(petFrames[0])?.let { v.setImageBitmap(it) } }
+            petHandler.removeCallbacks(petFrameRunner)
+            if (petImageView != null) petHandler.postDelayed(petFrameRunner, petDurations[0].toLong())
+        }
+    }
+
     private val petFrameRunner = object : Runnable {
         override fun run() {
             val v = petImageView ?: return
             petFrame = (petFrame + 1) % petFrames.size
             petBitmap(petFrames[petFrame])?.let { v.setImageBitmap(it) }
-            petHandler.postDelayed(this, 900)
+            petHandler.postDelayed(this, petDurations[petFrame].toLong())
         }
     }
 
@@ -166,6 +209,7 @@ class PetOverlayService : Service() {
         if (petView != null) return
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         windowManager = wm
+        loadPack()
         val size = (128 * resources.displayMetrics.density).toInt()
         val view = android.widget.ImageView(this).apply {
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
@@ -255,7 +299,13 @@ class PetOverlayService : Service() {
         }
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+    }
+
     override fun onDestroy() {
+        if (instance === this) instance = null
         removePet()
         super.onDestroy()
     }

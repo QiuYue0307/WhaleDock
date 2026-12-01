@@ -20,8 +20,8 @@ class AppBackground extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: dark
-              ? const [Color(0xFF0B0F16), Color(0xFF101722), Color(0xFF0C1219)]
-              : const [Color(0xFFF7FAFF), Color(0xFFE7F0FF), Color(0xFFF3F8FF)],
+              ? const [Color(0xFF11151C), Color(0xFF161E2B), Color(0xFF10151F)]
+              : const [Color(0xFFF8F9FC), Color(0xFFF0F3F9), Color(0xFFF6F7FA)],
           stops: const [0.0, 0.6, 1.0],
         ),
       ),

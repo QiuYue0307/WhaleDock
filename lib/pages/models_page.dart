@@ -1,20 +1,17 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../container/runtime_env.dart';
 import '../model/provider_account.dart';
+import '../model/provider_balance.dart';
 import '../theme.dart';
-import '../util/http.dart';
+import '../design/tokens/radius.dart';
+import '../theme/tokens.dart';
+import '../widgets/motion.dart';
 
-/// 模型路由：把账户区里的供应商变成 DSH 能吃的路由配置
+/// 模型与渠道：供应商账户 → 可用的模型 → 选一个默认模型
 ///
-/// DSH 的多提供方适配器（@deepseek-ai/dsh-llm-pi-ai）用一份配置声明
-/// displayName / apiKeyEnv / api / baseURL / models，自定义兼容网关无需改代码。
-/// 这里按那套字段把账户翻译成路由，并留一份到应用私有目录，供后续写入 DSH 设置。
+/// 这里不再生成/预览路由 JSON；账户就是 DSH 的渠道，选中模型保存在本机，
+/// 引擎重启后由 DSH 从设置里读取（后续接 settings/mutate）。
 class ModelsPage extends StatefulWidget {
   const ModelsPage({super.key});
 
@@ -24,10 +21,10 @@ class ModelsPage extends StatefulWidget {
 
 class _ModelsPageState extends State<ModelsPage> {
   final _accounts = <ProviderAccount>[];
-  String _preview = '';
-  bool _saved = false;
+  final _models = <String, List<String>>{};
+  final _loading = <String>{};
   String _defaultRoute = '';
-  final _testing = <String>{};
+  String _defaultModel = '';
 
   @override
   void initState() {
@@ -38,153 +35,59 @@ class _ModelsPageState extends State<ModelsPage> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     _defaultRoute = prefs.getString('default_route') ?? '';
+    _defaultModel = prefs.getString('default_model') ?? '';
     final list = await AccountStore.load();
     if (!mounted) return;
     setState(() {
       _accounts
         ..clear()
         ..addAll(list);
-      _preview = const JsonEncoder.withIndent('  ').convert(_routesOf(list));
+    });
+    for (final a in list) {
+      _fetchModels(a);
+    }
+  }
+
+  Future<void> _fetchModels(ProviderAccount a) async {
+    if (_loading.contains(a.id)) return;
+    setState(() => _loading.add(a.id));
+    final list = await fetchProviderModels(a);
+    if (!mounted) return;
+    setState(() {
+      _loading.remove(a.id);
+      if (list.isNotEmpty) _models[a.id] = list;
     });
   }
 
-  /// 按 pi-ai 路由的字段生成配置；本地无密钥服务也要给占位凭据，
-  /// 否则 OpenAI 兼容实现会拒绝请求（README 明确写过这一点）
-  Map<String, dynamic> _routesOf(List<ProviderAccount> list) {
-    final routes = <String, dynamic>{};
-    for (final a in list) {
-      final key = a.name.trim().isEmpty ? a.id : a.name.trim();
-      routes[key] = {
-        'displayName': a.provider.isEmpty ? key : a.provider,
-        'apiKeyEnv': 'WHALEDOCK_ROUTE_${a.id.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '_')}',
-        'api': 'openai-completions',
-        'baseURL': a.baseUrl,
-        'models': const <Map<String, String>>[],
-      };
-    }
-    return {'routes': routes};
-  }
-
-  /// 新增一条路由：名称 / 兼容地址 / Key，三者齐了才算一条
-  Future<void> _add() async {
-    final name = TextEditingController();
-    final url = TextEditingController(text: 'https://');
-    final key = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('新增路由'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                  controller: name,
-                  decoration: const InputDecoration(
-                      labelText: '名称', isDense: true)),
-              const SizedBox(height: 8),
-              TextField(
-                  controller: url,
-                  decoration: const InputDecoration(
-                      labelText: 'OpenAI 兼容地址', isDense: true),
-                  keyboardType: TextInputType.url),
-              const SizedBox(height: 8),
-              TextField(
-                  controller: key,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                      labelText: 'API Key', isDense: true)),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('添加')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final n = name.text.trim();
-    final u = url.text.trim();
-    if (n.isEmpty || u.isEmpty || u == 'https://') {
-      _toast('名称与地址必填');
-      return;
-    }
-    final list = await AccountStore.load();
-    list.add(ProviderAccount(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
-      name: n,
-      provider: n,
-      baseUrl: u,
-      apiKey: key.text.trim(),
-      createdAt: DateTime.now().millisecondsSinceEpoch,
-    ));
-    await AccountStore.save(list);
-    await _load();
-    _toast('已新增 $n');
-  }
-
-  String _routeKey(ProviderAccount a) =>
-      a.name.trim().isEmpty ? a.id : a.name.trim();
-
-  void _toast(String msg) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..removeCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(msg),
-        duration: const Duration(milliseconds: 1600),
-        behavior: SnackBarBehavior.floating,
-      ));
-  }
-
-  /// 测连通：列模型接口最便宜，成功即说明地址与 Key 都对
-  Future<void> _test(ProviderAccount a) async {
-    setState(() => _testing.add(a.id));
-    final client = await newHttpClient();
-    try {
-      final base = a.baseUrl.endsWith('/')
-          ? a.baseUrl.substring(0, a.baseUrl.length - 1)
-          : a.baseUrl;
-      final req = await client.getUrl(Uri.parse('$base/models'));
-      req.headers.set('Authorization', 'Bearer ${a.apiKey}');
-      final resp = await req.close();
-      final ok = resp.statusCode == 200;
-      _toast(ok ? '${_routeKey(a)}：连接正常' : '${_routeKey(a)}：HTTP ${resp.statusCode}');
-    } catch (e) {
-      _toast('${_routeKey(a)}：无法连接（$e）');
-    } finally {
-      client.close(force: true);
-      if (mounted) setState(() => _testing.remove(a.id));
-    }
-  }
-
-  Future<void> _setDefault(ProviderAccount a) async {
+  Future<void> _pickDefault(ProviderAccount a, String model) async {
+    setState(() {
+      _defaultRoute = a.name;
+      _defaultModel = model;
+    });
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('default_route', _routeKey(a));
+    await prefs.setString('default_route', a.name);
+    await prefs.setString('default_model', model);
     if (!mounted) return;
-    setState(() => _defaultRoute = _routeKey(a));
-    _toast('默认路由：${_routeKey(a)}');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('默认模型：$model（重启引擎后生效）')),
+    );
   }
 
-  Future<void> _remove(ProviderAccount a) async {
+  Future<void> _removeAccount(ProviderAccount a) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('删除 ${_routeKey(a)}'),
-        content: const Text('只删除这一条供应商账户与它的路由，不影响其它账户。',
-            style: TextStyle(fontSize: 13, height: 1.5)),
+        title: const Text('移除渠道'),
+        content: Text('移除「${a.name}」？本机保存的 Key 也会删除。'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('删除')),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('移除'),
+          ),
         ],
       ),
     );
@@ -192,168 +95,231 @@ class _ModelsPageState extends State<ModelsPage> {
     final list = await AccountStore.load();
     list.removeWhere((x) => x.id == a.id);
     await AccountStore.save(list);
-    if (_defaultRoute == _routeKey(a)) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('default_route');
-      _defaultRoute = '';
-    }
-    await _load();
-    _toast('已删除 ${_routeKey(a)}');
-  }
-
-  Future<void> _save() async {
-    final f = File(await _routeFile());
-    await f.parent.create(recursive: true);
-    await f.writeAsString(_preview);
     if (!mounted) return;
-    setState(() => _saved = true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已保存到 ${f.path}')),
-    );
+    setState(() {
+      _accounts.removeWhere((x) => x.id == a.id);
+      _models.remove(a.id);
+    });
   }
 
-  Future<String> _routeFile() async {
-    // 与应用内其它记号同一个目录：$HOME/.whaledock
-    final home = await RuntimeEnv.instance.homePath();
-    return '$home/.whaledock/model_routes.json';
+  Future<void> _addChannel() async {
+    var preset = kProviderPresets.first;
+    final nameCtrl = TextEditingController(text: preset.name);
+    final urlCtrl = TextEditingController(text: preset.baseUrl);
+    final keyCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('添加渠道'),
+        content: StatefulBuilder(
+          builder: (ctx, setD) => SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<ProviderPreset>(
+                  value: preset,
+                  items: [
+                    for (final p in kProviderPresets)
+                      DropdownMenuItem(value: p, child: Text(p.name)),
+                  ],
+                  onChanged: (v) {
+                    if (v == null) return;
+                    setD(() {
+                      preset = v;
+                      nameCtrl.text = v.name;
+                      urlCtrl.text = v.baseUrl;
+                    });
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: '渠道名称'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: urlCtrl,
+                  decoration: const InputDecoration(labelText: 'API 地址'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: keyCtrl,
+                  decoration: const InputDecoration(labelText: 'API Key'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final list = await AccountStore.load();
+    final acct = ProviderAccount(
+      id: 'a${DateTime.now().millisecondsSinceEpoch}',
+      name: nameCtrl.text.trim().isEmpty ? preset.name : nameCtrl.text.trim(),
+      provider: preset.name,
+      baseUrl: urlCtrl.text.trim(),
+      apiKey: keyCtrl.text.trim(),
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    list.add(acct);
+    await AccountStore.save(list);
+    if (!mounted) return;
+    setState(() => _accounts.add(acct));
+    await _fetchModels(acct);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: WhaleColors.bg,
-      appBar: AppBar(title: const Text('模型路由')),
+      appBar: AppBar(
+        title: const Text('模型'),
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           Text(
-            '账户区里的供应商在这里变成 DSH 的路由配置。'
-            '保存后由 DSH 的多提供方适配器读取，切模型等于切路由。',
-            style: TextStyle(fontSize: 11, color: WhaleColors.textGrey, height: 1.5),
+            _defaultModel.isEmpty
+                ? '添加渠道后选择默认模型'
+                : '默认模型：$_defaultModel${_defaultRoute.isEmpty ? '' : '（$_defaultRoute）'}',
+            style: TextStyle(fontSize: 12, color: WhaleColors.textGrey),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _add,
-              icon: const Icon(Icons.add, size: 16),
-              label: const Text('新增路由', style: TextStyle(fontSize: 12)),
-            ),
-          ),
-          const SizedBox(height: 10),
-          for (final a in _accounts)
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: WhaleColors.surface,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(a.name,
-                      style: const TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text('${a.provider} · ${a.baseUrl}',
-                      style: TextStyle(
-                          fontSize: 11, color: WhaleColors.textGrey)),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      TextButton(
-                        onPressed: () => _test(a),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          minimumSize: const Size(0, 28),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: Text(
-                            _testing.contains(a.id) ? '测试中…' : '测连通',
-                            style: const TextStyle(fontSize: 12)),
-                      ),
-                      TextButton(
-                        onPressed: () => _setDefault(a),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          minimumSize: const Size(0, 28),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: Text(
-                            _defaultRoute == _routeKey(a) ? '默认 · 已设' : '设为默认',
-                            style: const TextStyle(fontSize: 12)),
-                      ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => _remove(a),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          minimumSize: const Size(0, 28),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          foregroundColor: WhaleColors.danger,
-                        ),
-                        child: const Text('删除', style: TextStyle(fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+          for (var i = 0; i < _accounts.length; i++)
+            AppearOnce(
+              index: i,
+              child: _channelCard(_accounts[i]),
             ),
           if (_accounts.isEmpty)
             Padding(
-              padding: EdgeInsets.symmetric(vertical: 20),
-              child: Text('还没有供应商账户，先在选项页添加',
-                  style: TextStyle(fontSize: 12, color: WhaleColors.textGrey)),
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text(
+                '还没有渠道，先添加一个供应商',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: WhaleColors.textGrey),
+              ),
             ),
-          const SizedBox(height: 8),
-          const Text('路由配置预览',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0F172A),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: SelectableText(
-              _preview,
-              style: const TextStyle(
-                  color: Color(0xFFD7E1F5),
-                  fontSize: 10,
-                  fontFamily: 'monospace',
-                  height: 1.45),
-            ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _addChannel,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('添加渠道'),
           ),
-          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
+  Widget _channelCard(ProviderAccount a) {
+    final models = _models[a.id] ?? const <String>[];
+    final busy = _loading.contains(a.id);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: WhaleColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: WhaleColors.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: _preview));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('已复制路由配置')),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.copy, size: 16),
-                  label: const Text('复制', style: TextStyle(fontSize: 12)),
+                child: Text(
+                  a.name,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: WhaleColors.textPrimary,
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _save,
-                  icon: Icon(_saved ? Icons.check : Icons.save_outlined,
-                      size: 16),
-                  label: Text(_saved ? '已保存' : '保存',
-                      style: const TextStyle(fontSize: 12)),
+              if (busy)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: '刷新模型',
+                  onPressed: () => _fetchModels(a),
+                  icon: Icon(Icons.refresh,
+                      size: 16, color: WhaleColors.textGrey),
                 ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: '移除',
+                onPressed: () => _removeAccount(a),
+                icon: Icon(Icons.delete_outline,
+                    size: 16, color: WhaleColors.danger),
               ),
             ],
           ),
+          Text(
+            '${a.provider} · ${a.baseUrl}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+          ),
+          const SizedBox(height: 8),
+          if (busy && models.isEmpty)
+            Text('正在读取模型…',
+                style: TextStyle(fontSize: 11, color: WhaleColors.textGrey))
+          else if (models.isEmpty)
+            Text('没有读取到模型列表，可检查 Key 与地址',
+                style: TextStyle(fontSize: 11, color: WhaleColors.textGrey))
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final m in models)
+                  GestureDetector(
+                    onTap: () => _pickDefault(a, m),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _defaultModel == m
+                            ? WhaleColors.blue.withOpacity(0.16)
+                            : WhaleColors.bg,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _defaultModel == m
+                              ? WhaleColors.blue
+                              : WhaleColors.divider,
+                        ),
+                      ),
+                      child: Text(
+                        m,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: _defaultModel == m
+                              ? WhaleColors.blue
+                              : WhaleColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
         ],
       ),
     );

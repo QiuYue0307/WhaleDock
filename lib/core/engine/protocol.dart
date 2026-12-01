@@ -1,0 +1,33 @@
+/// 引擎协议常量：方法名与常用字段集中在这里，避免页面/控制器散落字符串
+abstract final class EngineApi {
+  static const sessionList = 'session/list';
+  static const sessionCreate = 'session/create';
+  static const sessionPrompt = 'session/prompt';
+  static const sessionCancel = 'session/cancel';
+  static const sessionRename = 'session/rename';
+  static const sessionFork = 'session/fork';
+  static const sessionProjections = 'session/projections';
+  static const sessionFollow = 'session/follow';
+  static const sessionState = 'session/state';
+  static const sessionSelectModel = 'session/selectModel';
+  static const sessionModelCatalog = 'session/modelCatalog';
+  static const sessionUpdateQueue = 'session/updateQueue';
+  static const commandsExecute = 'commands/execute';
+  static const commandsList = 'commands/list';
+  static const fileUploadsUpload = 'fileUploads/upload';
+  static const workspaceFilesList = 'workspaceFiles/list';
+  static const workspaceFilesRead = 'workspaceFiles/read';
+  static const workspaceFilesReadBytes = 'workspaceFiles/readBytes';
+  static const jobsList = 'job/list';
+  static const jobsFollow = 'job/follow';
+  static const jobsKill = 'job/kill';
+  static const goalsCreate = 'goals/create';
+  static const goalsGet = 'goals/get';
+  static const goalsPause = 'goals/pause';
+  static const goalsResume = 'goals/resume';
+  static const goalsClear = 'goals/clear';
+  static const settingsDescribe = 'settings/describe';
+  static const settingsMutate = 'settings/mutate';
+  static const workspaceFollow = 'workspace/follow';
+  static const workspaceCreate = 'workspace/create';
+}

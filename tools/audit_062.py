@@ -94,15 +94,15 @@ CHECKS = [
     (24, "前缀含 python3", [
         ("cmd", "grep -q 'python3' tools/build_prefix.py"),
     ]),
-    (25, "pi-ai 路由管理", [
-        ("present", r"apiKeyEnv", "lib/pages/models_page.dart"),
-        ("present", r"openai-completions", "lib/pages/models_page.dart"),
+    (25, "模型渠道管理", [
+        ("present", r"fetchProviderModels", "lib/model/provider_balance.dart"),
+        ("present", r"添加渠道", "lib/pages/models_page.dart"),
     ]),
-    (26, "路由列表 UI 四项", [
-        ("present", r"测连通", "lib/pages/models_page.dart"),
-        ("present", r"设为默认", "lib/pages/models_page.dart"),
-        ("present", r"Future<void> _remove", "lib/pages/models_page.dart"),
-        ("present", r"Future<void> _add", "lib/pages/models_page.dart"),
+    (26, "模型页交互", [
+        ("present", r"默认模型", "lib/pages/models_page.dart"),
+        ("present", r"移除渠道", "lib/pages/models_page.dart"),
+        ("present", r"Future<void> _removeAccount", "lib/pages/models_page.dart"),
+        ("present", r"Future<void> _addChannel", "lib/pages/models_page.dart"),
     ]),
     (27, "原生对话页（DSH 协议直连）", [
         ("present", r"session/prompt", "lib/chat/chat_controller.dart"),

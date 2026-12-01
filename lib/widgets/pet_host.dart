@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../pages/pet_settings_page.dart';
 import '../pet/pet_broadcast.dart';
+import '../pet/pet_mood.dart';
 import '../pet/pet_view.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -32,6 +34,7 @@ class PetHost extends StatefulWidget {
 }
 
 class _PetHostState extends State<PetHost> {
+  static const _petCh = MethodChannel('whaledock/pet_overlay');
   bool _on = true;
   bool _quiet = false;
   bool _snap = true;
@@ -52,10 +55,19 @@ class _PetHostState extends State<PetHost> {
   void initState() {
     super.initState();
     PetHost.reload.addListener(_onReload);
+    PetMoodBus.tick.addListener(_pushMood);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _pushMood();
   }
 
   void _onReload() => _load();
+
+  /// 把当前宠物状态推给应用外悬浮窗（若在运行）
+  void _pushMood() {
+    _petCh
+        .invokeMethod<bool>('state', {'mood': PetMoodBus.mood.state})
+        .catchError((_) => false);
+  }
 
   @override
   void didChangeDependencies() {
@@ -76,6 +88,7 @@ class _PetHostState extends State<PetHost> {
 
   @override
   void dispose() {
+    PetMoodBus.tick.removeListener(_pushMood);
     PetHost.reload.removeListener(_onReload);
     _bubbleTimer?.cancel();
     _restTimer?.cancel();

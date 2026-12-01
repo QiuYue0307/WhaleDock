@@ -249,33 +249,6 @@ class _HarborPageState extends State<HarborPage> {
                       ),
                     ),
                     _tile(
-                      Icons.pets_outlined,
-                      '宠物',
-                      '浮在首页的小鲸鲸',
-                      () => _push(const PetSettingsPage()),
-                    ),
-                    _tile(
-                      Icons.record_voice_over_outlined,
-                      '语音',
-                      '朗读与语速',
-                      () => _push(const SpeechSettingsPage()),
-                    ),
-                    _tile(
-                      Icons.forum_outlined,
-                      'QQ 接入',
-                      '连接远程 OneBot',
-                      () async {
-                        await _push(const QqSettingsPage());
-                        await _loadPrefs();
-                      },
-                    ),
-                    _tile(
-                      Icons.tune,
-                      '引擎参数',
-                      '子代理、循环与权限设置',
-                      () => _push(const EngineParamsPage()),
-                    ),
-                    _tile(
                       Icons.auto_awesome,
                       '技能',
                       '已安装的技能包与说明',
@@ -349,22 +322,6 @@ class _HarborPageState extends State<HarborPage> {
                       '使用说明',
                       '常用操作与常见情况',
                       () => _push(const HelpPage()),
-                    ),
-                    _tile(
-                      Icons.auto_awesome_outlined,
-                      '新手引导',
-                      '重看权限与搭建说明',
-                      () => _push(
-                        OnboardingPage(
-                          onDone: () => Navigator.of(context).pop(),
-                        ),
-                      ),
-                    ),
-                    _tile(
-                      Icons.info_outline,
-                      '关于',
-                      '版本、许可与致谢',
-                      () => _push(const AboutPage()),
                     ),
                   ]),
             ],
@@ -560,6 +517,7 @@ class _HarborPageState extends State<HarborPage> {
                 index: i,
                 child: SizedBox(
                   width: single || (odd && i == tiles.length - 1) ? full : half,
+                  height: 88,
                   child: Material(
                     color: WhaleColors.surface,
                     borderRadius: BorderRadius.circular(12),

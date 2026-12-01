@@ -82,3 +82,25 @@ Future<ProviderBalance?> fetchProviderBalance(ProviderAccount a) async {
 
   return null;
 }
+
+/// 拉供应商的模型列表（OpenAI 兼容 / Anthropic / 自定义网关都试一下）
+Future<List<String>> fetchProviderModels(ProviderAccount a) async {
+  final base = a.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+  if (base.isEmpty) return const [];
+  final isAnthropic = a.provider.toLowerCase().contains('claude') ||
+      a.provider.toLowerCase().contains('anthropic');
+  final headers = <String, String>{
+    if (isAnthropic) 'x-api-key': a.apiKey,
+    if (!isAnthropic) 'Authorization': 'Bearer ${a.apiKey}',
+    if (isAnthropic) 'anthropic-version': '2023-06-01',
+    'Content-Type': 'application/json',
+  };
+  final data = await _getJson('$base/models', headers);
+  if (data == null) return const [];
+  final list = data['data'];
+  if (list is! List) return const [];
+  return [
+    for (final m in list)
+      if (m is Map && m['id'] != null) m['id'].toString(),
+  ]..sort();
+}

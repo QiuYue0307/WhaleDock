@@ -10,6 +10,7 @@ import '../container/dsh_service.dart';
 import '../container/engine_state.dart';
 import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
+import '../runner.dart';
 import '../service/manager.dart';
 import '../store.dart';
 import '../util/overlay_pet.dart';
@@ -20,6 +21,7 @@ import '../theme/tokens.dart';
 import '../theme/motion.dart';
 import '../widgets/whale_quips.dart';
 import '../widgets/app_background.dart';
+import '../widgets/account_section.dart';
 import '../widgets/peak_price_line.dart';
 import '../widgets/motion.dart';
 import '../widgets/wave_card.dart';
@@ -65,6 +67,7 @@ class _HomeShellState extends State<HomeShell> {
 
   /// 会话搜索词（只在本地过滤）
   String _sessionQuery = '';
+  final GlobalKey _riceKey = GlobalKey();
   Set<String> _pinned = {};
   Set<String> _archived = {};
   Set<String> _hidden = {};
@@ -269,7 +272,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _push(Widget page) async {
-    _scaffoldKey.currentState?.closeDrawer();
+    FocusManager.instance.primaryFocus?.unfocus();
     await Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => page));
@@ -382,19 +385,31 @@ class _HomeShellState extends State<HomeShell> {
           const SizedBox(width: WD.gap4),
           _segmented(),
           const Spacer(),
-          IconButton(
-            tooltip: '新建对话',
-            onPressed: () {
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () {
               setState(() {
                 _sessionId = '';
                 _tab = 0;
                 _chatTick++;
               });
             },
-            icon: Icon(
-              Icons.add_comment_outlined,
-              size: 20,
-              color: WhaleColors.textGrey,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: WhaleColors.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: WhaleColors.divider),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.add, size: 16, color: WhaleColors.blue),
+                  const SizedBox(width: 4),
+                  Text('新对话',
+                      style: TextStyle(
+                          fontSize: 12, color: WhaleColors.textPrimary)),
+                ],
+              ),
             ),
           ),
         ],
@@ -571,11 +586,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget _balanceCard() {
     final hasAcct = _accounts.isNotEmpty;
     final acct = hasAcct ? _accounts[_acct] : null;
-    final show = _poked
-        ? '¥0.00'
-        : (_balance.isEmpty
-              ? '--'
-              : (_currency == 'CNY' ? '¥$_balance' : '$_balance $_currency'));
+    final amt = double.tryParse(_balance.replaceAll(',', ''));
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
@@ -583,140 +594,45 @@ class _HomeShellState extends State<HomeShell> {
         WD.pagePadding,
         WD.gap4,
       ),
-      child: WaveCard(
-        radius: WD.cardRadius,
-        showCharacter: false,
-        riceFill: _poked ? 0 : _riceFill(),
-        onShake: (ax, ay) => _shakeEgg(ax, ay),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_accounts.length > 1)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < _accounts.length; i++)
-                      GestureDetector(
-                        onTap: () => setState(() => _acct = i),
-                        child: Container(
-                          margin: const EdgeInsets.only(right: 6, bottom: 4),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _acct == i
-                                ? WhaleColors.blue.withOpacity(0.12)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            _accounts[i].name,
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: _acct == i
-                                  ? WhaleColors.blue
-                                  : WhaleColors.textGrey,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+      child: LayoutBuilder(
+        builder: (context, c) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 420,
+            child: AccountSection(
+        riceFill: _riceFill(),
+        apiKey: acct?.apiKey ?? '',
+        balance: _balance.isEmpty
+            ? null
+            : Balance(
+                available: true,
+                currency: _currency,
+                total: _balance,
+                granted: '0',
+                toppedUp: '0',
               ),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        show,
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: WhaleColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      GestureDetector(
-                        onTap: hasAcct ? _refreshBalance : _openAddAccount,
-                        child: Text(
-                          _balanceNote.isEmpty
-                              ? (acct == null ? '添加账户' : acct.name)
-                              : _balanceNote,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: hasAcct
-                                ? WhaleColors.textGrey
-                                : WhaleColors.blue,
-                          ),
-                        ),
-                      ),
-                      const PeakPriceLine(),
-                    ],
-                  ),
-                ),
-                if (_refreshing)
-                  const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else
-                  IconButton(
-                    tooltip: '刷新余额',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () {
-                      setState(() => _poked = false);
-                      _refreshBalance();
-                    },
-                    icon: Icon(
-                      Icons.refresh,
-                      size: 18,
-                      color: WhaleColors.blue,
-                    ),
-                  ),
-              ],
-            ),
-            Row(
-              children: [
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    minimumSize: const Size(0, 28),
-                  ),
-                  onPressed: _openAccounting,
-                  child:
-                      const Text('小鲸鱼账本', style: TextStyle(fontSize: 11)),
-                ),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    minimumSize: const Size(0, 28),
-                  ),
-                  onPressed: _openTopUp,
-                  child:
-                      const Text('给鲸鲸买饭', style: TextStyle(fontSize: 11)),
-                ),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    minimumSize: const Size(0, 28),
-                  ),
-                  onPressed: _editApiKey,
-                  child: const Text('更改 API Key',
-                      style: TextStyle(fontSize: 11)),
-                ),
-              ],
-            ),
-          ],
+        loading: _refreshing,
+        queried: _balance.isNotEmpty,
+        failed: _balanceNote.startsWith('刷新失败'),
+        rollFrom: amt,
+        rollTo: amt,
+        zeroed: _poked,
+        riceKey: _riceKey,
+        onPoke: (ax, ay) => setState(() => _poked = true),
+        bubbleText: null,
+        onTapCharacter: () {},
+        onOpenAccounting: _openAccounting,
+        onEditKey: _editApiKey,
+        onEggQuery: () {
+          setState(() => _poked = false);
+          _refreshBalance();
+        },
+        flashOk: false,
+        onOpenPlatform: _openTopUp,
+        onTopUp: _openTopUp,
+      ),
+          ),
         ),
       ),
     );
@@ -1095,150 +1011,43 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   /// 抽屉底部入口：三张小卡片并排，比整行列表省一半高度
-  Widget _drawerCards() {
-    Widget card(IconData icon, String title, String sub, Color color, VoidCallback tap) {
-      return Pressable(
-        onTap: tap,
-        child: Material(
-        color: WhaleColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: tap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(icon, size: 18, color: color),
-                const SizedBox(height: 6),
-                Text(title,
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: WhaleColors.textPrimary)),
-                const SizedBox(height: 2),
-                Text(sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10, color: WhaleColors.textGrey)),
-              ],
-            ),
-          ),
-        ),
-      ),
+  void _openSettings() => _push(
+        SettingsPage(runner: RealRunner(), refreshTick: 0, visible: true),
       );
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(WD.pagePadding, WD.gap8, WD.pagePadding, WD.gap8),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          SizedBox(
-            width: 96,
-            child: card(Icons.settings_outlined, '选项', '账户与功能',
-                WhaleColors.blue, () {
-              _push(SettingsPage(
-                runner: RealRunner(),
-                refreshTick: 0,
-                visible: true,
-              ));
-            }),
-          ),
-          SizedBox(
-            width: 96,
-            child: card(
-              Icons.vpn_key_outlined,
-              'API Key',
-              '填写或修改',
-              WhaleColors.blue,
-              _editApiKey,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
-  /// 添加供应商账户：余额卡未配置时的入口
-  Future<void> _openAddAccount() async {
-    var preset = kProviderPresets.first;
-    final nameCtrl = TextEditingController(text: preset.name);
-    final urlCtrl = TextEditingController(text: preset.baseUrl);
-    final keyCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('添加账户'),
-        content: StatefulBuilder(
-          builder: (ctx, setD) => SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<ProviderPreset>(
-                  value: preset,
-                  items: [
-                    for (final p in kProviderPresets)
-                      DropdownMenuItem(value: p, child: Text(p.name)),
-                  ],
-                  onChanged: (v) {
-                    if (v == null) return;
-                    setD(() {
-                      preset = v;
-                      nameCtrl.text = v.name;
-                      urlCtrl.text = v.baseUrl;
-                    });
-                  },
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: '名称'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: urlCtrl,
-                  decoration: const InputDecoration(labelText: 'API 地址'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: keyCtrl,
-                  decoration: const InputDecoration(labelText: 'API Key'),
-                ),
-              ],
+  Widget _drawerCards() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          WD.pagePadding, WD.gap8, WD.pagePadding, WD.gap8),
+      child: Pressable(
+        onTap: _openSettings,
+        child: Material(
+          color: WhaleColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: _openSettings,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(Icons.settings_outlined, size: 18, color: WhaleColors.blue),
+                  const SizedBox(width: WD.gap8),
+                  Text('选项',
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: WhaleColors.textPrimary)),
+                  const Spacer(),
+                  Icon(Icons.chevron_right,
+                      size: 16, color: WhaleColors.textGrey),
+                ],
+              ),
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('保存'),
-          ),
-        ],
       ),
     );
-    if (ok != true || !mounted) return;
-    final accounts = await AccountStore.load();
-    accounts.add(ProviderAccount(
-      id: 'a${DateTime.now().millisecondsSinceEpoch}',
-      name: nameCtrl.text.trim().isEmpty ? preset.name : nameCtrl.text.trim(),
-      provider: preset.name,
-      baseUrl: urlCtrl.text.trim(),
-      apiKey: keyCtrl.text.trim(),
-      createdAt: DateTime.now().millisecondsSinceEpoch,
-    ));
-    await AccountStore.save(accounts);
-    if (!mounted) return;
-    setState(() {
-      _accounts = accounts;
-      _acct = accounts.length - 1;
-    });
-    await _loadBalance();
   }
 
   /// 直接从侧栏修改 API Key，不再跳到模型路由页

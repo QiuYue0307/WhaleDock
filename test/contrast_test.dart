@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:whaledock/design/tokens/colors.dart';
 import 'package:whaledock/theme.dart';
 
 double _lum(Color c) {
@@ -21,8 +22,16 @@ double _ratio(Color a, Color b) {
 }
 
 void main() {
-  const lightBg = Color(0xFFF5F8FF);
-  const darkBg = Color(0xFF0F131A);
+  test('深色正文/次要文字对底色达到对比度要求', () {
+    expect(_ratio(AppPalette.darkText, AppPalette.darkBg), greaterThanOrEqualTo(4.5));
+    expect(_ratio(AppPalette.darkTextSecondary, AppPalette.darkBg),
+        greaterThanOrEqualTo(3.0));
+    expect(_ratio(AppPalette.lightText, AppPalette.lightBg), greaterThanOrEqualTo(4.5));
+  });
+
+
+  const lightBg = AppPalette.lightBg;
+  const darkBg = AppPalette.darkBg;
   const white = Color(0xFFFFFFFF);
 
   test('六套强调色在浅色下与底色、白字的对比度达标', () {

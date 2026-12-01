@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/chat_controller.dart';
 import '../chat/error_kind.dart';
@@ -148,6 +149,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       if (url.isEmpty) return;
       await _c.start(url);
       _c.startSubagentPolling();
+      _applyDefaultModel();
       final want = widget.initialSessionId;
       if (want.isEmpty && widget.cwd != null && widget.cwd!.isNotEmpty) {
         await _c.newSession(cwd: widget.cwd);
@@ -161,6 +163,20 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       // 连接失败由控制器展示，这里只保证界面不在「启动中」卡死
     } finally {
       if (mounted) setState(() => _booting = false);
+    }
+  }
+
+  /// 把「模型」页选中的默认模型应用到新会话；没有对应模型就不动
+  Future<void> _applyDefaultModel() async {
+    final prefs = await SharedPreferences.getInstance();
+    final want = prefs.getString('default_model') ?? '';
+    if (want.isEmpty || _c.sessionId.isEmpty) return;
+    final catalog = await _c.loadModelCatalog();
+    for (final opt in catalog) {
+      if (opt.model == want) {
+        await _c.selectModel(opt);
+        return;
+      }
     }
   }
 
@@ -1126,6 +1142,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final image = _pendingImage;
     final file = _pendingFile;
     if (text.trim().isEmpty && image == null && file == null) return;
+    if (!_c.ready) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('引擎未就绪，消息没发出${_c.error.isEmpty ? '' : '：${_c.error}'}')),
+      );
+      return;
+    }
     // 以 / 开头的单行当命令执行，不发给模型
     if (image == null && file == null && text.trim().startsWith('/')) {
       _input.clear();
@@ -1181,13 +1203,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 WhaleColors.ok,
               ),
               _plusTile(ctx, 'file', Icons.attach_file, '文件', WhaleColors.warn),
-              _plusTile(
-                ctx,
-                'gen',
-                Icons.auto_awesome,
-                '生成',
-                const Color(0xFF8B5CF6),
-              ),
               _plusTile(
                 ctx,
                 'ref',
@@ -1476,8 +1491,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         });
       case 'error':
         setState(() => _dictating = false);
+        final code = m['text']?.toString() ?? '';
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('没有听清，再试一次')),
+          SnackBar(content: Text('语音识别失败（错误 $code）')),
         );
     }
   }
