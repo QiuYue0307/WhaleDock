@@ -78,8 +78,26 @@ PY
     case "$pkg" in -*) say "包名不合法"; exit 1 ;; esac
     echo "PROGRESS 5"
     say "正在安装 $pkg"
-    dsh plugin --profile web add "$pkg" 2>&1 | tail -20
-    rc=${PIPESTATUS[0]}
+    _install_once() { dsh plugin --profile web add "$pkg" 2>&1 | tail -40; return ${PIPESTATUS[0]}; }
+    _out="$(_install_once)"; rc=$?
+    if [ "$rc" != "0" ] && printf '%s' "$_out" | grep -q 'allowBuilds'; then
+      # pnpm 默认拦 git 插件的 prepare；把本次目标加入 allowBuilds 后自动重试一次
+      say "检测到构建拦截，写入 allowBuilds 后重试"
+      mkdir -p "$PROFILE"
+      _ws="$PROFILE/pnpm-workspace.yaml"
+      python3 - "$_ws" "$pkg" <<'PYEOF' 2>/dev/null || true
+import sys, pathlib
+p = pathlib.Path(sys.argv[1]); key = sys.argv[2]
+text = p.read_text() if p.exists() else ''
+if 'allowBuilds:' not in text:
+    text += ('\n' if text and not text.endswith('\n') else '') + 'allowBuilds:\n  - ' + key + '\n'
+elif ('  - ' + key) not in text:
+    text = text.replace('allowBuilds:', 'allowBuilds:\n  - ' + key, 1)
+p.write_text(text)
+PYEOF
+      _out="$(_install_once)"; rc=$?
+    fi
+    printf '%s\n' "$_out"
     if [ "$rc" != "0" ]; then
       say "[失败] $pkg 安装失败，详见上方输出"
       exit "$rc"

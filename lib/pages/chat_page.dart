@@ -69,6 +69,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   bool _booting = true;
   bool _autoRestartTried = false;
+  bool _errorExpanded = false;
 
   /// 待发送的图片（发送后清空）
   PickedImage? _pendingImage;
@@ -2078,11 +2079,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   const SizedBox(height: 2),
                   SelectableText(
                     err,
+                    maxLines: _errorExpanded ? null : 3,
                     style: TextStyle(
                       fontSize: 10,
                       color: WhaleColors.textGrey.withOpacity(0.8),
                     ),
                   ),
+                  if (err.length > 120)
+                    TextButton(
+                      onPressed: () => setState(
+                          () => _errorExpanded = !_errorExpanded),
+                      child: Text(
+                        _errorExpanded ? '收起详情' : '展开详情',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
                   const SizedBox(height: 4),
                   Wrap(
                     spacing: 4,
@@ -2109,7 +2120,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 ],
               ),
             ),
-            TextButton(onPressed: _boot, child: const Text('重试')),
+            TextButton(onPressed: _booting ? null : _boot, child: const Text('重试')),
             TextButton(
               onPressed: _restartEngine,
               child: const Text('重启引擎'),
@@ -2290,7 +2301,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (b.reasoning.isNotEmpty) ...[
+              if (b.reasoning.isNotEmpty &&
+                  (b.text.length > 80 || b.reasoning.length > 160)) ...[
                 ReasoningBox(text: b.reasoning),
                 const SizedBox(height: WD.gap6),
               ],
@@ -2664,6 +2676,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                       if (mounted) Navigator.of(ctx).pop();
                     },
                     child: const Text('清除'),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _c.stop();
+                    },
+                    child: const Text('停止本轮'),
                   ),
                 ],
               ),
