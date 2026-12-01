@@ -110,9 +110,10 @@ void main() {
     final card = tester.getRect(find.byType(OverviewCard));
     expect(card.height, closeTo(16 + OverviewCard.avatarSize + 16, 1));
 
-    // 文字从 16（内边距）+ 52（图形位）+ 14（间距）开始
+    // 文字相对卡片左缘：16（内边距）+ 52（图形位）+ 14（间距）
+    final cardRect = tester.getRect(find.byType(OverviewCard));
     final titleRect = tester.getRect(find.text('登录 DSH'));
-    expect(titleRect.left, closeTo(16 + 52 + 14, 1));
+    expect(titleRect.left - cardRect.left, closeTo(16 + 52 + 14, 1));
 
     await tester.tap(find.text('登录 DSH'));
     expect(tapped, isTrue);
