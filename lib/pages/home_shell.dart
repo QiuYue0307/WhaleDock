@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../chat/dsh_connection.dart';
 import '../chat/session_tree.dart';
 import '../chat/session_titles.dart';
 import '../container/dsh_service.dart';
@@ -886,7 +887,9 @@ class _HomeShellState extends State<HomeShell> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('删除对话'),
-            content: const Text('只从本机列表移除，引擎里的数据不会删除。'),
+            content: const Text(
+              '会从列表移除，并在引擎里归档这个会话；归档后不会再出现在会话列表。',
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(false),
@@ -894,14 +897,35 @@ class _HomeShellState extends State<HomeShell> {
               ),
               FilledButton(
                 onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('移除'),
+                child: const Text('删除'),
               ),
             ],
           ),
         );
         if (ok != true) return;
+        // 先在引擎侧归档：只藏本机列表的话，换设备/重建索引会原样回来
+        var archived = false;
+        try {
+          final url = ServiceManager.instance.urlOf('dsh');
+          if (url.isNotEmpty) {
+            final conn = await DshConnection.open(url);
+            await conn.call('workspace/archiveSession', {
+              'request': {'sessionId': s.id, 'stopActivity': true},
+            });
+            conn.close();
+            archived = true;
+          }
+        } catch (_) {}
+        if (!mounted) return;
         setState(() => _hidden.add(s.id));
         await Store.setHiddenSessions(_hidden);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(archived ? '已删除并从引擎归档' : '已从本机列表移除（引擎归档失败）'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
       case 'export':
         final text = await _tree.exportText(s.id, s.title);
         if (!mounted) return;
