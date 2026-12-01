@@ -103,44 +103,15 @@ class _WhaleDockAppState extends State<WhaleDockApp>
     final dark = WhaleTheme.isDark;
     return MaterialApp(
       navigatorKey: _navKey,
-      // 横屏高度矮：文字缩一档，配合更紧的间距，避免一屏塞不下
+      // 横屏不再整屏 0.6 缩放：缩放会只占左上角，右侧留黑边。
+      // 页面自己按宽度做限宽/双栏，系统字号统一走 MediaQuery。
       builder: (context, child) {
-        final mq = MediaQuery.of(context);
-        final landscape = mq.size.width > mq.size.height;
+        final dark = WhaleTheme.isDark;
         final content = child ?? const SizedBox.shrink();
-        // 横屏整屏按比例缩：布局、间距、字号一起缩，缩完不会全往一边挤
-        const scale = 0.6;
-        final scaled = landscape
-            ? ClipRect(
-                child: Transform.scale(
-                  scale: scale,
-                  alignment: Alignment.topLeft,
-                  child: SizedBox(
-                    width: mq.size.width / scale,
-                    height: mq.size.height / scale,
-                    child: MediaQuery(
-                      data: mq.copyWith(
-                        size: Size(
-                          mq.size.width / scale,
-                          mq.size.height / scale,
-                        ),
-                        padding: mq.padding / scale,
-                        viewInsets: mq.viewInsets / scale,
-                      ),
-                      child: DefaultTextStyle.merge(
-                        style: const TextStyle(
-                          decoration: TextDecoration.none,
-                        ),
-                        child: content,
-                      ),
-                    ),
-                  ),
-                ),
-              )
-            : DefaultTextStyle.merge(
-                style: const TextStyle(decoration: TextDecoration.none),
-                child: content,
-              );
+        final scaled = DefaultTextStyle.merge(
+          style: const TextStyle(decoration: TextDecoration.none),
+          child: content,
+        );
         // 挂件浮在整个应用之上，二级页面也能看到
         final overlayStyle = dark
             ? SystemUiOverlayStyle.light

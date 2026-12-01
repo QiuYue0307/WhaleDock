@@ -105,6 +105,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final Map<String, String> _drafts = {};
   String _draftSession = '';
   bool _startingEngine = false;
+  String _queuedText = '';
+  PickedImage? _queuedImage;
+  PickedFile? _queuedFile;
 
   /// 当前对话连接对应的引擎地址；引擎重启后端口/token 会变，需要重连
   String _engineUrl = '';
@@ -331,6 +334,22 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     }
     _maybeAutoRead();
     _maybeNotifyReply();
+    if (!_c.sending &&
+        (_queuedText.isNotEmpty || _queuedImage != null || _queuedFile != null)) {
+      final t = _queuedText;
+      final img = _queuedImage;
+      final file = _queuedFile;
+      _queuedText = '';
+      _queuedImage = null;
+      _queuedFile = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _input.text = t;
+        _pendingImage = img;
+        _pendingFile = file;
+        _send();
+      });
+    }
     // 切会话：先存旧草稿，再取新会话的草稿
     if (_c.sessionId != _draftSession) {
       if (_draftSession.isNotEmpty) _drafts[_draftSession] = _input.text;
@@ -1289,6 +1308,52 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
+  /// 生成中长按发送：插话 / 排队 / 停止；不在生成中直接发送
+  Future<void> _showSendMode() async {
+    if (!_c.sending) {
+      _send();
+      return;
+    }
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.bolt),
+              title: const Text('插话'),
+              subtitle: const Text('进入下一步，当前这一步不中断'),
+              onTap: () => Navigator.of(ctx).pop('steer'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.list_alt),
+              title: const Text('排队'),
+              subtitle: const Text('本轮结束后再发送'),
+              onTap: () => Navigator.of(ctx).pop('queue'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.stop_circle_outlined),
+              title: const Text('停止本轮'),
+              subtitle: const Text('立刻停止当前生成'),
+              onTap: () => Navigator.of(ctx).pop('stop'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || mode == null) return;
+    switch (mode) {
+      case 'steer':
+        _send();
+      case 'queue':
+        _send(queue: true);
+      case 'stop':
+        await _c.stop();
+    }
+  }
+
   void _send({bool queue = false}) {
     final text = _input.text;
     final image = _pendingImage;
@@ -1297,6 +1362,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     if (!_c.ready) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('引擎未就绪，消息没发出${_c.error.isEmpty ? '' : '：${_c.error}'}')),
+      );
+      return;
+    }
+    // 排队由应用层持有：当前回合结束后才真正发送，可撤回
+    if (queue && _c.sending) {
+      _queuedText = text;
+      _queuedImage = image;
+      _queuedFile = file;
+      _input.clear();
+      setState(() {
+        _pendingImage = null;
+        _pendingFile = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已排队，本轮结束后发送')),
       );
       return;
     }
@@ -2839,9 +2919,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(width: WD.gap6),
-                IconButton.filled(
-                  onPressed: _dictating ? _stopDictation : onTap,
-                  icon: Icon(_dictating ? Icons.stop : icon),
+                GestureDetector(
+                  onLongPress: canSubmit ? _showSendMode : null,
+                  child: IconButton.filled(
+                    tooltip: _c.sending && canSubmit ? '长按选择插话/排队' : null,
+                    onPressed: _dictating ? _stopDictation : onTap,
+                    icon: Icon(_dictating ? Icons.stop : icon),
+                  ),
                 ),
               ],
             ),
