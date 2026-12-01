@@ -180,7 +180,7 @@ class PetOverlayService : Service() {
         }
 
     fun setMood(mood: String) {
-        runOnUiThread {
+        petHandler.post {
             loadAnimation(mood)
             petFrame = 0
             petImageView?.let { v -> petBitmap(petFrames[0])?.let { v.setImageBitmap(it) } }
