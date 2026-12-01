@@ -289,7 +289,7 @@ class _JobsPageState extends State<JobsPage> {
             ),
             const SizedBox(height: WD.gap6),
             Text(
-              '没有后台任务',
+              '当前会话没有挂起的后台任务',
               style: TextStyle(
                 fontSize: WD.fontAux,
                 color: WhaleColors.textGrey,

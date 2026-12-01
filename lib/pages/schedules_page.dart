@@ -300,7 +300,7 @@ class _SchedulesPageState extends State<SchedulesPage> {
     if (_tasks.isEmpty) {
       return Center(
         child: Text(
-          '还没有自动化任务',
+          '还没有自动化任务，点右下角 + 新建',
           style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
         ),
       );

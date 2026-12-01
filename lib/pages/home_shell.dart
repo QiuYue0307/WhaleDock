@@ -13,6 +13,7 @@ import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
 import '../service/manager.dart';
 import '../store.dart';
+import '../runner.dart';
 import '../util/overlay_pet.dart';
 import '../util/phone_bridge.dart';
 import '../util/share.dart';
@@ -20,8 +21,7 @@ import '../theme.dart';
 import '../theme/tokens.dart';
 import '../theme/motion.dart';
 import '../widgets/app_background.dart';
-import '../widgets/whale_icon.dart';
-import '../widgets/peak_price_line.dart';
+import '../widgets/account_section.dart';
 import '../widgets/motion.dart';
 import 'chat_page.dart';
 import 'harbor_page.dart';
@@ -50,6 +50,9 @@ class _HomeShellState extends State<HomeShell> {
   bool _forceNewChat = false;
 
   String _balance = '';
+  final GlobalKey _riceKey = GlobalKey();
+  String _currency = 'CNY';
+  double? _rollFrom;
   String _apiKey = '';
   List<ProviderAccount> _accounts = [];
   int _acct = 0;
@@ -152,6 +155,7 @@ class _HomeShellState extends State<HomeShell> {
       }
       setState(() {
         _refreshing = false;
+        _rollFrom = double.tryParse(_balance.replaceAll(',', ''));
         _balance = b.total;
       });
       await Store.cacheBalance(b.total, b.currency);
@@ -174,6 +178,7 @@ class _HomeShellState extends State<HomeShell> {
       }
       setState(() {
         _refreshing = false;
+        _rollFrom = double.tryParse(_balance.replaceAll(',', ''));
         _balance = b.total;
         _balanceNote = '';
       });
@@ -547,14 +552,9 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Widget _balanceCard() {
-    final hasKey = _apiKey.isNotEmpty || _accounts.isNotEmpty;
-    final acct = _accounts.isNotEmpty ? _accounts[_acct] : null;
-    final amount = _poked
-        ? '¥0.00'
-        : (_balance.isEmpty ? '—' : '¥$_balance');
-    final note = _balanceNote.isNotEmpty
-        ? _balanceNote
-        : (hasKey ? (acct?.name ?? 'DSH 账户') : '未登录 DSH');
+    final hasAcct = _accounts.isNotEmpty;
+    final acct = hasAcct ? _accounts[_acct] : null;
+    final amt = double.tryParse(_balance.replaceAll(',', ''));
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
@@ -562,102 +562,49 @@ class _HomeShellState extends State<HomeShell> {
         WD.pagePadding,
         WD.gap3,
       ),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 12, 8, 10),
-        decoration: BoxDecoration(
-          color: WhaleColors.surface,
-          borderRadius: BorderRadius.circular(WD.cardRadius),
-          border: Border.all(color: WhaleColors.divider),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                RiceBowl(fill: _riceFill(), size: 44),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        amount,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          color: WhaleColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        note,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: WhaleColors.textGrey,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_refreshing)
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else
-                  IconButton(
-                    tooltip: '刷新余额',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: hasKey ? _refreshBalance : _editApiKey,
-                    icon: Icon(Icons.refresh,
-                        size: 18, color: WhaleColors.blue),
-                  ),
-              ],
+      child: LayoutBuilder(
+        builder: (context, c) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 420,
+            child: AccountSection(
+              riceFill: _riceFill(),
+              apiKey: (acct?.apiKey.isNotEmpty ?? false) ? acct!.apiKey : _apiKey,
+              balance: _balance.isEmpty
+                  ? null
+                  : Balance(
+                      available: true,
+                      currency: _currency,
+                      total: _balance,
+                      granted: '0',
+                      toppedUp: '0',
+                    ),
+              loading: _refreshing,
+              queried: _balance.isNotEmpty,
+              failed: _balanceNote.startsWith('刷新失败'),
+              rollFrom: _rollFrom,
+              rollTo: amt,
+              zeroed: _poked,
+              riceKey: _riceKey,
+              onPoke: (ax, ay) => setState(() => _poked = true),
+              bubbleText: null,
+              onTapCharacter: () {},
+              onOpenAccounting: _openAccounting,
+              onEditKey: _editApiKey,
+              onEggQuery: () {
+                setState(() => _poked = false);
+                _refreshBalance();
+              },
+              flashOk: false,
+              onOpenPlatform: _openTopUp,
+              onTopUp: _openTopUp,
             ),
-            const SizedBox(height: 6),
-            const PeakPriceLine(),
-            const SizedBox(height: 2),
-            Wrap(
-              spacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                TextButton(
-                  onPressed: _openAccounting,
-                  style: _miniAction,
-                  child: const Text('小鲸鱼账本', style: TextStyle(fontSize: 11)),
-                ),
-                TextButton(
-                  onPressed: _openTopUp,
-                  style: _miniAction,
-                  child: const Text('给鲸鲸买饭', style: TextStyle(fontSize: 11)),
-                ),
-                TextButton(
-                  onPressed: hasKey ? _editApiKey : _editApiKey,
-                  style: _miniAction,
-                  child: Text(
-                    hasKey ? '更改 API Key' : '登录 DSH',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
-
-  static final ButtonStyle _miniAction = TextButton.styleFrom(
-    visualDensity: VisualDensity.compact,
-    padding: const EdgeInsets.symmetric(horizontal: 6),
-    minimumSize: const Size(0, 28),
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  );
 
   /// 饭量与余额挂钩：钱多饭就满一点，最少留一点底
   double _riceFill() {

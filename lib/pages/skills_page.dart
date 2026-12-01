@@ -153,7 +153,7 @@ class _SkillsPageState extends State<SkillsPage> {
     if (_items.isEmpty) {
       return Center(
         child: Text(
-          '还没有安装技能',
+          '还没有安装技能；把技能包放进工作区，或从插件市场安装',
           style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
         ),
       );
