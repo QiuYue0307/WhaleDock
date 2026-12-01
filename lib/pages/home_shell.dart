@@ -19,18 +19,13 @@ import '../util/share.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../theme/motion.dart';
-import '../widgets/whale_quips.dart';
 import '../widgets/app_background.dart';
 import '../widgets/account_section.dart';
-import '../widgets/peak_price_line.dart';
 import '../widgets/motion.dart';
-import '../widgets/wave_card.dart';
 import 'chat_page.dart';
 import 'harbor_page.dart';
-import 'pet_settings_page.dart';
 import '../widgets/pet_host.dart';
 import 'accounting_page.dart';
-import 'models_page.dart';
 import 'settings_page.dart';
 
 /// 主页外壳：顶部 DSH / 鲸坞 两页，左侧抽屉放余额、会话树与「选项」
@@ -54,7 +49,6 @@ class _HomeShellState extends State<HomeShell> {
 
   String _balance = '';
   String _currency = 'CNY';
-  DateTime? _balanceAt;
   List<ProviderAccount> _accounts = [];
   int _acct = 0;
   bool _refreshing = false;
@@ -62,8 +56,6 @@ class _HomeShellState extends State<HomeShell> {
 
   // 余额卡彩蛋：摇晃/倒置把饭撒了，余额显示归零，点余额查一下才恢复
   bool _poked = false;
-  String? _eggBubble;
-  Timer? _eggTimer;
 
   /// 会话搜索词（只在本地过滤）
   String _sessionQuery = '';
@@ -73,11 +65,6 @@ class _HomeShellState extends State<HomeShell> {
   Set<String> _hidden = {};
 
   // 宠物：显示开关、大小、安静模式；藏起来后 1 小时内不显示
-  bool _petOn = true;
-  double _petSize = 72;
-  bool _petQuiet = false;
-  DateTime? _petHiddenUntil;
-  Timer? _petTimer;
 
   DateTime _lastBack = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -90,7 +77,6 @@ class _HomeShellState extends State<HomeShell> {
     SessionTitles.instance.addListener(_onTree);
     _loadBalance();
     _loadSessionFlags();
-    _loadPet();
     ServiceManager.instance.tick.addListener(_onServiceTick);
     EngineStateMachine.instance.addListener(_onServiceTick);
   }
@@ -101,69 +87,6 @@ class _HomeShellState extends State<HomeShell> {
 
   void _onServiceTick() {
     if (mounted) setState(() {});
-  }
-
-  Future<void> _loadPet() async {
-    final on = await Store.petEnabled();
-    final size = await Store.petSize();
-    final quiet = await Store.petQuiet();
-    if (!mounted) return;
-    setState(() {
-      _petOn = on;
-      _petSize = size;
-      _petQuiet = quiet;
-    });
-  }
-
-  /// 长按宠物：藏 1 小时或进设置
-  Future<void> _petMenu() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.visibility_off_outlined),
-              title: const Text('藏起来 1 小时'),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                setState(
-                  () => _petHiddenUntil = DateTime.now().add(
-                    const Duration(hours: 1),
-                  ),
-                );
-                _petTimer?.cancel();
-                _petTimer = Timer(const Duration(hours: 1), () {
-                  if (mounted) setState(() => _petHiddenUntil = null);
-                });
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.add_comment_outlined),
-              title: const Text('新建对话'),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                setState(() {
-                  _sessionId = '';
-                  _tab = 0;
-                  _chatTick++;
-                });
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.settings_outlined),
-              title: const Text('宠物设置'),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                _push(const PetSettingsPage());
-              },
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _loadSessionFlags() async {
@@ -187,7 +110,6 @@ class _HomeShellState extends State<HomeShell> {
       if (_acct >= accounts.length) _acct = 0;
       _balance = cached?.total ?? '';
       _currency = cached?.currency ?? 'CNY';
-      _balanceAt = cached?.at;
     });
   }
 
@@ -216,7 +138,6 @@ class _HomeShellState extends State<HomeShell> {
         _refreshing = false;
         _balance = b.total;
         _currency = b.currency;
-        _balanceAt = DateTime.now();
         _balanceNote = '';
       });
       if (acct.provider.toLowerCase().contains('deepseek')) {
@@ -321,7 +242,6 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
-    _petTimer?.cancel();
     SessionTitles.instance.removeListener(_onTree);
     _tree.removeListener(_onTree);
     ServiceManager.instance.tick.removeListener(_onServiceTick);
@@ -645,26 +565,8 @@ class _HomeShellState extends State<HomeShell> {
     return (n / 100).clamp(0.15, 1.0);
   }
 
-  void _sayQuip() {
-    _eggTimer?.cancel();
-    setState(() => _eggBubble = WhaleQuips.pick());
-    _eggTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _eggBubble = null);
-    });
-  }
 
   /// 摇晃/倒置触发：饭撒掉、余额显示归零，等于一次「不可信状态」提醒
-  void _shakeEgg(double ax, double ay) {
-    if (_poked) return;
-    _eggTimer?.cancel();
-    setState(() {
-      _poked = true;
-      _eggBubble = WhaleQuips.pickEgg();
-    });
-    _eggTimer = Timer(const Duration(seconds: 5), () {
-      if (mounted) setState(() => _eggBubble = null);
-    });
-  }
 
   Widget _newChatRow() {
     return InkWell(
@@ -1099,56 +1001,5 @@ class _HomeShellState extends State<HomeShell> {
       );
   }
 
-  Widget _drawerRow(IconData icon, String title, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: WD.pagePadding,
-          vertical: WD.gap12,
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: WhaleColors.blue),
-            const SizedBox(width: WD.gap12),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: WD.fontBody,
-                color: WhaleColors.textPrimary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
-  Widget _engineRow() {
-    final phase = ServiceManager.instance.phaseOf('dsh');
-    final (text, color) = switch (phase) {
-      ServicePhase.running => ('引擎运行中', WhaleColors.ok),
-      ServicePhase.starting ||
-      ServicePhase.stopping => ('引擎启动中', WhaleColors.warn),
-      _ => ('引擎未启动', WhaleColors.textGrey),
-    };
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        WD.pagePadding,
-        WD.gap8,
-        WD.pagePadding,
-        0,
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.circle, size: 7, color: color),
-          const SizedBox(width: 6),
-          Text(
-            text,
-            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
-          ),
-        ],
-      ),
-    );
-  }
 }

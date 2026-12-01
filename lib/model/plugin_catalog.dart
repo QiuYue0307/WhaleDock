@@ -389,7 +389,6 @@ class PluginCatalog {
   static Future<String?> _getText(String rel) async {
     final done = Completer<String?>();
     var pending = 2;
-    var failed = 0;
     void complete(String? v) {
       if (!done.isCompleted) done.complete(v);
     }
@@ -397,7 +396,6 @@ class PluginCatalog {
       _one('$base/$rel').then((v) {
         complete(v);
       }).catchError((_) {
-        failed++;
         pending--;
         if (pending == 0) complete(null);
       });

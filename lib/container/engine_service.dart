@@ -60,7 +60,6 @@ class EngineService {
   /// 引擎意外退出（非用户主动停止）时回调，参数是退出码
   void Function(int code)? onUnexpectedExit;
 
-  bool _userStop = false;
 
   /// 上一次成功启动的耗时（毫秒），诊断页可读
   static int lastStartMs = 0;
@@ -115,7 +114,6 @@ class EngineService {
     if (m == null) {
       return const EngineResult(ok: false, error: '服务清单缺失，请重新安装应用');
     }
-    _userStop = false;
     final startedAt = DateTime.now();
     final stopwatch = Stopwatch()..start();
     // 安卓上引擎由前台 Service 持有：App 关掉后它还活着，下次打开只做重连
@@ -284,7 +282,6 @@ class EngineService {
   /// 停止：界面下一帧就变「未启动」，这里负责 100% 停下来
   Future<EngineResult> stop() async {
     await _ensureInit();
-    _userStop = true;
     phase.value = EnginePhase.stopped;
     if (EngineDaemon.enabled) {
       try {

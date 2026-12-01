@@ -409,23 +409,4 @@ class _SourcesPageState extends State<SourcesPage> {
     );
   }
 
-  Widget _row({
-    required String label,
-    required String sub,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return ListTile(
-      dense: true,
-      title: Text(label, style: const TextStyle(fontSize: 13)),
-      subtitle: sub.isEmpty
-          ? null
-          : Text(sub,
-              style: TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
-      trailing: selected
-          ? Icon(Icons.check_circle, size: 18, color: WhaleColors.blue)
-          : null,
-      onTap: onTap,
-    );
-  }
 }

@@ -22,18 +22,14 @@ import 'permission_page.dart';
 import 'speech_settings_page.dart';
 import 'qq_settings_page.dart';
 import 'pet_settings_page.dart';
-import 'onboarding_page.dart';
 import 'storage_page.dart';
 
 import '../container/dsh_service.dart';
 import '../container/sensor_hub.dart';
+import '../app/router.dart';
 import '../runner.dart';
 import '../store.dart';
 import '../util/log_archive.dart';
-import '../widgets/peak_price_line.dart';
-import '../widgets/wave_card.dart';
-import '../widgets/whale_quips.dart';
-import '../widgets/whale_icon.dart';
 import '../theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/motion.dart';
@@ -65,10 +61,7 @@ class _SettingsPageState extends State<SettingsPage>
   String _apiKey = '';
   Balance? _balance;
   // 是否已主动查询过：未查询时余额显示占位符，不显示「读取失败」
-  bool _queried = false;
   // 点击鲸鱼后显示的气泡文字
-  String? _bubble;
-  Timer? _bubbleTimer;
   // 彩蛋：倒置/摇晃手机把碗里的米晃出去，余额显示随之归零，点「查一下」恢复。
   // 触发后锁住，直到手动查询——传感器再触发不会重复
   bool _poked = false;
@@ -76,7 +69,6 @@ class _SettingsPageState extends State<SettingsPage>
   // 余额滚动：第一帧显示上次缓存值，查到新值后从旧值滚到新值
   double? _rollFrom;
   double? _rollTo;
-  bool _failed = false;
 
   // 米饭飞散：一次触发序号（每次触发重建动画层）
   int _eggSeq = 0;
@@ -84,9 +76,7 @@ class _SettingsPageState extends State<SettingsPage>
   bool _bursting = false;
   String _eggLogPath = '';
   // 查询冷却：1 秒内连点只有第一次真正查询，但每次点击都有按压反馈
-  DateTime _lastQueryAt = DateTime.fromMillisecondsSinceEpoch(0);
   // 查询成功且数值未变：数字短促变蓝再回来，作为「查过了」的反馈
-  bool _flashOk = false;
 
   // 彩蛋规则（用户 2026-11-24 定）：触发一次就锁定，点「查一下」才解锁。
   // 不再有冷却时间、也不自动解锁——锁着时 _poke 直接返回，就是这么简单
@@ -117,13 +107,11 @@ class _SettingsPageState extends State<SettingsPage>
 
 
   /// 打开应用后自动启动 DSH（默认开）
-  bool _autoStart = true;
 
   /// 屏幕方向：auto / portrait / landscape，默认竖屏
   String _orientation = 'portrait';
 
   // 开发者选项：手动指定填充比例，null 表示按余额计算
-  double? _devRice;
   bool _loadingBalance = false;
 
   @override
@@ -151,7 +139,6 @@ class _SettingsPageState extends State<SettingsPage>
     WidgetsBinding.instance.removeObserver(this);
     _balanceTicker?.cancel();
     _eggSensors?.cancel();
-    _bubbleTimer?.cancel();
     super.dispose();
   }
 
@@ -164,29 +151,11 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
-  Future<void> _applyOrientationPublic() async {
-    final list = switch (_orientation) {
-      'auto' => DeviceOrientation.values,
-      'landscape' => const [
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight,
-        ],
-      _ => const [
-          DeviceOrientation.portraitUp,
-          DeviceOrientation.portraitDown,
-        ],
-    };
-    await SystemChrome.setPreferredOrientations(list);
-  }
 
   Future<void> _loadKey() async {
     final prefs = await SharedPreferences.getInstance();
     final key = prefs.getString('deepseek_api_key') ?? '';
     if (!mounted) return;
-    final dev = prefs.getInt('dev_rice_fill');
-    final zoom = await Store.workbenchZoom();
-    final orient = await Store.workbenchOrientation();
-    final autoStart = await Store.autoStart();
     final orientation = await Store.screenOrientation();
     if (!mounted) return;
     final accounts = await AccountStore.load();
@@ -196,10 +165,8 @@ class _SettingsPageState extends State<SettingsPage>
     setState(() {
       _accounts = accounts;
       _proxy = proxy;
-      _autoStart = autoStart;
       _orientation = orientation;
       _apiKey = key;
-      _devRice = (dev != null && dev >= 0) ? dev / 100 : null;
       if (cached != null) {
         _balance = Balance(
           total: cached.total,
@@ -210,7 +177,6 @@ class _SettingsPageState extends State<SettingsPage>
         );
         _rollFrom = double.tryParse(cached.total);
         _rollTo = _rollFrom;
-        _queried = true;
       }
     });
     // 进页面自动静默刷新一次：省掉每次都要手动点
@@ -245,7 +211,6 @@ class _SettingsPageState extends State<SettingsPage>
     if (next == null) {
       setState(() {
         _loadingBalance = false;
-        _failed = true;
         // 解锁后先清成 0 的显示要回滚：查询失败时不能停在 0.00
         _rollFrom = _rollTo;
       });
@@ -261,8 +226,6 @@ class _SettingsPageState extends State<SettingsPage>
       _rollTo = next;
       _balance = b;
       _loadingBalance = false;
-      _queried = true;
-      _failed = false;
     });
     await Accounting.observe(balance: next, currency: b!.currency);
     await Store.cacheBalance(b.total, b.currency);
@@ -274,20 +237,6 @@ class _SettingsPageState extends State<SettingsPage>
   /// 点「查询」：解锁 + 查询 + 反馈
   ///
   /// 1 秒冷却只作用于「真正发请求」；点击本身每次都有效果（按压 + 变色）
-  Future<void> _eggQuery() async {
-    final now = DateTime.now();
-    if (now.difference(_lastQueryAt) < const Duration(seconds: 1)) {
-      setState(() => _flashOk = true);
-      Timer(const Duration(milliseconds: 400), () {
-        if (mounted) setState(() => _flashOk = false);
-      });
-      return;
-    }
-    _lastQueryAt = now;
-    // 彩蛋锁定中：从 0 滚回真值，这是刻意的过渡
-    if (_poked) _rollFrom = 0;
-    await _refreshBalance();
-  }
 
   /// 余额预警与今日预算：超过阈值弹一次，同一状态不重复弹
   Future<void> _checkWhaleAlerts(double balance) async {
@@ -360,22 +309,6 @@ class _SettingsPageState extends State<SettingsPage>
   /// 规则只有一条（用户定的）：**查询之前不能重复触发**。
   /// 所以这里没有去抖、没有冷却、没有"稳定多久才算"——第一次触发就上锁，
   /// 锁住期间任何动作直接返回；点「查一下」解锁后才能再来一次。
-  void _poke(double ax, double ay) {
-    if (_poked) return;
-    if (!widget.visible) return; // 不在这一页时不响应，避免桌上误触
-    setState(() {
-      _poked = true;
-      _bubble = WhaleQuips.pickEgg();
-      _eggGravity.value = Offset(ax, ay);
-      _eggSeq++;
-      _bursting = true;
-    });
-    _listenEggGravity();
-    _bubbleTimer?.cancel();
-    _bubbleTimer = Timer(const Duration(seconds: 5), () {
-      if (mounted) setState(() => _bubble = null);
-    });
-  }
 
   /// 彩蛋期间订阅加速度计：米粒的重力方向跟随手机姿态实时变化
   /// （WaveCard 自己也订阅同一个广播流，两者互不干扰）
@@ -402,13 +335,6 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   /// 点击鲸鱼：冒出一句随机预设文字，3 秒后自动收起
-  void _sayQuip() {
-    _bubbleTimer?.cancel();
-    setState(() => _bubble = WhaleQuips.pick());
-    _bubbleTimer = Timer(const Duration(seconds: 5), () {
-      if (mounted) setState(() => _bubble = null);
-    });
-  }
 
   void _openAccounting() {
     Navigator.of(context).push(
@@ -502,7 +428,6 @@ class _SettingsPageState extends State<SettingsPage>
     setState(() {
       _apiKey = value;
       _balance = null;
-      _queried = false;
     });
     // 容器就绪时把 Key 同步进去，部署后 DSH 可直接对话，无需再手动写入
     final pushed = await RealRunner.pushApiKey();
@@ -524,13 +449,6 @@ class _SettingsPageState extends State<SettingsPage>
   ///
   /// 采用对数映射（50 元封顶）：线性刻度下几元的充值在视觉上几乎没有变化，
   /// 对数映射能同时保留小额与大额的区分度
-  double _riceFill() {
-    if (_devRice != null) return _devRice!;
-    final v = double.tryParse(_balance?.total ?? '') ?? 0;
-    if (v <= 0) return 0.04;
-    final fill = math.log(1 + v) / math.log(1 + 50);
-    return fill.clamp(0.08, 1.0);
-  }
 
   /// 新增/编辑供应商账户：三栏（自定义名称 / 模型提供商 / API Key）
   Future<void> _openAddAccount({ProviderAccount? existing}) async {
@@ -755,9 +673,7 @@ class _SettingsPageState extends State<SettingsPage>
           icon: Icons.add_circle_outline,
           title: '添加模型',
           subtitle: '添加供应商与模型，并指定默认模型',
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const ModelsPage())),
+          onTap: () => AppRoutes.push(context, (_) => const ModelsPage()),
         ),
       ],
     );
@@ -883,94 +799,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  Future<void> _pickAccent() async {
-    final picked = await showModalBottomSheet<WhaleAccent>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                '主题颜色',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-              ),
-            ),
-            for (final a in whaleAccents)
-              ListTile(
-                leading: Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: a.color,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                ),
-                title: Text(a.name, style: const TextStyle(fontSize: 14)),
-                trailing: a.id == WhaleTheme.accent.value.id
-                    ? Icon(Icons.check, size: 18, color: WhaleColors.ok)
-                    : null,
-                onTap: () => Navigator.of(ctx).pop(a),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (picked == null) return;
-    WhaleTheme.accent.value = picked;
-    await Store.setThemeAccent(picked.id);
-  }
 
-  Future<void> _pickTheme() async {
-    final picked = await showModalBottomSheet<WhaleThemeMode>(
-      context: context,
-      backgroundColor: WhaleColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '主题',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-            for (final (mode, label) in [
-              (WhaleThemeMode.light, '浅色'),
-              (WhaleThemeMode.dark, '深色'),
-              (WhaleThemeMode.system, '跟随系统'),
-            ])
-              ListTile(
-                dense: true,
-                title: Text(label, style: const TextStyle(fontSize: 14)),
-                trailing: WhaleTheme.mode.value == mode
-                    ? Icon(Icons.check, size: 18, color: WhaleColors.blue)
-                    : null,
-                onTap: () => Navigator.of(ctx).pop(mode),
-              ),
-            const SizedBox(height: 6),
-          ],
-        ),
-      ),
-    );
-    if (picked == null) return;
-    await Store.setThemeMode(switch (picked) {
-      WhaleThemeMode.light => 'light',
-      WhaleThemeMode.dark => 'dark',
-      WhaleThemeMode.system => 'system',
-    });
-    WhaleTheme.mode.value = picked;
-    if (mounted) setState(() {});
-  }
 
   Future<void> _openExternal(String url) async {
     final ok = await launchUrl(

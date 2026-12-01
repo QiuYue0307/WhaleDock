@@ -53,8 +53,6 @@ class PermissionSectionState extends State<PermissionSection>
   Future<void> refresh() async {
     final notify = await Perm.notifyGranted();
     final battery = await Perm.batteryExempt();
-    final overlay = await Perm.overlayGranted();
-    final notifyReply = await Store.notifyReply();
     if (!mounted) return;
     setState(() {
       _notify = notify;

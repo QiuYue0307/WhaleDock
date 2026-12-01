@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../model/provider_balance.dart';
 import '../runner.dart';
 import '../theme.dart';
-import '../theme/tokens.dart';
 import '../widgets/peak_price_line.dart';
 import '../widgets/whale_icon.dart';
 import '../widgets/wave_card.dart';

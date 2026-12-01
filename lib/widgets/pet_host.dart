@@ -44,7 +44,6 @@ class _PetHostState extends State<PetHost> {
 
   /// 位置用「可用区域内的偏移」保存，屏幕尺寸变化时不会跑出去
   Offset? _pos;
-  bool _dragging = false;
   double _keyboard = 0;
   String? _bubble;
   Timer? _bubbleTimer;
@@ -221,7 +220,7 @@ class _PetHostState extends State<PetHost> {
           left: pos.dx,
           top: pos.dy,
           child: GestureDetector(
-            onPanStart: (_) => setState(() => _dragging = true),
+            onPanStart: (_) {},
             onPanUpdate: (d) {
               final next = Offset(
                 (pos.dx + d.delta.dx).clamp(12.0, maxX),
@@ -240,7 +239,7 @@ class _PetHostState extends State<PetHost> {
                 );
               }
               setState(() {
-                _dragging = false;
+
                 _pos = settled;
               });
               await _savePos(settled);

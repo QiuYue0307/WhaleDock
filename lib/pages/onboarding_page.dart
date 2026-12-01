@@ -119,7 +119,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
     widget.onDone();
   }
 
-  @override
   int _step = 0;
 
   Widget build(BuildContext context) {

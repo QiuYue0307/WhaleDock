@@ -20,7 +20,6 @@ class StoragePage extends StatefulWidget {
 
 class _StoragePageState extends State<StoragePage> {
   bool _loading = true;
-  bool _busy = false;
   int _progress = 0;
   String _raw = '';
   Map<String, String> _disk = {};
@@ -146,13 +145,11 @@ class _StoragePageState extends State<StoragePage> {
       ),
     );
     if (yes != true) return;
-    setState(() => _busy = true);
     final r = await ContainerRunner.instance.run(
       'cd \$FILES_DIR/app-runtime && bash sysinfo.sh clean $what',
       timeout: const Duration(minutes: 2),
     );
     if (!mounted) return;
-    setState(() => _busy = false);
     _toast(r.ok ? '已清理' : '清理失败');
     _run();
   }

@@ -26,7 +26,6 @@ import '../util/image_attach.dart';
 import '../util/perm.dart';
 import '../util/share.dart';
 import '../util/camera_capture.dart';
-import '../util/voice_input.dart';
 import '../util/zip_writer.dart';
 import 'phone_control_page.dart';
 import 'workspace_files_page.dart';
@@ -79,7 +78,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   double _dictLevel = 0;
 
   /// 语音识别进行中：按钮换成实心麦克风并禁用
-  bool _voiceBusy = false;
 
   String _savedSession = '';
   DateTime? _turnStarted;
@@ -149,16 +147,14 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       if (url.isEmpty) return;
       await _c.start(url);
       _c.startSubagentPolling();
-      _applyDefaultModel();
       final want = widget.initialSessionId;
       if (want.isEmpty && widget.cwd != null && widget.cwd!.isNotEmpty) {
         await _c.newSession(cwd: widget.cwd);
         if (!mounted) return;
-        return;
-      }
-      if (want.isNotEmpty && want != _c.sessionId) {
+      } else if (want.isNotEmpty && want != _c.sessionId) {
         await _c.openSession(want);
       }
+      if (_c.sessionId.isNotEmpty) await _applyDefaultModel();
     } catch (_) {
       // 连接失败由控制器展示，这里只保证界面不在「启动中」卡死
     } finally {

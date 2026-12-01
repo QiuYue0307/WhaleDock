@@ -22,25 +22,22 @@ class ResourcesPage extends StatefulWidget {
 }
 
 class _ResourcesPageState extends State<ResourcesPage> {
+  final Map<String, int?> _speed = {};
   String _mirror = '';
   String _engine = 'lagrange';
   String _npm = '';
   bool _testing = false;
   bool _testingNpm = false;
-  final Map<String, int?> _speed = {};
   final Map<String, int?> _npmSpeed = {};
 
   @override
   void initState() {
     super.initState();
     Store.ghProxy().then((v) {
-      if (mounted) setState(() => _mirror = v);
     });
     Store.engine().then((v) {
-      if (mounted) setState(() => _engine = v);
     });
     Store.npmRegistry().then((v) {
-      if (mounted) setState(() => _npm = v);
     });
   }
 
@@ -198,48 +195,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
     });
   }
 
-  Widget _mirrorBlock(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _grid([
-          for (final m in kMirrors)
-            _Tile(
-              title: m.label,
-              sub: _speedLabel(m.label),
-              selected: _mirror == m.value,
-              onTap: () async {
-                await Store.setGhProxy(m.value);
-                if (!mounted) return;
-                setState(() => _mirror = m.value);
-                _toast(context, '已切换至 ${m.label}');
-              },
-            ),
-        ]),
-        const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            OutlinedButton.icon(
-              onPressed: _testing ? null : () => _testAll(context),
-              icon: _testing
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.speed, size: 16),
-              label: Text(_testing ? '测速中…' : '逐个测速'),
-            ),
-            const SizedBox(width: 8),
-            if (_testing)
-              Text('正在逐个测速',
-                  style: TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
-          ],
-        ),
-      ],
-    );
-  }
 
   String _speedLabel(String label) {
     if (!_speed.containsKey(label)) return '';
@@ -266,7 +221,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
   }
 
   Future<void> _testAll(BuildContext context) async {
-    setState(() => _testing = true);
     String bestLabel = '';
     String bestValue = '';
     var bestMs = 1 << 30;
@@ -292,45 +246,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
     }
   }
 
-  Widget _npmBlock(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 8),
-          child: Text('DSH 依赖的下载源，国内源通常速度更快',
-              style: TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
-        ),
-        _grid([
-          for (final m in kNpmRegistries)
-            _Tile(
-              title: m.label,
-              sub: _npmSpeedLabel(m.label),
-              selected: _npm == m.value ||
-                  (_npm.isEmpty && m.value == kNpmRegistries.first.value),
-              onTap: () async {
-                await Store.setNpmRegistry(m.value);
-                if (!mounted) return;
-                setState(() => _npm = m.value);
-                _toast(context, '依赖源已切换至 ${m.label}');
-              },
-            ),
-        ]),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: _testingNpm ? null : () => _testNpmAll(context),
-          icon: _testingNpm
-              ? const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.speed, size: 16),
-          label: Text(_testingNpm ? '测速中…' : '自动选最快'),
-        ),
-      ],
-    );
-  }
 
   String _npmSpeedLabel(String label) {
     if (!_npmSpeed.containsKey(label)) return '';

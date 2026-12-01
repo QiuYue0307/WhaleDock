@@ -12,12 +12,9 @@ import '../theme/tokens.dart';
 import '../widgets/motion.dart';
 import '../util/share.dart';
 import '../version.dart';
-import 'about_page.dart';
 import 'accounting_page.dart';
 import 'diagnose_page.dart';
-import 'engine_params_page.dart';
 import 'logs_page.dart';
-import 'onboarding_page.dart';
 import 'help_page.dart';
 import 'jobs_page.dart';
 import 'schedules_page.dart';
@@ -26,11 +23,9 @@ import 'skills_page.dart';
 import 'workspace_files_page.dart';
 import 'workspaces_page.dart';
 import 'phone_control_page.dart';
-import 'pet_settings_page.dart';
 import 'pty_terminal_page.dart';
 import 'qq_settings_page.dart';
 import 'resources_page.dart';
-import 'speech_settings_page.dart';
 
 /// 鲸坞页：附加服务的启动卡片 + 其他全部功能
 ///
@@ -549,46 +544,4 @@ class _HarborPageState extends State<HarborPage> {
     child: Divider(height: 1, color: WhaleColors.divider),
   );
 
-  Widget _row(
-    IconData icon,
-    String title,
-    String subtitle,
-    VoidCallback onTap,
-  ) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: WD.gap12),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: WhaleColors.blue),
-            const SizedBox(width: WD.gap12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: WD.fontBody,
-                      color: WhaleColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: WD.fontAux,
-                      color: WhaleColors.textGrey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, size: 18, color: WhaleColors.textGrey),
-          ],
-        ),
-      ),
-    );
-  }
 }

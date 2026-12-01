@@ -5,7 +5,6 @@ import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
 import '../theme.dart';
 import '../design/tokens/radius.dart';
-import '../theme/tokens.dart';
 import '../widgets/motion.dart';
 
 /// 模型与渠道：供应商账户 → 可用的模型 → 选一个默认模型
