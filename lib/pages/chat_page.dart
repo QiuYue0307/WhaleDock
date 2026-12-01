@@ -23,11 +23,13 @@ import '../widgets/composer_metrics.dart';
 import '../util/file_attach.dart';
 import '../util/file_service.dart';
 import '../util/image_attach.dart';
+import '../util/app_log.dart';
 import '../util/perm.dart';
 import '../util/share.dart';
 import '../util/camera_capture.dart';
 import '../util/zip_writer.dart';
 import 'phone_control_page.dart';
+import 'logs_page.dart';
 import 'workspace_files_page.dart';
 
 /// 原生对话页：直接连本机 DSH 引擎，不再套 WebView
@@ -150,7 +152,26 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       final url = EngineStateMachine.instance.url;
       if (url.isEmpty) return;
       await _c.start(url);
-      if (_c.ready) _engineUrl = url;
+      // 引擎刚起时端口/token 可能还没真正可用：给一段短重试窗口，
+      // 不把「还没就绪」直接当成交互错误甩给用户
+      var attempt = 0;
+      while (!_c.ready && attempt < 20 && mounted) {
+        attempt++;
+        AppLog.info('连接未就绪，第 $attempt 次重试');
+        _c.clearError();
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        if (!mounted) return;
+        final next = EngineStateMachine.instance.url;
+        if (next.isEmpty) continue;
+        await _c.start(next);
+      }
+      if (!_c.ready) {
+        AppLog.info('连接重试结束仍未就绪');
+      } else {
+        _c.clearError();
+        _engineUrl = EngineStateMachine.instance.url;
+        AppLog.info('连接成功 attempt=$attempt');
+      }
       _c.startSubagentPolling();
       final want = widget.initialSessionId;
       if (want.isEmpty && widget.cwd != null && widget.cwd!.isNotEmpty) {
@@ -1912,14 +1933,35 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
+                  SelectableText(
                     err,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 10,
                       color: WhaleColors.textGrey.withOpacity(0.8),
                     ),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 4,
+                    children: [
+                      TextButton(
+                        onPressed: () async {
+                          await Clipboard.setData(ClipboardData(text: err));
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('错误信息已复制')),
+                          );
+                        },
+                        child: const Text('复制错误', style: TextStyle(fontSize: 11)),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) => const LogsPage()),
+                        ),
+                        child: const Text('打开日志', style: TextStyle(fontSize: 11)),
+                      ),
+                    ],
                   ),
                 ],
               ),

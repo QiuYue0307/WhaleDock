@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../design/components/tile_grid.dart';
+import '../design/tokens/radius.dart';
+import '../design/tokens/spacing.dart';
 import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
 import '../theme.dart';
-import '../design/tokens/radius.dart';
-import '../widgets/motion.dart';
 
 /// 模型与渠道：供应商账户 → 可用的模型 → 选一个默认模型
 ///
 /// 这里不再生成/预览路由 JSON；账户就是 DSH 的渠道，选中模型保存在本机，
 /// 引擎重启后由 DSH 从设置里读取（后续接 settings/mutate）。
+/// 只管模型；登录 DSH、Key 与余额在「DSH 账户」页，两页不重叠。
 class ModelsPage extends StatefulWidget {
   const ModelsPage({super.key});
 
@@ -77,7 +79,10 @@ class _ModelsPageState extends State<ModelsPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('移除渠道'),
-        content: Text('移除「${a.name}」？本机保存的 Key 也会删除。'),
+        content: SizedBox(
+          width: 320,
+          child: Text('移除「${a.name}」？本机保存的 Key 也会删除。'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -110,42 +115,55 @@ class _ModelsPageState extends State<ModelsPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('添加渠道'),
-        content: StatefulBuilder(
-          builder: (ctx, setD) => SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<ProviderPreset>(
-                  value: preset,
-                  items: [
-                    for (final p in kProviderPresets)
-                      DropdownMenuItem(value: p, child: Text(p.name)),
-                  ],
-                  onChanged: (v) {
-                    if (v == null) return;
-                    setD(() {
-                      preset = v;
-                      nameCtrl.text = v.name;
-                      urlCtrl.text = v.baseUrl;
-                    });
-                  },
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: '渠道名称'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: urlCtrl,
-                  decoration: const InputDecoration(labelText: 'API 地址'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: keyCtrl,
-                  decoration: const InputDecoration(labelText: 'API Key'),
-                ),
-              ],
+        // 固定宽度：不同长度的供应商名与地址不再把弹窗撑宽或收窄
+        content: SizedBox(
+          width: 320,
+          child: StatefulBuilder(
+            builder: (ctx, setD) => SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<ProviderPreset>(
+                    value: preset,
+                    isExpanded: true,
+                    items: [
+                      for (final p in kProviderPresets)
+                        DropdownMenuItem(
+                          value: p,
+                          child: Text(
+                            p.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v == null) return;
+                      setD(() {
+                        preset = v;
+                        nameCtrl.text = v.name;
+                        urlCtrl.text = v.baseUrl;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: '渠道名称'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: urlCtrl,
+                    decoration: const InputDecoration(labelText: 'API 地址'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: keyCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'API Key'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -187,37 +205,124 @@ class _ModelsPageState extends State<ModelsPage> {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          Text(
-            _defaultModel.isEmpty
-                ? '添加渠道后选择默认模型'
-                : '默认模型：$_defaultModel${_defaultRoute.isEmpty ? '' : '（$_defaultRoute）'}',
-            style: TextStyle(fontSize: 12, color: WhaleColors.textGrey),
-          ),
-          const SizedBox(height: 12),
-          for (var i = 0; i < _accounts.length; i++)
-            AppearOnce(
-              index: i,
-              child: _channelCard(_accounts[i]),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.gutter,
+              8,
+              AppSpacing.gutter,
+              24,
             ),
-          if (_accounts.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 24),
-              child: Text(
-                '还没有渠道，先添加一个供应商',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: WhaleColors.textGrey),
+            children: [
+          Text(
+            '渠道是供应商的 API 地址与 Key；从渠道读取可用模型，选一个作为默认模型。'
+            '登录 DSH 与余额在「DSH 账户」页。',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.65,
+              color: WhaleColors.textGrey,
+            ),
+          ),
+          const SizedBox(height: 20),
+          const SectionTitle('默认模型'),
+          _card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+              child: Row(
+                children: [
+                  Icon(Icons.star_outline, size: 20, color: WhaleColors.blue),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _defaultModel.isEmpty ? '未选择' : _defaultModel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: _defaultModel.isEmpty
+                                ? WhaleColors.textGrey
+                                : WhaleColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _defaultModel.isEmpty
+                              ? '在下面渠道的模型列表里点一个'
+                              : '渠道：${_defaultRoute.isEmpty ? '—' : _defaultRoute}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: WhaleColors.textGrey,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _addChannel,
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('添加渠道'),
           ),
-        ],
+          const SizedBox(height: 24),
+          const SectionTitle('渠道'),
+          if (_accounts.isEmpty)
+            _card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.hub_outlined,
+                      size: 30,
+                      color: WhaleColors.textGrey,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      '还没有渠道',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: WhaleColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '添加一个供应商的 API 地址与 Key，就能读取它的模型',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 1.5,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: _addChannel,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('添加渠道'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else ...[
+            for (final a in _accounts) _channelCard(a),
+            const SizedBox(height: 4),
+            OutlinedButton.icon(
+              onPressed: _addChannel,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('添加渠道'),
+            ),
+          ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -225,102 +330,139 @@ class _ModelsPageState extends State<ModelsPage> {
   Widget _channelCard(ProviderAccount a) {
     final models = _models[a.id] ?? const <String>[];
     final busy = _loading.contains(a.id);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: WhaleColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: WhaleColors.divider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.tileGap),
+      child: _card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  a.name,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: WhaleColors.textPrimary,
-                  ),
-                ),
-              ),
-              if (busy)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  tooltip: '刷新模型',
-                  onPressed: () => _fetchModels(a),
-                  icon: Icon(Icons.refresh,
-                      size: 16, color: WhaleColors.textGrey),
-                ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: '移除',
-                onPressed: () => _removeAccount(a),
-                icon: Icon(Icons.delete_outline,
-                    size: 16, color: WhaleColors.danger),
-              ),
-            ],
-          ),
-          Text(
-            '${a.provider} · ${a.baseUrl}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
-          ),
-          const SizedBox(height: 8),
-          if (busy && models.isEmpty)
-            Text('正在读取模型…',
-                style: TextStyle(fontSize: 11, color: WhaleColors.textGrey))
-          else if (models.isEmpty)
-            Text('没有读取到模型列表，可检查 Key 与地址',
-                style: TextStyle(fontSize: 11, color: WhaleColors.textGrey))
-          else
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final m in models)
-                  GestureDetector(
-                    onTap: () => _pickDefault(a, m),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _defaultModel == m
-                            ? WhaleColors.blue.withOpacity(0.16)
-                            : WhaleColors.bg,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: _defaultModel == m
-                              ? WhaleColors.blue
-                              : WhaleColors.divider,
-                        ),
-                      ),
-                      child: Text(
-                        m,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: _defaultModel == m
-                              ? WhaleColors.blue
-                              : WhaleColors.textPrimary,
-                        ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      a.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: WhaleColors.textPrimary,
                       ),
                     ),
                   ),
-              ],
-            ),
-        ],
+                  if (busy)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  else
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: '刷新模型',
+                      onPressed: () => _fetchModels(a),
+                      icon: Icon(
+                        Icons.refresh,
+                        size: 17,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: '移除渠道',
+                    onPressed: () => _removeAccount(a),
+                    icon: Icon(
+                      Icons.delete_outline,
+                      size: 17,
+                      color: WhaleColors.danger,
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(
+                  '${a.provider} · ${a.baseUrl}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (busy && models.isEmpty)
+                Text(
+                  '正在读取模型…',
+                  style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+                )
+              else if (models.isEmpty)
+                Text(
+                  '没有读取到模型列表，可检查 Key 与地址',
+                  style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final m in models) _modelChip(a, m),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
+    );
+  }
+
+  /// 模型标签：定宽上限 + 单行省略，长模型名不会把卡片撑宽
+  Widget _modelChip(ProviderAccount a, String model) {
+    final selected = _defaultModel == model;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 180),
+      child: GestureDetector(
+        onTap: () => _pickDefault(a, model),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: selected
+                ? WhaleColors.blue.withOpacity(0.16)
+                : WhaleColors.bg,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? WhaleColors.blue : WhaleColors.divider,
+            ),
+          ),
+          child: Text(
+            model,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              color: selected ? WhaleColors.blue : WhaleColors.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _card({required Widget child}) {
+    return Material(
+      color: WhaleColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.tile),
+        side: BorderSide(color: WhaleColors.divider),
+      ),
+      child: child,
     );
   }
 }

@@ -115,7 +115,7 @@ class Store {
   /// 打开应用后是否自动启动 DSH：默认关，与 dsh-go 对齐（不在开机/启动时自动拉引擎）。
   /// 开关在「引擎参数」页；引擎仍会在进入对话页时按需启动。
   static Future<bool> autoStart() async =>
-      (await _prefs()).getBool('auto_start') ?? false;
+      (await _prefs()).getBool('auto_start') ?? true;
   static Future<void> setAutoStart(bool v) async =>
       (await _prefs()).setBool('auto_start', v);
 

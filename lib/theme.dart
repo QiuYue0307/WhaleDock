@@ -248,13 +248,30 @@ ThemeData buildTheme([bool dark = false]) {
           brightness: Brightness.dark,
         )
       : ColorScheme.fromSeed(seedColor: WhaleColors.blue);
-  final bg = dark ? const Color(0xFF0F131A) : const Color(0xFFF5F8FF);
-  final surface = dark ? const Color(0xFF181D26) : Colors.white;
-  final onSurface = dark ? const Color(0xFFE6EAF2) : const Color(0xFF1F2430);
+  // 面与文字全部取色板：此前 ThemeData 里另写一套深色值，和 WhaleColors 的
+  // 页面/卡片不是同一个颜色，弹层与卡片一叠就看出来
+  final bg = dark ? AppPalette.darkBg : AppPalette.lightBg;
+  final surface = dark ? AppPalette.darkSurface : AppPalette.lightSurface;
+  final surfaceHigh =
+      dark ? AppPalette.darkSurfaceHigh : AppPalette.lightSurface;
+  final onSurface = dark ? AppPalette.darkText : AppPalette.lightText;
+  final onSurfaceVariant =
+      dark ? AppPalette.darkTextSecondary : AppPalette.lightTextSecondary;
+  final scheme = seed.copyWith(
+    primary: dark ? WhaleTheme.accent.value.dark : WhaleTheme.accent.value.color,
+    surface: surface,
+    onSurface: onSurface,
+    onSurfaceVariant: onSurfaceVariant,
+    surfaceContainerLow: surface,
+    surfaceContainer: surface,
+    surfaceContainerHigh: surfaceHigh,
+    surfaceContainerHighest: surfaceHigh,
+    outlineVariant: WhaleColors.divider,
+  );
   return ThemeData(
     useMaterial3: true,
     brightness: dark ? Brightness.dark : Brightness.light,
-    colorScheme: seed.copyWith(primary: const Color(0xFF4D6BFE)),
+    colorScheme: scheme,
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
         TargetPlatform.android: WhalePageTransitions(),
@@ -266,7 +283,7 @@ ThemeData buildTheme([bool dark = false]) {
     dividerColor: WhaleColors.divider,
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: surface,
+      fillColor: dark ? surfaceHigh : surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: BorderSide(color: WhaleColors.divider),
@@ -277,7 +294,7 @@ ThemeData buildTheme([bool dark = false]) {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFF4D6BFE), width: 1.4),
+        borderSide: BorderSide(color: WhaleColors.blue, width: 1.4),
       ),
       hintStyle: TextStyle(fontSize: 13, color: onSurface.withOpacity(0.45)),
     ),
@@ -295,7 +312,7 @@ ThemeData buildTheme([bool dark = false]) {
     ),
     cardTheme: CardTheme(color: surface, elevation: 0, margin: EdgeInsets.zero),
     popupMenuTheme: PopupMenuThemeData(
-      color: surface,
+      color: surfaceHigh,
       elevation: 8,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
@@ -304,7 +321,7 @@ ThemeData buildTheme([bool dark = false]) {
       textStyle: TextStyle(color: WhaleColors.textPrimary, fontSize: 13),
     ),
     dialogTheme: DialogTheme(
-      backgroundColor: surface,
+      backgroundColor: surfaceHigh,
       titleTextStyle: TextStyle(
         color: onSurface,
         fontSize: 17,
@@ -316,20 +333,20 @@ ThemeData buildTheme([bool dark = false]) {
         (dark
                 ? Typography.material2021(
                     platform: TargetPlatform.android,
-                    colorScheme: seed,
+                    colorScheme: scheme,
                   ).white
                 : Typography.material2021(
                     platform: TargetPlatform.android,
-                    colorScheme: seed,
+                    colorScheme: scheme,
                   ).black)
             .apply(bodyColor: onSurface, displayColor: onSurface),
     listTileTheme: ListTileThemeData(
       textColor: onSurface,
-      iconColor: dark ? const Color(0xFF98A2B3) : const Color(0xFF6B7280),
+      iconColor: onSurfaceVariant,
     ),
-    bottomSheetTheme: BottomSheetThemeData(backgroundColor: surface),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: surfaceHigh),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: dark ? const Color(0xFF23293A) : const Color(0xFF2B3245),
+      backgroundColor: dark ? const Color(0xFF2D323C) : const Color(0xFF2B3245),
       // 写死浅色文字：SnackBar 底永远是深色，不能跟着主题变
       contentTextStyle: TextStyle(color: Color(0xFFE8ECF4), fontSize: 13),
     ),

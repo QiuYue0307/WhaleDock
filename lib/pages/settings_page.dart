@@ -1,54 +1,46 @@
-import 'dart:async';
-import 'dart:math' as math;
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../model/accounting.dart';
-import '../model/provider_account.dart';
-import '../model/provider_balance.dart';
+import '../design/components/overview_card.dart';
+import '../design/components/tile_grid.dart';
+import '../design/tokens/spacing.dart';
+import '../container/engine_state.dart';
+import '../container/runtime_env.dart';
+import '../runner.dart';
+import '../store.dart';
+import '../theme.dart';
+import '../version.dart';
+import 'account_page.dart';
 import 'about_page.dart';
-import 'api_key_help_page.dart';
-import 'accounting_page.dart';
 import 'backup_page.dart';
 import 'diagnose_page.dart';
 import 'engine_params_page.dart';
 import 'logs_page.dart';
 import 'models_page.dart';
-import 'resources_page.dart';
 import 'onboarding_page.dart';
 import 'permission_page.dart';
-import 'speech_settings_page.dart';
-import 'qq_settings_page.dart';
 import 'pet_settings_page.dart';
+import 'qq_settings_page.dart';
+import 'speech_settings_page.dart';
 import 'storage_page.dart';
-
-import '../container/dsh_service.dart';
-import '../container/sensor_hub.dart';
-import '../app/router.dart';
-import '../runner.dart';
-import '../container/engine_state.dart';
-import '../container/runtime_env.dart';
-import '../store.dart';
-import '../util/log_archive.dart';
-import '../theme.dart';
 import '../widgets/app_background.dart';
-import '../widgets/motion.dart';
-import '../version.dart';
 
-/// 设置页：账户、诊断、备份、日志、存储、终端、关于
+/// 选项页：账户、功能、外观、通用、数据、关于
+///
+/// 结构照 dsh-go 的设置枢纽（`ref/dsh-go/app/lib/ui/settings/settings_screen.dart:135-349`）：
+/// 顶部一张账户概览卡，下面按「要做什么」分组；每组是两列等宽磁贴
+/// （`TileGrid`，见 `lib/design/components/tile_grid.dart`），
+/// 不再有「单张卡片占满整行」的排法。
 class SettingsPage extends StatefulWidget {
+  /// 保留给调用方：设置页自身不再发起余额查询，账户操作在 DSH 账户页
   final Runner runner;
 
-  /// 当前是否在屏幕上：不在时不要响应摇晃/倒置，否则手机朝下放桌上
-  /// 就会触发彩蛋把余额清零
+  /// 当前是否在屏幕上（保留参数，调用方按需更新）
   final bool visible;
 
-  /// 每次切到选项页递增：触发一次静默余额刷新（自动查，不打扰）
+  /// 切到选项页时递增（保留参数，账户余额改在账户页里查询）
   final int refreshTick;
+
   const SettingsPage({
     super.key,
     required this.runner,
@@ -60,521 +52,51 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage>
-    with WidgetsBindingObserver {
-  String _apiKey = '';
-  Balance? _balance;
-  // 是否已主动查询过：未查询时余额显示占位符，不显示「读取失败」
-  // 点击鲸鱼后显示的气泡文字
-  // 彩蛋：倒置/摇晃手机把碗里的米晃出去，余额显示随之归零，点「查一下」恢复。
-  // 触发后锁住，直到手动查询——传感器再触发不会重复
-  bool _poked = false;
-
-  // 余额滚动：第一帧显示上次缓存值，查到新值后从旧值滚到新值
-  double? _rollFrom;
-  double? _rollTo;
-
-  // 米饭飞散：一次触发序号（每次触发重建动画层）
-  int _eggSeq = 0;
-
-  bool _bursting = false;
-  String _eggLogPath = '';
-  // 查询冷却：1 秒内连点只有第一次真正查询，但每次点击都有按压反馈
-  // 查询成功且数值未变：数字短促变蓝再回来，作为「查过了」的反馈
-
-  // 彩蛋规则（用户 2026-11-24 定）：触发一次就锁定，点「查一下」才解锁。
-  // 不再有冷却时间、也不自动解锁——锁着时 _poke 直接返回，就是这么简单
-
-  // 停在余额卡片上时的定期静默刷新
-  Timer? _balanceTicker;
-  static const _balancePeriod = Duration(seconds: 60);
-  bool _foreground = true;
-
-  // 彩蛋期间实时重力：陀螺仪/加速度计不停更新，米粒跟着手机方向掉
-  StreamSubscription<dynamic>? _eggSensors;
-  final ValueNotifier<Offset> _eggGravity = ValueNotifier<Offset>(
-    const Offset(0, 9.8),
-  );
-
-  // 米饭碗的位置：粒子从碗口飞出去
-  final GlobalKey _riceKey = GlobalKey();
-
-  // 账户分栏：0 = DSH（主），1..n = 新增的供应商账户
-  List<ProviderAccount> _accounts = [];
-  int _active = 0;
-  final Map<String, ProviderBalance?> _acctBalance = {};
-  final Map<String, bool?> _acctTest = {};
-  bool _acctBusy = false;
-
+class _SettingsPageState extends State<SettingsPage> {
   // 网络：代理地址（空 = 直连，跟随系统 VPN）
   String _proxy = '';
 
-
-  /// 打开应用后自动启动 DSH（默认开）
-
-  /// 屏幕方向：auto / portrait / landscape，默认竖屏
+  /// 屏幕方向：portrait / landscape，默认竖屏
   String _orientation = 'portrait';
 
-  // 开发者选项：手动指定填充比例，null 表示按余额计算
-  bool _loadingBalance = false;
+  /// 是否已配置 DSH 密钥：决定账户卡的文案（余额在账户页里查）
+  String _apiKey = '';
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    LogArchive.create('wsens', 'egg').then((p) {
-      _eggLogPath = p;
-    });
-    _loadKey();
-    _balanceTicker = Timer.periodic(_balancePeriod, (_) {
-      // 只在应用前台、且有 Key 时刷新；彩蛋锁定期间不覆盖
-      if (!_foreground || _poked || _apiKey.isEmpty || _loadingBalance) return;
-      _refreshBalance(silent: true);
-    });
+    _load();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _balanceTicker?.cancel();
-    _eggSensors?.cancel();
-    super.dispose();
-  }
-
-  @override
-  void didUpdateWidget(covariant SettingsPage old) {
-    super.didUpdateWidget(old);
-    if (old.refreshTick != widget.refreshTick) {
-      // 自动静默刷新：只有缓存值变化时数字才滚动；彩蛋锁定期间不覆盖
-      _refreshBalance(silent: true);
-    }
-  }
-
-
-  Future<void> _loadKey() async {
-    final prefs = await SharedPreferences.getInstance();
-    final key = prefs.getString('deepseek_api_key') ?? '';
-    if (!mounted) return;
-    final orientation = await Store.screenOrientation();
-    if (!mounted) return;
-    final accounts = await AccountStore.load();
+  Future<void> _load() async {
     final proxy = await Store.proxy();
-    final cached = await Store.cachedBalance();
+    final orientation = await Store.screenOrientation();
+    final key = await Store.apiKey();
     if (!mounted) return;
     setState(() {
-      _accounts = accounts;
       _proxy = proxy;
       _orientation = orientation;
       _apiKey = key;
-      if (cached != null) {
-        _balance = Balance(
-          total: cached.total,
-          granted: '0',
-          toppedUp: '0',
-          currency: cached.currency,
-          available: true,
-        );
-        _rollFrom = double.tryParse(cached.total);
-        _rollTo = _rollFrom;
-      }
     });
-    // 进页面自动静默刷新一次：省掉每次都要手动点
-    if (key.isNotEmpty) _refreshBalance(silent: true);
   }
 
-  /// 查询余额
-  ///
-  /// - silent=true（自动）：进页面时静默刷新，不打断用户；彩蛋锁定期间不覆盖
-  /// - 手动：只在彩蛋触发后出现，点了才恢复真余额并重新滚动
-  Future<void> _refreshBalance({bool silent = false}) async {
-    // 解锁必须发生在 Key 检查之前：Key 读空时点「查一下」什么都不做，
-    // 彩蛋会永久锁在 _poked=true —— 这正是「查完再也触发不了」的原因
-    if (!silent && _poked) {
-      setState(() {
-        _poked = false;
-        _bursting = false;
-      });
-      _stopEggGravity();
-      _eggLog('解锁');
-    }
-    if (_apiKey.isEmpty) return;
-    if (silent && _poked) return;
-    // 60 秒轮询、切 tab、手动查询三条路都可能同时触发：在飞就不再叠一次
-    if (_loadingBalance) return;
-    setState(() => _loadingBalance = true);
-    final b = await widget.runner.balance(_apiKey);
-    if (!mounted) return;
-    final next = double.tryParse(b?.total ?? '');
-    // 查询失败：保持上一次的数字不动，不提示失败、不滚到 0。
-    // 之前这里把 null 直接写进 _rollTo，界面就「莫名其妙清零」了
-    if (next == null) {
-      setState(() {
-        _loadingBalance = false;
-        // 解锁后先清成 0 的显示要回滚：查询失败时不能停在 0.00
-        _rollFrom = _rollTo;
-      });
-      // 自动查询失败不打断用户，只在卡片里留一句状态；手动按「查询」才提示
-      if (!silent) {
-        _showWhaleNotice('余额未获取', '请检查网络或 API Key 后重试');
-      }
-      return;
-    }
-    // 余额没变：from 与 to 相同，滚动组件内部差值为 0，既不滚也不冒出 ± 数字
-    setState(() {
-      _rollFrom = _rollTo ?? next;
-      _rollTo = next;
-      _balance = b;
-      _loadingBalance = false;
-    });
-    await Accounting.observe(balance: next, currency: b!.currency);
-    await Store.cacheBalance(b.total, b.currency);
-    await _checkWhaleAlerts(next);
-    // 余额变化只用卡片动画表达，不弹提示：差值跨了用户不知情的时间段，
-    // 当成「本轮消耗」会误报，弹出来反而添乱
+  Future<void> _push(Widget page) async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => page));
+    if (mounted) _load();
   }
 
-  /// 点「查询」：解锁 + 查询 + 反馈
-  ///
-  /// 1 秒冷却只作用于「真正发请求」；点击本身每次都有效果（按压 + 变色）
-
-  /// 余额预警与今日预算：超过阈值弹一次，同一状态不重复弹
-  Future<void> _checkWhaleAlerts(double balance) async {
-    final p = await SharedPreferences.getInstance();
-    final alertOn = p.getBool('whale_alert_on') ?? false;
-    final alertVal = p.getDouble('whale_alert_value') ?? 5.0;
-    final budgetOn = p.getBool('whale_budget_on') ?? false;
-    final budgetVal = p.getDouble('whale_budget_value') ?? 3.0;
-
-    if (alertOn && balance < alertVal) {
-      final fired = p.getBool('whale_alert_fired') ?? false;
-      if (!fired) {
-        await p.setBool('whale_alert_fired', true);
-        _showWhaleNotice(
-          '余额不多了',
-          '当前余额 ${balance.toStringAsFixed(2)}，低于设定值 ${alertVal.toStringAsFixed(2)}',
-        );
-      }
-    } else {
-      await p.setBool('whale_alert_fired', false);
-    }
-
-    if (budgetOn) {
-      final sum = await Accounting.summary(Accounting.beijingDay());
-      final today = sum?.decrease;
-      if (today != null && today > budgetVal) {
-        final fired = p.getBool('whale_budget_fired') ?? false;
-        if (!fired) {
-          await p.setBool('whale_budget_fired', true);
-          _showWhaleNotice(
-            '今日预算用完了',
-            '今天已用 ${today.toStringAsFixed(2)}，预算 ${budgetVal.toStringAsFixed(2)}',
-          );
-        }
-      } else {
-        await p.setBool('whale_budget_fired', false);
-      }
-    }
-  }
-
-  void _showWhaleNotice(String title, String body) {
-    if (!mounted) return;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title, style: const TextStyle(fontSize: 16)),
-        content: Text(body, style: const TextStyle(fontSize: 13, height: 1.5)),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('知道了'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 彩蛋事件记录：只写日志归档，界面不打扰
-  void _eggLog(String msg) {
-    try {
-      LogArchive.append(
-        _eggLogPath,
-        '${DateTime.now().toIso8601String()} $msg\n',
-      );
-    } catch (_) {}
-  }
-
-  /// 彩蛋触发：倒置或剧烈摇晃 → 掉饭 + 一句气泡 + 上锁
-  ///
-  /// 规则只有一条（用户定的）：**查询之前不能重复触发**。
-  /// 所以这里没有去抖、没有冷却、没有"稳定多久才算"——第一次触发就上锁，
-  /// 锁住期间任何动作直接返回；点「查一下」解锁后才能再来一次。
-
-  /// 彩蛋期间订阅加速度计：米粒的重力方向跟随手机姿态实时变化
-  /// （WaveCard 自己也订阅同一个广播流，两者互不干扰）
-  void _listenEggGravity() {
-    _eggSensors?.cancel();
-    try {
-      SensorHub.instance.start();
-      _eggSensors = SensorHub.instance.raw.listen((dynamic event) {
-        final map = event is Map ? event : null;
-        if (map == null) return;
-        if (map['type']?.toString() != 'accel') return;
-        final x = (map['x'] as num?)?.toDouble() ?? 0;
-        final y = (map['y'] as num?)?.toDouble() ?? 0;
-        // 合加速度过小（自由落体/没数据）时保留上一次方向
-        if (x.abs() + y.abs() < 0.5) return;
-        _eggGravity.value = Offset(x, y);
-      }, onError: (_) {});
-    } catch (_) {}
-  }
-
-  void _stopEggGravity() {
-    _eggSensors?.cancel();
-    _eggSensors = null;
-  }
-
-  /// 点击鲸鱼：冒出一句随机预设文字，3 秒后自动收起
-
-  void _openAccounting() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            AccountingPage(onBack: () => Navigator.of(context).pop()),
-      ),
-    );
-  }
-
-  Future<void> _saveKey() async {
-    final controller = TextEditingController(text: _apiKey);
-    final value = await showDialog<String>(
-      context: context,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'API Key',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '用于启动 DSH 引擎与查询余额的 DeepSeek 密钥',
-                style: TextStyle(fontSize: 12, color: WhaleColors.textGrey),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: controller,
-                obscureText: false,
-                autofocus: true,
-                minLines: 1,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  hintText: 'sk-...',
-                  filled: true,
-                  fillColor: WhaleColors.bg,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              // 小字号链接样式，与登录表单保持一致
-              GestureDetector(
-                onTap: () {
-                  Navigator.pop(ctx);
-                  // 二级页而不是弹窗：步骤要能照着做，弹窗一半就被误关
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const ApiKeyHelpPage(),
-                    ),
-                  );
-                },
-                child: Text(
-                  '获取 API Key',
-                  style: TextStyle(fontSize: 12, color: WhaleColors.blue),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('取消'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-                    child: const Text('保存'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (value == null || value.isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('deepseek_api_key', value);
-    if (!mounted) return;
-    // 保存后仅展示卡片，由用户点击「查询」再请求，避免每次进入页面都发起网络请求
-    setState(() {
-      _apiKey = value;
-      _balance = null;
-    });
-    // 容器就绪时把 Key 同步进去，部署后 DSH 可直接对话，无需再手动写入
-    final pushed = await RealRunner.pushApiKey();
-    if (!mounted) return;
+  void _toastMsg(String msg) {
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            pushed.ok ? 'API Key 已写入运行环境' : 'API Key 已保存，运行环境就绪后自动写入',
-          ),
+          content: Text(msg, style: const TextStyle(fontSize: 12)),
           duration: const Duration(milliseconds: 1800),
           behavior: SnackBarBehavior.floating,
         ),
       );
-  }
-
-  /// 余额图标的填充比例
-  ///
-  /// 采用对数映射（50 元封顶）：线性刻度下几元的充值在视觉上几乎没有变化，
-  /// 对数映射能同时保留小额与大额的区分度
-
-  /// 新增/编辑供应商账户：三栏（自定义名称 / 模型提供商 / API Key）
-  Future<void> _openAddAccount({ProviderAccount? existing}) async {
-    final result = await Navigator.of(context).push<ProviderAccount>(
-      MaterialPageRoute<ProviderAccount>(
-        builder: (_) => _AccountEditPage(existing: existing),
-      ),
-    );
-    if (result == null || !mounted) return;
-    final list = List<ProviderAccount>.from(_accounts);
-    final idx = list.indexWhere((e) => e.id == result.id);
-    if (idx >= 0) {
-      list[idx] = result;
-    } else {
-      list.add(result);
-    }
-    await AccountStore.save(list);
-    if (!mounted) return;
-    setState(() {
-      _accounts = list;
-      _active = list.indexWhere((e) => e.id == result.id) + 1;
-    });
-    _loadAccountData(result);
-  }
-
-  /// 依赖是否齐：目前只有本地推理类的账户需要额外组件，云端直连本身就是齐的
-  bool _depsReady(ProviderAccount a) =>
-      a.baseUrl.trim().isNotEmpty || a.provider.contains('llama');
-
-  /// 缺依赖就给一个明确的下载入口，并说清楚下完要回首页启动
-  Future<void> _ensureProviderDeps(ProviderAccount a) async {
-    if (_depsReady(a)) {
-      _toast('依赖已就绪，回首页卡片启动');
-      return;
-    }
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('缺少运行组件'),
-        content: Text(
-          '${a.name} 需要先下载运行组件（约 1GB），下载完成后在「鲸坞」首页用卡片启动。',
-          style: const TextStyle(fontSize: 13, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('去下载'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (ctx) => ResourcesPage(onBack: () => Navigator.of(ctx).pop()),
-      ),
-    );
-  }
-
-  void _toast(String msg) {
-    ScaffoldMessenger.of(context)
-      ..removeCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(msg),
-          duration: const Duration(milliseconds: 1500),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-  }
-
-  Future<void> _removeAccount(int index) async {
-    if (index < 0 || index >= _accounts.length) return;
-    final acc = _accounts[index];
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除账户'),
-        content: Text('确定删除「${acc.name}」吗？只删除本地保存的 Key，不影响平台上的账户'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
-    if (yes != true || !mounted) return;
-    final list = List<ProviderAccount>.from(_accounts)..removeAt(index);
-    await AccountStore.save(list);
-    if (!mounted) return;
-    setState(() {
-      _accounts = list;
-      _active = 0;
-    });
-  }
-
-  /// 拉取某个供应商账户的可用性与余额（都走最便宜的接口）
-  Future<void> _loadAccountData(ProviderAccount a) async {
-    setState(() => _acctBusy = true);
-    bool? ok;
-    ProviderBalance? bal;
-    try {
-      ok = await testProviderConnection(a);
-      if (ok) bal = await fetchProviderBalance(a);
-    } catch (_) {
-      ok = false;
-    }
-    if (!mounted) return;
-    setState(() {
-      _acctBusy = false;
-      _acctTest[a.id] = ok;
-      _acctBalance[a.id] = bal;
-    });
   }
 
   /// 代理地址：http://127.0.0.1:7890 这类本地代理；空 = 直连（跟随系统 VPN）
@@ -630,52 +152,6 @@ class _SettingsPageState extends State<SettingsPage>
     _toastMsg(v.isEmpty ? '已改为直连' : '代理已保存：$v');
   }
 
-  void _toastMsg(String msg) {
-    ScaffoldMessenger.of(context)
-      ..removeCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(msg, style: const TextStyle(fontSize: 12)),
-          duration: const Duration(milliseconds: 1800),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-  }
-
-  /// 主题三选：浅色 / 深色 / 跟随系统（与主流软件的选项一致）
-  /// 账户区：只保留可操作的信息，大头像鲸鲸卡不再出现在选项页
-  Widget _accountCompact() {
-    final hasAcct = _accounts.isNotEmpty;
-    final acct = hasAcct ? _accounts[_active > 0 ? _active - 1 : 0] : null;
-    final bal = _balance;
-    final balanceText = _poked
-        ? '¥0.00'
-        : (bal == null ? '点按查询' : '¥${bal.total}');
-    return _Section(
-      title: 'AI 与模型',
-      children: [
-        _SimpleRow(
-          icon: Icons.account_balance_wallet_outlined,
-          title: acct?.name ?? '添加账户',
-          subtitle: _loadingBalance ? '正在查询余额' : balanceText,
-          onTap: acct == null ? _openAddAccount : _refreshBalance,
-        ),
-        _SimpleRow(
-          icon: Icons.vpn_key_outlined,
-          title: 'API Key',
-          subtitle: _apiKey.isEmpty ? '未填写' : '已填写（点按修改）',
-          onTap: _saveKey,
-        ),
-        _SimpleRow(
-          icon: Icons.add_circle_outline,
-          title: '添加模型',
-          subtitle: '添加供应商与模型，并指定默认模型',
-          onTap: () => AppRoutes.push(context, (_) => const ModelsPage()),
-        ),
-      ],
-    );
-  }
-
   /// 重新展开运行环境：先停引擎，清运行时与标记，再进引导页走一遍搭建
   Future<void> _rebuildRuntime() async {
     final ok = await showDialog<bool>(
@@ -709,6 +185,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
+  /// 外观：明暗 + 屏幕方向 + 强调色（同一张二级表单，与整改决定一致）
   Future<void> _pickAppearance() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -829,1083 +306,201 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-
-
-  Future<void> _openExternal(String url) async {
-    final ok = await launchUrl(
-      Uri.parse(url),
-      mode: LaunchMode.externalApplication,
-    );
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('未找到可用的浏览器')));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final content = SafeArea(
       top: true,
       bottom: false,
       child: ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        Text(
-          '选项',
-          style: TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.w700,
-            color: WhaleColors.textPrimary,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.gutter,
+          8,
+          AppSpacing.gutter,
+          24,
+        ),
+        children: [
+          Text(
+            '选项',
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              color: WhaleColors.textPrimary,
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
-        _AccountTabs(
-          accounts: _accounts,
-          active: _active,
-          onSelect: (i) {
-            setState(() => _active = i);
-            if (i > 0) {
-              _loadAccountData(_accounts[i - 1]);
-            } else {
-              // 切回余额卡片就同步一次：用户看到的数字应当是此刻的
-              _refreshBalance(silent: true);
-            }
-          },
-          onAdd: _openAddAccount,
-        ),
-        const SizedBox(height: 8),
-        if (_active == 0)
-          _accountCompact()
-        else
-          _ProviderCard(
-            account: _accounts[_active - 1],
-            balance: _acctBalance[_accounts[_active - 1].id],
-            connected: _acctTest[_accounts[_active - 1].id],
-            busy: _acctBusy,
-            onTest: () => _loadAccountData(_accounts[_active - 1]),
-            onEdit: () => _openAddAccount(existing: _accounts[_active - 1]),
-            // 卡片只负责「把缺的东西装齐」，启停与对话都在首页那套里
-            onChat: () => _ensureProviderDeps(_accounts[_active - 1]),
-            onChatLabel: _depsReady(_accounts[_active - 1]) ? '已就绪' : '下载依赖',
-            onRemove: () => _removeAccount(_active - 1),
+          const SizedBox(height: 12),
+          // 账户入口只有这一张卡：点进去是 DSH 账户（登录 / Key / 余额），
+          // 不再把余额摊在选项页，也不再把「添加账户」指向模型页
+          OverviewCard(
+            leading: const OverviewGlyph(Icons.account_circle_outlined),
+            title: _apiKey.isEmpty ? '登录 DSH' : 'DSH 账户',
+            subtitle: _apiKey.isEmpty
+                ? '填写 DeepSeek API Key 后即可对话'
+                : '已配置密钥，可查看余额与账户',
+            onTap: () => _push(const AccountPage()),
           ),
-        const SizedBox(height: 16),
-        _Section(
-          title: '外观',
-          children: [
-            _SimpleRow(
-              icon: Icons.palette_outlined,
-              title: '外观与主题',
-              subtitle: switch (WhaleTheme.mode.value) {
-                WhaleThemeMode.light => '浅色',
-                WhaleThemeMode.dark => '深色',
-                WhaleThemeMode.system => '跟随系统',
-              },
-              onTap: _pickAppearance,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _Section(
-          title: '功能',
-          children: [
-            _SimpleRow(
-              icon: Icons.pets_outlined,
-              title: '宠物',
-              subtitle: '浮在应用上的鲸鲸设置',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const PetSettingsPage()),
+          const SizedBox(height: 24),
+          _Section(
+            title: 'AI 与模型',
+            children: [
+              FeatureCard(
+                icon: Icons.add_circle_outline,
+                title: '添加模型',
+                subtitle: '供应商渠道与默认模型',
+                onTap: () => _push(const ModelsPage()),
               ),
-            ),
-            _SimpleRow(
-              icon: Icons.record_voice_over_outlined,
-              title: '语音',
-              subtitle: '朗读与语速',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                    builder: (_) => const SpeechSettingsPage()),
-              ),
-            ),
-            _SimpleRow(
-              icon: Icons.forum_outlined,
-              title: 'QQ 接入',
-              subtitle: '连接远程 OneBot',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const QqSettingsPage()),
-              ),
-            ),
-            _SimpleRow(
-              icon: Icons.verified_user_outlined,
-              title: '系统权限',
-              subtitle: '各项功能用到的系统权限',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const PermissionPage()),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _Section(
-          title: '通用',
-          children: [
-            _SimpleRow(
-              icon: Icons.lan_outlined,
-              title: '代理地址',
-              subtitle: _proxy.isEmpty ? '直连（跟随系统 VPN）' : _proxy,
-              onTap: _editProxy,
-            ),
-            // 引擎自启动只有这一个入口：不再单独做设置页，参数与开关都在这里
-            _SimpleRow(
-              icon: Icons.tune,
-              title: '引擎参数',
-              subtitle: '自启动与引擎主机设置',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                    builder: (_) => const EngineParamsPage()),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _Section(
-          title: '数据',
-          children: [
-            _SimpleRow(
-              icon: Icons.health_and_safety_outlined,
-              title: '诊断',
-              subtitle: '环境检查',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const DiagnosePage()),
-              ),
-            ),
-            _SimpleRow(
-              icon: Icons.backup_outlined,
-              title: '备份恢复',
-              subtitle: '配置备份',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const BackupPage()),
-              ),
-            ),
-            _SimpleRow(
-              icon: Icons.description_outlined,
-              title: '日志',
-              subtitle: '历史运行日志',
-              onTap: () => Navigator.of(
-                context,
-              ).push(MaterialPageRoute<void>(builder: (_) => const LogsPage())),
-            ),
-            _SimpleRow(
-              icon: Icons.storage_outlined,
-              title: '存储',
-              subtitle: '占用与清理',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const StoragePage()),
-              ),
-            ),
-            _SimpleRow(
-              icon: Icons.replay_circle_filled_outlined,
-              title: '重新展开运行环境',
-              subtitle: '环境损坏或更新失败时用，会重新解压运行时',
-              onTap: _rebuildRuntime,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _Section(
-          title: '关于',
-          children: [
-            _SimpleRow(
-              icon: Icons.info_outline,
-              title: '关于鲸坞',
-              subtitle: '版本与开源说明',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const AboutPage()),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        Center(
-          child: Text(
-            kAppBuild > 0
-                ? 'v$kAppVersion · build $kAppBuild'
-                : 'v$kAppVersion',
-            style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+            ],
           ),
-        ),
-      ],
+          const SizedBox(height: 24),
+          _Section(
+            title: '功能',
+            children: [
+              FeatureCard(
+                icon: Icons.pets_outlined,
+                title: '宠物',
+                subtitle: '浮在应用上的鲸鲸设置',
+                onTap: () => _push(const PetSettingsPage()),
+              ),
+              FeatureCard(
+                icon: Icons.record_voice_over_outlined,
+                title: '语音',
+                subtitle: '朗读与语速',
+                onTap: () => _push(const SpeechSettingsPage()),
+              ),
+              FeatureCard(
+                icon: Icons.forum_outlined,
+                title: 'QQ 接入',
+                subtitle: '连接远程 OneBot',
+                onTap: () => _push(const QqSettingsPage()),
+              ),
+              FeatureCard(
+                icon: Icons.verified_user_outlined,
+                title: '系统权限',
+                subtitle: '各项功能用到的系统权限',
+                onTap: () => _push(const PermissionPage()),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _Section(
+            title: '外观',
+            children: [
+              FeatureCard(
+                icon: Icons.palette_outlined,
+                title: '外观与主题',
+                subtitle: switch (WhaleTheme.mode.value) {
+                  WhaleThemeMode.light => '浅色',
+                  WhaleThemeMode.dark => '深色',
+                  WhaleThemeMode.system => '跟随系统',
+                },
+                onTap: _pickAppearance,
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _Section(
+            title: '通用',
+            children: [
+              FeatureCard(
+                icon: Icons.lan_outlined,
+                title: '代理地址',
+                subtitle: _proxy.isEmpty ? '直连（跟随系统 VPN）' : _proxy,
+                onTap: _editProxy,
+              ),
+              FeatureCard(
+                icon: Icons.tune,
+                title: '引擎参数',
+                subtitle: '自启动与引擎主机设置',
+                onTap: () => _push(const EngineParamsPage()),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _Section(
+            title: '数据',
+            children: [
+              FeatureCard(
+                icon: Icons.health_and_safety_outlined,
+                title: '诊断',
+                subtitle: '环境检查',
+                onTap: () => _push(const DiagnosePage()),
+              ),
+              FeatureCard(
+                icon: Icons.backup_outlined,
+                title: '备份恢复',
+                subtitle: '配置备份',
+                onTap: () => _push(const BackupPage()),
+              ),
+              FeatureCard(
+                icon: Icons.description_outlined,
+                title: '日志',
+                subtitle: '历史运行日志',
+                onTap: () => _push(const LogsPage()),
+              ),
+              FeatureCard(
+                icon: Icons.storage_outlined,
+                title: '存储',
+                subtitle: '占用与清理',
+                onTap: () => _push(const StoragePage()),
+              ),
+              FeatureCard(
+                icon: Icons.replay_circle_filled_outlined,
+                title: '重新展开运行环境',
+                subtitle: '环境损坏或更新失败时重建',
+                onTap: _rebuildRuntime,
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _Section(
+            title: '关于',
+            children: [
+              FeatureCard(
+                icon: Icons.info_outline,
+                title: '关于鲸坞',
+                subtitle: '版本与开源说明',
+                onTap: () => _push(const AboutPage()),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Center(
+            child: Text(
+              kAppBuild > 0
+                  ? 'v$kAppVersion · build $kAppBuild'
+                  : 'v$kAppVersion',
+              style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+            ),
+          ),
+        ],
       ),
     );
     return AppBackground(
-      child: Stack(
-      clipBehavior: Clip.none,
-      fit: StackFit.expand,
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: content,
-          ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: content,
         ),
-        if (_bursting)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: _RiceBurst(
-                key: ValueKey(_eggSeq),
-                bowlKey: _riceKey,
-                gravity: _eggGravity,
-                onDone: () {
-                  _stopEggGravity();
-                  if (mounted) setState(() => _bursting = false);
-                },
-              ),
-            ),
-          ),
-      ],
       ),
     );
   }
 }
 
+/// 一组设置：组标题 + 两列等宽磁贴
 class _Section extends StatelessWidget {
   final String title;
   final List<Widget> children;
+
   const _Section({required this.title, required this.children});
 
   @override
   Widget build(BuildContext context) {
-    // 全是「进二级页」的入口时排成两列小卡，省一半高度；有开关/输入就保持列表
-    final allNav = children.isNotEmpty && children.every((c) => c is _SimpleRow);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 12,
-              color: WhaleColors.textGrey,
-              fontWeight: FontWeight.w600,
-              decoration: TextDecoration.none,
-            ),
-          ),
-        ),
-        if (allNav)
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final full = constraints.maxWidth;
-              final half = (full - 8) / 2;
-              final single = children.length == 1;
-              final odd = children.length.isOdd;
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (var i = 0; i < children.length; i++)
-                    AppearOnce(
-                      index: i,
-                      child: SizedBox(
-                        width: single || (odd && i == children.length - 1)
-                            ? full
-                            : half,
-                        height: 84,
-                        child: Material(
-                          color: WhaleColors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          clipBehavior: Clip.antiAlias,
-                          child: Pressable(child: children[i]),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          )
-        else
-          Material(
-            color: WhaleColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (var i = 0; i < children.length; i++) ...[
-                  children[i],
-                  if (i != children.length - 1)
-                    const Divider(height: 1, indent: 52, endIndent: 12),
-                ],
-              ],
-            ),
-          ),
+        SectionTitle(title),
+        TileGrid(children: children),
       ],
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Widget? trailing;
-  const _Row({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.trailing,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: WhaleColors.blue),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 14)),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
-                ),
-              ],
-            ),
-          ),
-          if (trailing != null) trailing!,
-        ],
-      ),
-    );
-  }
-}
-
-/// 开关型设置行：与 _SimpleRow 同一套排版，右侧换成开关
-class _ToggleRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  const _ToggleRow({
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: WhaleColors.blue),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: WhaleColors.textPrimary,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: WhaleColors.textGrey,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Switch(value: value, onChanged: onChanged),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SimpleRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final VoidCallback onTap;
-  const _SimpleRow({
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: WhaleColors.blue),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 14)),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: WhaleColors.textGrey,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, size: 18, color: WhaleColors.textGrey),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 账户区：未配置时仅一行 API Key；配置后展示余额卡片
-/// 余额卡片左下角的文字操作
-///
-/// 三处样式必须完全一致：此前记账单独写了样式，另两处用默认字号，
-/// 同一行里粗细与字号都对不上
-
-/// 一碗米飞散：按手机倾斜/摇晃方向飞出去（倒置时向屏幕上方），
-/// 米是粘在一起的一片——每撮米近距离聚在一起、整撮一起飞；
-/// 材质沿用碗里的米（白底浅蓝描边），不弹地，飞出页面就消失。
-///
-/// 彩蛋期间重力方向跟着陀螺仪/加速度计实时变化：手机怎么转，米就怎么掉
-class _RiceBurst extends StatefulWidget {
-  final GlobalKey bowlKey;
-
-  /// 实时重力（屏幕坐标，来自加速度计）：初速与方向都按它算
-  final ValueListenable<Offset> gravity;
-  final VoidCallback onDone;
-
-  const _RiceBurst({
-    super.key,
-    required this.bowlKey,
-    required this.gravity,
-    required this.onDone,
-  });
-
-  @override
-  State<_RiceBurst> createState() => _RiceBurstState();
-}
-
-/// 一粒米：位置/速度（相对碗口），大小、转角与自旋
-class _Grain {
-  Offset p;
-  Offset v;
-  double rot;
-  final double spin;
-  final double size;
-  final double aspect; // 长宽比也不一样，米粒才不会像一板砖
-  bool dead = false;
-  _Grain(this.p, this.v, this.rot, this.spin, this.size, this.aspect);
-}
-
-class _RiceBurstState extends State<_RiceBurst>
-    with SingleTickerProviderStateMixin {
-  static const _duration = 3.2; // 含末尾淡出
-  static const _gravityScale = 50.0; // 9.8 m/s² → 约 500 px/s²（慢一点但不飘）
-
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3200),
-  );
-
-  final List<_Grain> _grains = [];
-  Offset _origin = Offset.zero;
-  Size _size = Size.zero;
-  double _lastT = 0;
-  int _tick = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addListener(_step);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _computeOrigin();
-      _spawn();
-      _c.forward().whenComplete(() {
-        if (mounted) widget.onDone();
-      });
-    });
-  }
-
-  void _computeOrigin() {
-    final box = widget.bowlKey.currentContext?.findRenderObject() as RenderBox?;
-    final layer = context.findRenderObject() as RenderBox?;
-    if (box == null || layer == null) return;
-    final g = box.localToGlobal(Offset.zero);
-    _size = layer.size;
-    _origin =
-        layer.globalToLocal(g) +
-        Offset(box.size.width / 2, box.size.height * 0.55);
-  }
-
-  void _spawn() {
-    var dir = widget.gravity.value;
-    if (dir.distance < 1) dir = const Offset(0, 9.8);
-    final m = dir.distance;
-    final ux = dir.dx / m;
-    final uy = dir.dy / m;
-    final rnd = math.Random();
-    // 6 撮，每撮 4~7 粒米紧密粘在一起，整撮朝同一方向飞
-    for (var c = 0; c < 8; c++) {
-      final speed = 130 + rnd.nextDouble() * 170;
-      final jx = (rnd.nextDouble() - 0.5) * 60;
-      final jy = (rnd.nextDouble() - 0.5) * 60;
-      final cx = (rnd.nextDouble() - 0.5) * 16;
-      final cy = (rnd.nextDouble() - 0.5) * 10;
-      final n = 4 + rnd.nextInt(4);
-      for (var g = 0; g < n; g++) {
-        _grains.add(
-          _Grain(
-            Offset(
-              cx + (rnd.nextDouble() - 0.5) * 6,
-              cy + (rnd.nextDouble() - 0.5) * 4,
-            ),
-            Offset(ux * speed + jx, uy * speed + jy),
-            rnd.nextDouble() * math.pi,
-            (rnd.nextDouble() - 0.5) * 6,
-            (2.6 + math.pow(rnd.nextDouble(), 2) * 5.4).toDouble(),
-            1.25 + rnd.nextDouble() * 0.7,
-          ),
-        );
-      }
-    }
-  }
-
-  /// 每帧推进：速度累加重力（实时方向），位置累加速度；飞出页面就停
-  void _step() {
-    final t = _c.value * _duration;
-    var dt = t - _lastT;
-    _lastT = t;
-    if (dt <= 0) return;
-    if (dt > 0.1) dt = 0.1; // 掉帧保护，避免一帧飞太远
-    final g = widget.gravity.value * _gravityScale;
-    for (final gr in _grains) {
-      if (gr.dead) continue;
-      gr.v = gr.v + g * dt;
-      gr.p = gr.p + gr.v * dt;
-      gr.rot += gr.spin * dt;
-      final px = _origin.dx + gr.p.dx;
-      final py = _origin.dy + gr.p.dy;
-      if (px < -60 ||
-          px > _size.width + 60 ||
-          py < -60 ||
-          py > _size.height + 60) {
-        gr.dead = true;
-      }
-    }
-    _tick++;
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (context, _) => CustomPaint(
-        size: _size,
-        painter: _RiceBurstPainter(
-          grains: _grains,
-          origin: _origin,
-          tick: _tick,
-          // 最后 25% 整体淡出：米粒慢慢褪掉，而不是突然消失
-          fade: 1 - ((_c.value - 0.75) / 0.25).clamp(0.0, 1.0),
-        ),
-      ),
-    );
-  }
-}
-
-class _RiceBurstPainter extends CustomPainter {
-  final List<_Grain> grains;
-  final Offset origin;
-  final int tick;
-  final double fade;
-
-  _RiceBurstPainter({
-    required this.grains,
-    required this.origin,
-    required this.tick,
-    this.fade = 1,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // 卡片底是白的，所以靠淡蓝描边与投影区分边界，而不是把米染色：
-    // 棕色描边会脏，米粒本身保持白米。
-    final shadow = Paint()
-      ..color = const Color(0x1A000000).withOpacity(0.10 * fade)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
-    final fill = Paint()..color = Colors.white.withOpacity(fade);
-    final stroke = Paint()
-      ..color = const Color(0xFFA9BEF0).withOpacity(fade)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    for (final g in grains) {
-      if (g.dead) continue;
-      canvas.save();
-      canvas.translate(origin.dx + g.p.dx, origin.dy + g.p.dy);
-      canvas.rotate(g.rot);
-      final r = Rect.fromCenter(
-        center: Offset.zero,
-        width: g.size * g.aspect,
-        height: g.size,
-      );
-      canvas.drawOval(r.shift(const Offset(0, 1.2)), shadow);
-      canvas.drawOval(r, fill);
-      canvas.drawOval(r, stroke);
-      canvas.restore();
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _RiceBurstPainter old) =>
-      old.tick != tick || old.fade != fade;
-}
-
-/// 账户分栏：最左固定 DSH（主人），右侧是新增的供应商账户，末尾加号
-class _AccountTabs extends StatelessWidget {
-  final List<ProviderAccount> accounts;
-  final int active;
-  final ValueChanged<int> onSelect;
-  final VoidCallback onAdd;
-
-  const _AccountTabs({
-    required this.accounts,
-    required this.active,
-    required this.onSelect,
-    required this.onAdd,
-  });
-
-  /// 选择标签：选中只变底色，不带对勾（对勾看起来像多选/完成状态）
-  Widget _tab(String label, bool selected, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Material(
-        color: selected
-            ? WhaleColors.blue.withOpacity(0.16)
-            : WhaleColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: selected
-                    ? WhaleColors.blue.withOpacity(0.45)
-                    : WhaleColors.divider,
-              ),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected ? WhaleColors.blue : WhaleColors.textGrey,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 38,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          _tab('DSH', active == 0, () => onSelect(0)),
-          for (var i = 0; i < accounts.length; i++)
-            _tab(accounts[i].name, active == i + 1, () => onSelect(i + 1)),
-        ],
-      ),
-    );
-  }
-}
-
-/// 通用供应商账户卡片：名称/提供商/打码 Key/连接状态/余额
-class _ProviderCard extends StatelessWidget {
-  final ProviderAccount account;
-  final ProviderBalance? balance;
-  final bool? connected;
-  final bool busy;
-  final VoidCallback onTest;
-  final VoidCallback onEdit;
-  final VoidCallback onRemove;
-  final VoidCallback onChat;
-  final String onChatLabel;
-
-  const _ProviderCard({
-    required this.account,
-    required this.balance,
-    required this.connected,
-    required this.busy,
-    required this.onTest,
-    required this.onEdit,
-    required this.onRemove,
-    required this.onChat,
-    this.onChatLabel = '安装依赖',
-  });
-
-  String _mask(String k) {
-    if (k.isEmpty) return '未填写';
-    if (k.length <= 10) return '••••';
-    return '${k.substring(0, 6)}…${k.substring(k.length - 4)}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ok = connected;
-    final statusColor = ok == null
-        ? WhaleColors.textGrey
-        : (ok ? WhaleColors.ok : WhaleColors.danger);
-    final statusText = ok == null
-        ? '未测试'
-        : (ok ? 'Key 有效' : '连接失败（检查 Key/网络/代理）');
-    return Container(
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 200),
-      padding: const EdgeInsets.fromLTRB(16, 14, 14, 16),
-      decoration: BoxDecoration(
-        color: WhaleColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: WhaleColors.blue.withOpacity(0.25)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.smart_toy_outlined, size: 20, color: WhaleColors.blue),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      account.name,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      account.provider,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: WhaleColors.textGrey,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (busy)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else if (balance != null)
-                Text(
-                  '${balance!.total} ${balance!.currency}',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Icon(
-                ok == true
-                    ? Icons.check_circle_outline
-                    : (ok == false
-                          ? Icons.error_outline
-                          : Icons.circle_outlined),
-                size: 14,
-                color: statusColor,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                statusText,
-                style: TextStyle(fontSize: 11, color: statusColor),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Key：${_mask(account.apiKey)}',
-            style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
-          ),
-          if (account.baseUrl.isNotEmpty)
-            Text(
-              '接口：${account.baseUrl}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10, color: WhaleColors.textGrey),
-            ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              TextButton(
-                onPressed: busy ? null : onTest,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 30),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text('测试连接', style: TextStyle(fontSize: 12)),
-              ),
-              TextButton(
-                onPressed: onChat,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 30),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text(onChatLabel, style: const TextStyle(fontSize: 12)),
-              ),
-              TextButton(
-                onPressed: onEdit,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 30),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text('更换 Key', style: TextStyle(fontSize: 12)),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: onRemove,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 30),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: WhaleColors.danger,
-                ),
-                child: const Text('删除', style: TextStyle(fontSize: 12)),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 添加/编辑供应商账户：整页表单（键盘只顶起页面，不会挤压对话框）
-class _AccountEditPage extends StatefulWidget {
-  final ProviderAccount? existing;
-  const _AccountEditPage({this.existing});
-
-  @override
-  State<_AccountEditPage> createState() => _AccountEditPageState();
-}
-
-class _AccountEditPageState extends State<_AccountEditPage> {
-  late final TextEditingController _name = TextEditingController(
-    text: widget.existing?.name ?? '',
-  );
-  late final TextEditingController _prov = TextEditingController(
-    text: widget.existing?.provider ?? '',
-  );
-  late final TextEditingController _key = TextEditingController(
-    text: widget.existing?.apiKey ?? '',
-  );
-  late String _url = widget.existing?.baseUrl ?? '';
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _prov.dispose();
-    _key.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickProvider() async {
-    final i = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (var i = 0; i < kProviderPresets.length; i++)
-              ListTile(
-                dense: true,
-                title: Text(
-                  kProviderPresets[i].name,
-                  style: const TextStyle(fontSize: 13),
-                ),
-                subtitle: kProviderPresets[i].baseUrl.isEmpty
-                    ? null
-                    : Text(
-                        kProviderPresets[i].baseUrl,
-                        style: const TextStyle(fontSize: 10),
-                      ),
-                onTap: () => Navigator.pop(ctx, i),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (i == null || !mounted) return;
-    setState(() {
-      _prov.text = kProviderPresets[i].name;
-      _url = kProviderPresets[i].baseUrl;
-    });
-  }
-
-  void _save() {
-    final name = _name.text.trim();
-    final prov = _prov.text.trim();
-    final key = _key.text.trim();
-    if (prov.isEmpty || key.isEmpty) {
-      ScaffoldMessenger.of(context)
-        ..removeCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('请填写模型提供商和 API Key'),
-            duration: Duration(milliseconds: 1600),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      return;
-    }
-    var base = _url;
-    for (final p in kProviderPresets) {
-      if (p.name == prov) base = p.baseUrl;
-    }
-    final now = DateTime.now().millisecondsSinceEpoch;
-    Navigator.pop(
-      context,
-      ProviderAccount(
-        id: widget.existing?.id ?? 'acc-$now',
-        name: name.isEmpty ? prov : name,
-        provider: prov,
-        baseUrl: base,
-        apiKey: key,
-        createdAt: widget.existing?.createdAt ?? now,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: WhaleColors.bg,
-      appBar: AppBar(
-        title: Text(
-          widget.existing == null ? '添加账户' : '编辑账户',
-          style: const TextStyle(fontSize: 18),
-        ),
-        actions: [TextButton(onPressed: _save, child: const Text('保存'))],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextField(
-            controller: _name,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: '自定义名称',
-              hintText: '显示在顶部，例如「Claude」',
-              filled: true,
-              fillColor: WhaleColors.surface,
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _prov,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: '模型提供商',
-              hintText: '例如 Claude / OpenAI / Kimi',
-              filled: true,
-              fillColor: WhaleColors.surface,
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                tooltip: '选择预设',
-                icon: const Icon(Icons.expand_more),
-                onPressed: _pickProvider,
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _key,
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: 'API Key',
-              hintText: 'sk-…',
-              filled: true,
-              fillColor: WhaleColors.surface,
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            _url.isEmpty ? '接口地址：选择预设后自动填写' : '接口地址：$_url',
-            style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            '只保存到本机。连接测试只调用「列模型」接口，不会产生费用；'
-            '对话能力取决于该提供商是否支持 OpenAI 兼容地址。',
-            style: TextStyle(
-              fontSize: 11,
-              color: WhaleColors.textGrey,
-              height: 1.5,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

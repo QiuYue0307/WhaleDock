@@ -48,6 +48,7 @@ class _HomeShellState extends State<HomeShell> {
   int _chatTick = 0;
 
   String _balance = '';
+  String _apiKey = '';
   String _currency = 'CNY';
   List<ProviderAccount> _accounts = [];
   int _acct = 0;
@@ -118,10 +119,12 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _loadBalance() async {
     final accounts = await AccountStore.load();
+    final key = await Store.apiKey();
     final cached = await Store.cachedBalance();
     if (!mounted) return;
     setState(() {
       _accounts = accounts;
+      _apiKey = key;
       if (_acct >= accounts.length) _acct = 0;
       _balance = cached?.total ?? '';
       _currency = cached?.currency ?? 'CNY';
@@ -131,7 +134,29 @@ class _HomeShellState extends State<HomeShell> {
   /// 刷新余额：DeepSeek / Kimi 有公开接口，其它供应商只显示「已连接」
   Future<void> _refreshBalance() async {
     if (_accounts.isEmpty) {
-      setState(() => _balanceNote = '尚未配置账户，点按添加');
+      if (_apiKey.isEmpty) {
+        setState(() => _balanceNote = '先在选项里登录 DSH');
+        return;
+      }
+      setState(() {
+        _refreshing = true;
+        _balanceNote = '';
+      });
+      final b = await RealRunner().balance(_apiKey);
+      if (!mounted) return;
+      if (b == null) {
+        setState(() {
+          _refreshing = false;
+          _balanceNote = '余额获取失败，请检查网络';
+        });
+        return;
+      }
+      setState(() {
+        _refreshing = false;
+        _balance = b.total;
+        _currency = b.currency;
+      });
+      await Store.cacheBalance(b.total, b.currency);
       return;
     }
     final acct = _accounts[_acct];
@@ -537,7 +562,7 @@ class _HomeShellState extends State<HomeShell> {
             width: 420,
             child: AccountSection(
         riceFill: _riceFill(),
-        apiKey: acct?.apiKey ?? '',
+        apiKey: (acct?.apiKey.isNotEmpty ?? false) ? acct!.apiKey : _apiKey,
         balance: _balance.isEmpty
             ? null
             : Balance(
@@ -1022,6 +1047,9 @@ class _HomeShellState extends State<HomeShell> {
     // 保存后立刻推给运行环境：以前抽屉入口只写 SharedPreferences，引擎还在用
     // 旧 Key，表现为余额能查、对话报 no API key，直到重启/重装才恢复
     final pushed = await RealRunner.pushApiKey();
+    if (!mounted) return;
+    setState(() => _apiKey = value);
+    await _loadBalance();
     if (!mounted) return;
     final running = EngineStateMachine.instance.isReady;
     final text = pushed.ok

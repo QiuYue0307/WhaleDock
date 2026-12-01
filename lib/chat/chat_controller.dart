@@ -9,6 +9,7 @@ import 'session_titles.dart';
 import 'command_copy.dart';
 import '../pet/pet_mood.dart';
 import 'dsh_connection.dart';
+import '../util/app_log.dart';
 import '../util/file_attach.dart';
 import '../util/image_attach.dart';
 
@@ -234,6 +235,7 @@ class ChatController extends ChangeNotifier {
   bool get ready => _conn != null && sessionId.isNotEmpty;
 
   Future<void> start(String launchUrl) async {
+    AppLog.info('连接引擎 url=$launchUrl');
     _setStatus('正在连接引擎');
     // 引擎重启后是重新 start：先把旧连接/流收掉，避免旧流继续推事件、连接泄漏
     await _follow?.cancel();
@@ -275,8 +277,16 @@ class ChatController extends ChangeNotifier {
       await openSession(sessionId);
     } catch (e) {
       connecting = false;
+      AppLog.info('连接引擎失败：$e');
       _setError('$e');
     }
+  }
+
+  /// 重试连接前清掉上一次的错误，避免界面一直显示旧失败
+  void clearError() {
+    if (error.isEmpty) return;
+    error = '';
+    _notify();
   }
 
   /// 切换到某个会话：重新开 follow，历史由新快照给出

@@ -8,7 +8,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import java.io.File
 import java.io.InputStream
 import java.util.regex.Pattern
@@ -109,9 +111,10 @@ class DshEngineService : Service() {
         return if (started) START_STICKY else START_NOT_STICKY
     }
 
-    private fun bumpFail() {
+    private fun bumpFail(): Int {
         val n = (readMarker("dsh_fails").toIntOrNull() ?: 0) + 1
         marker("dsh_fails", n.coerceAtMost(99).toString())
+        return n
     }
 
     private fun startForegroundCompat() {
@@ -278,13 +281,23 @@ class DshEngineService : Service() {
                 marker("dsh_state", "exited")
                 marker("webui_url", "")
                 marker("webui_port", "")
-                bumpFail()
-                updateNotification("引擎已退出（$code）")
-                // 异常退出后不再占着前台服务：START_STICKY 会让系统按照务重启，
-                // 引擎立刻再崩就成重启风暴。这里主动收掉，等用户点「启动引擎」再 spawn。
-                releaseWake()
-                stopForegroundCompat()
-                stopSelf()
+                val fails = bumpFail()
+                updateNotification("引擎异常退出（$code），正在重试")
+                // 异常退出先自动重启一两次（退避），避免每次都要用户手动点；
+                // 连续失败再收掉服务，防止重启风暴。
+                if (fails <= 2) {
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        if (!stopping && process == null) {
+                            updateNotification("正在重启引擎（第 $fails 次）")
+                            val started = startEngineIfNeeded()
+                            if (started) acquireWake()
+                        }
+                    }, fails * 2500L)
+                } else {
+                    releaseWake()
+                    stopForegroundCompat()
+                    stopSelf()
+                }
             }
         }
         return true

@@ -1,7 +1,7 @@
 name: whaledock
 description: 鲸坞 · 把 DSH 和它的伙伴们都收进一个坞里
 publish_to: none
-version: 1.0.0+0
+version: 0.63.0+0
 environment:
   sdk: ">=3.3.0 <4.0.0"
 dependencies:

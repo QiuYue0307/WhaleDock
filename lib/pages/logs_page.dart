@@ -46,6 +46,7 @@ const Map<String, String> kLogActions = {
   'install': '安装',
   'update': '更新',
   'diagnose': '诊断',
+  'app': '应用',
   'other': '其他',
 };
 

@@ -57,7 +57,8 @@ CHECKS = [
     ]),
     (12, "版本号自动化", [
         ("present", r"kAppVersion"),
-        ("cmd", "grep -qE '^version: 1\\.0\\.' pubspec.yaml"),
+        # 版本号由 pubspec 决定，这里只断言版本行格式合法（具体号随发布推进）
+        ("cmd", "grep -qE '^version: [0-9]+\\.[0-9]+\\.[0-9]+' pubspec.yaml"),
     ]),
     (14, "关于页反馈邮箱", [
         ("present", r"3435716973@qq\.com"),

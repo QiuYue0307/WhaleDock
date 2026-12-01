@@ -10,11 +10,13 @@ import 'container/engine_service.dart';
 import 'container/engine_state.dart';
 import 'container/runtime_env.dart';
 import 'store.dart';
+import 'util/app_log.dart';
 import 'theme.dart';
 import 'widgets/pet_host.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  AppLog.init();
   await _applyOrientation();
   runApp(const WhaleDockApp());
 }
@@ -208,6 +210,7 @@ class _SplashGateState extends State<SplashGate> {
           const Duration(seconds: 3),
         );
       } catch (_) {}
+      AppLog.info('开屏预热完成 built=$built onboarding=$_onboarding');
       if (!_onboarding) unawaited(_autoStartEngine());
     } catch (_) {}
   }
@@ -218,12 +221,17 @@ class _SplashGateState extends State<SplashGate> {
   /// 不再为了等引擎把开屏卡到 12 秒。
   Future<void> _autoStartEngine() async {
     try {
-      if (!await Store.autoStart()) return;
+      if (!await Store.autoStart()) {
+        AppLog.info('自动启动已关闭，跳过');
+        return;
+      }
       if (!await Store.runtimeBuilt()) return;
       // 连续两次自动启动失败就停手：每次冷启动都试只会刷失败日志
       final fails = await Store.autoStartFails();
       if (fails >= 2) return;
+      AppLog.info('开屏自动启动引擎');
       final ok = await EngineStateMachine.instance.ensureReady();
+      AppLog.info('开屏自动启动结果 ok=$ok status=${EngineStateMachine.instance.status} msg=${EngineStateMachine.instance.message}');
       await Store.setAutoStartFails(ok ? 0 : fails + 1);
     } catch (_) {}
   }

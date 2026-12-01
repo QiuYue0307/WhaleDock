@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-/// 全局背景：很淡的渐变 + 两团光晕，替代纯色底
+/// 全局背景：一层极淡的竖向渐变，替代纯色底
 ///
+/// 深色取 dsh-go 的夜面色阶（`ref/dsh-go/app/lib/ui/theme/palette.dart:73-77`
+/// 的 `nightTop` / `nightBottom`）：明度 0.23 左右，比纯黑亮一档；
+/// 浅色取晨雾蓝的渐变（同文件 `mistTop` / `mistBottom`）。
 /// 只在主界面与内嵌页用；二级页保持纯色，避免整屏花。
 class AppBackground extends StatelessWidget {
   final Widget child;
@@ -17,41 +20,15 @@ class AppBackground extends StatelessWidget {
       decoration: BoxDecoration(
         color: WhaleColors.bg,
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
           colors: dark
-              ? const [Color(0xFF11151C), Color(0xFF161E2B), Color(0xFF10151F)]
-              : const [Color(0xFFF8F9FC), Color(0xFFF0F3F9), Color(0xFFF6F7FA)],
-          stops: const [0.0, 0.6, 1.0],
+              ? const [Color(0xFF1D222C), Color(0xFF1C1F28), Color(0xFF1B1C23)]
+              : const [Color(0xFFEBF1FE), Color(0xFFF3F5FB), Color(0xFFF6F7FC)],
+          stops: const [0.0, 0.55, 1.0],
         ),
       ),
-      child: Stack(
-        children: [
-          Positioned.fill(child: child),
-        ],
-      ),
-    );
-  }
-}
-
-class _Glow extends StatelessWidget {
-  final double size;
-  final Color color;
-
-  const _Glow({required this.size, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [color, color.withOpacity(0)],
-          stops: const [0.0, 1.0],
-        ),
-      ),
+      child: child,
     );
   }
 }

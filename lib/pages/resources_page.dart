@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../container/container_runner.dart';
+import '../design/tokens/radius.dart';
 import '../service/manager.dart';
 import '../store.dart';
 import '../model/mirrors.dart';
@@ -172,7 +173,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
   }
 
   Widget _sectionTitle(String s) => Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        padding: const EdgeInsets.only(left: 8, bottom: 8),
         child: Text(s,
             style: TextStyle(
                 fontSize: 12,
@@ -334,7 +335,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
 
   Widget _card(Widget child) => Material(
         color: WhaleColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.tile),
         clipBehavior: Clip.antiAlias,
         child: child,
       );
@@ -557,8 +558,8 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = dim ? WhaleColors.textGrey : WhaleColors.blue;
     return Material(
-      color: selected ? WhaleColors.blue.withOpacity(0.10) : Colors.white,
-      borderRadius: BorderRadius.circular(12),
+      color: selected ? WhaleColors.blue.withOpacity(0.10) : WhaleColors.surface,
+      borderRadius: BorderRadius.circular(AppRadius.card),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -566,9 +567,9 @@ class _Tile extends StatelessWidget {
           height: 62,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
-              color: selected ? WhaleColors.blue : Colors.transparent,
+              color: selected ? WhaleColors.blue : WhaleColors.divider,
               width: 1.2,
             ),
           ),
@@ -583,7 +584,7 @@ class _Tile extends StatelessWidget {
                 style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: selected ? WhaleColors.blue : Colors.black87),
+                    color: selected ? WhaleColors.blue : WhaleColors.textPrimary),
               ),
               if (sub.isNotEmpty) ...[
                 const SizedBox(height: 2),

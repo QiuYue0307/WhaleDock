@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../design/tokens/radius.dart';
 import '../runner.dart';
 import '../theme.dart';
 import '../widgets/peak_price_line.dart';
@@ -70,7 +71,7 @@ class AccountSection extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 14, 14, 16),
             decoration: BoxDecoration(
               color: WhaleColors.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppRadius.tile),
               border: Border.all(color: WhaleColors.blue.withOpacity(0.25)),
             ),
             child: Column(
@@ -116,7 +117,7 @@ class AccountSection extends StatelessWidget {
                 Align(
                   alignment: Alignment.bottomLeft,
                   child: Text(
-                    '账户卡片',
+                    '填入后可查询余额并用于对话',
                     style: TextStyle(
                       fontSize: 10,
                       color: WhaleColors.textGrey.withOpacity(0.7),

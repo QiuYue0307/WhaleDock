@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'engine_daemon.dart';
 import 'runtime_env.dart';
+import '../util/app_log.dart';
 import '../util/log_archive.dart';
 import '../store.dart';
 import '../service/manager.dart';
@@ -182,12 +183,19 @@ class EngineService {
     DateTime startedAt,
     Stopwatch stopwatch,
   ) async {
+    final before = (await RuntimeEnv.instance.marker('dsh_state')).trim();
+    final warm = before == 'running';
+    AppLog.info('引擎服务启动前标记=$before 热启动=$warm');
     try {
       await EngineDaemon.start();
     } catch (e) {
       return EngineResult(ok: false, error: friendlyError('无法启动引擎服务：$e'));
     }
-    final ready = await _waitDaemonReady(const Duration(seconds: 40));
+    final waitStart = DateTime.now();
+    final ready = await _waitDaemonReady(
+      Duration(seconds: warm ? 5 : 40),
+    );
+    AppLog.info('等待引擎就绪 ready=$ready 耗时=${DateTime.now().difference(waitStart).inMilliseconds}ms');
     if (!ready) {
       // 超时就让它停下来，别留一个半开状态
       try {
@@ -198,7 +206,8 @@ class EngineService {
     await ServiceManager.instance.reconcile();
     _syncPhase();
     await _ensureDaemonLogPath();
-    final problem = await _verifyLinkGuard(since: startedAt);
+    // 热启动/接管：兼容层是上一次启动验过的，不再重复读大日志
+    final problem = warm ? '' : await _verifyLinkGuard(since: startedAt);
     if (problem.isNotEmpty) {
       try {
         await EngineDaemon.stop();
@@ -208,6 +217,7 @@ class EngineService {
     }
     lastStartMs = stopwatch.elapsedMilliseconds;
     await Store.setAutoStartFails(0);
+    AppLog.info('引擎启动完成 耗时 ${lastStartMs}ms 热启动=$warm');
     RuntimeEnv.instance.trace('引擎启动耗时 ${lastStartMs}ms（服务模式）');
     return EngineResult(ok: true, logPath: logPath);
   }
@@ -220,6 +230,7 @@ class EngineService {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
       final state = (await RuntimeEnv.instance.marker('dsh_state')).trim();
+      AppLog.info('引擎标记=$state');
       if (state == 'running') return true;
       if (state == 'failed' || state == 'missing') return false;
       await Future<void>.delayed(const Duration(milliseconds: 250));

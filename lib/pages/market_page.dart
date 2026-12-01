@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../container/container_runner.dart';
+import '../design/tokens/radius.dart';
 import '../model/plugin_catalog.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -361,11 +362,16 @@ class _MarketPageState extends State<MarketPage>
           ),
         ),
         // 分类栏：左边当前分类，右边「排序按钮 + 分类按钮」
+        // 右缘与搜索框同一 16 留白（dsh-go 页面 gutter：16，见
+        // ref/dsh-go/app/lib/ui/theme/shapes.dart:73）；右对齐只以本行右缘为参考，
+        // 不再用 Spacer 把按钮甩到另一套坐标系
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 12, 4),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
           child: Row(
+            // 测试按这个 key 量右缘：按钮组必须落在内容区右边界（16 留白）上
+            key: const ValueKey('market-filter-row'),
             children: [
-              Flexible(
+              Expanded(
                 child: Text(_catLabel,
                     textAlign: TextAlign.start,
                     maxLines: 1,
@@ -373,7 +379,6 @@ class _MarketPageState extends State<MarketPage>
                     style: const TextStyle(
                         fontSize: 12, fontWeight: FontWeight.w600)),
               ),
-              const Spacer(),
               _sortButton(),
               const SizedBox(width: 6),
               _catButton(),
@@ -422,11 +427,15 @@ class _MarketPageState extends State<MarketPage>
               children: [
                 Icon(s.icon, size: 15, color: WhaleColors.blue),
                 const SizedBox(width: 8),
-                Text('排序',
+                Text(s.label,
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight:
                             s == _sort ? FontWeight.w700 : FontWeight.w400)),
+                if (s == _sort) ...[
+                  const SizedBox(width: 8),
+                  Icon(Icons.check, size: 15, color: WhaleColors.blue),
+                ],
               ],
             ),
           ),
@@ -462,7 +471,7 @@ class _MarketPageState extends State<MarketPage>
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: Color.lerp(Colors.white, WhaleColors.blue, t),
+              color: Color.lerp(WhaleColors.surface, WhaleColors.blue, t),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: WhaleColors.blue.withOpacity(0.35)),
             ),
@@ -702,18 +711,18 @@ class _MarketPageState extends State<MarketPage>
         decoration: BoxDecoration(
           color: sel
               ? WhaleColors.blue.withOpacity(0.12)
-              : const Color(0xFFF5F8FF),
+              : WhaleColors.bg,
           borderRadius: BorderRadius.circular(10),
           border: sel
               ? Border.all(color: WhaleColors.blue.withOpacity(0.45))
-              : null,
+              : Border.all(color: WhaleColors.divider),
         ),
         child: Text(label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
                 fontSize: 12,
-                color: sel ? WhaleColors.blue : Colors.black87,
+                color: sel ? WhaleColors.blue : WhaleColors.textPrimary,
                 fontWeight: sel ? FontWeight.w600 : FontWeight.w400)),
       ),
     );
@@ -730,9 +739,9 @@ class _MarketPageState extends State<MarketPage>
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: WhaleColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: () => _detail(p),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),

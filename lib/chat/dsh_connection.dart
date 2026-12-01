@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../util/app_log.dart';
+
 /// DSH 前端连接：Cookie 鉴权 + RPC 调用 + mux 流
 ///
 /// 协议对着 DSH 0.2.2 的网页版实现抓的：先用引擎地址里的 launch token 换一份
@@ -11,7 +13,8 @@ import 'dart:typed_data';
 /// dart:io 的 HttpClient + WebSocket 足够，也少一类依赖风险。
 class DshConnection {
   final Uri base;
-  final String _cookie;
+  String _cookie;
+  String _token = '';
   final HttpClient _http = HttpClient()
     ..connectionTimeout = const Duration(seconds: 8);
 
@@ -25,18 +28,26 @@ class DshConnection {
       throw StateError('引擎地址里没有 token，请重新启动一次 DSH');
     }
     final origin = Uri(scheme: uri.scheme, host: uri.host, port: uri.port);
+    final conn = DshConnection._(origin, '');
+    conn._token = token;
+    await conn._login();
+    return conn;
+  }
+
+  /// 用 launch token 换 Cookie；WS 401 时也靠它重新登录
+  Future<void> _login() async {
     final probe = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final req = await probe.openUrl(
         'GET',
-        origin.replace(
+        base.replace(
           path: '/connect',
-          queryParameters: {'token': token, 'interactions': 'answer'},
+          queryParameters: {'token': _token, 'interactions': 'answer'},
         ),
       );
       req.followRedirects = false;
       final resp = await req.close();
-      await resp.drain<void>();
+      final body = await resp.transform(utf8.decoder).join();
       final cookies = resp.headers['set-cookie'] ?? const <String>[];
       final pairs = <String>[];
       for (final c in cookies) {
@@ -44,9 +55,11 @@ class DshConnection {
         if (v.startsWith('dsh-auth')) pairs.add(v);
       }
       if (pairs.isEmpty) {
-        throw StateError('引擎拒绝了连接（没有拿到鉴权 Cookie）');
+        AppLog.info('登录引擎失败 HTTP ${resp.statusCode} body=${body.substring(0, body.length.clamp(0, 200))}');
+        throw StateError('引擎拒绝了连接（HTTP ${resp.statusCode}，没有拿到鉴权 Cookie）');
       }
-      return DshConnection._(origin, pairs.join('; '));
+      _cookie = pairs.join('; ');
+      AppLog.info('登录引擎成功 HTTP ${resp.statusCode}');
     } finally {
       probe.close(force: true);
     }
@@ -209,10 +222,21 @@ class DshConnection {
             scheme: base.scheme == 'https' ? 'wss' : 'ws',
             path: '/api/remote.mux',
           );
-          ws = await WebSocket.connect(
-            wsUri.toString(),
-            headers: {'Cookie': _cookie},
-          );
+          try {
+            ws = await WebSocket.connect(
+              wsUri.toString(),
+              headers: {'Cookie': _cookie},
+            );
+          } catch (e) {
+            AppLog.info('WebSocket 首次失败：$e');
+            // Cookie 过期/地址变化：用 launch token 重新登录后再试一次
+            await _login();
+            ws = await WebSocket.connect(
+              wsUri.toString(),
+              headers: {'Cookie': _cookie},
+            );
+            AppLog.info('重新登录后 WebSocket 成功');
+          }
           ws!.add(
             jsonEncode({
               'type': 'open',
@@ -253,6 +277,7 @@ class DshConnection {
             },
           );
         } catch (e) {
+          AppLog.info('mux 流异常 endpoint=$endpoint err=$e');
           if (!ctrl.isClosed) ctrl.addError(e);
         }
       },

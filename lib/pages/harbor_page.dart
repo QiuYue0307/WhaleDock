@@ -3,34 +3,37 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../design/components/tile_grid.dart';
+import '../design/tokens/radius.dart';
+import '../design/tokens/spacing.dart';
 import '../service/manager.dart';
 import '../container/runtime_env.dart';
 import '../service/manifest.dart';
 import '../store.dart';
 import '../theme.dart';
-import '../theme/tokens.dart';
-import '../widgets/motion.dart';
 import '../util/share.dart';
 import '../version.dart';
 import 'accounting_page.dart';
 import 'diagnose_page.dart';
-import 'logs_page.dart';
 import 'help_page.dart';
 import 'jobs_page.dart';
+import 'logs_page.dart';
+import 'phone_control_page.dart';
+import 'pty_terminal_page.dart';
+import 'resources_page.dart';
 import 'schedules_page.dart';
 import 'share_page.dart';
 import 'skills_page.dart';
 import 'workspace_files_page.dart';
 import 'workspaces_page.dart';
-import 'phone_control_page.dart';
-import 'pty_terminal_page.dart';
-import 'resources_page.dart';
 
 /// 鲸坞页：附加服务的状态卡片 + 其他全部功能
 ///
 /// 这里不再放 DSH 的启动卡片——引擎已经改成打开应用自动启动，启动按钮是多余的。
 /// 附加服务（llama、AstrBot）各自一张卡，按需启停；远程 QQ 只显示连接状态，
 /// 配置入口统一在选项页「功能 › QQ 接入」，一页只留一处可点的入口。
+/// 全部功能用 `TileGrid`（两列等宽、同行等高，见 `lib/design/components/tile_grid.dart`），
+/// 没有服务时不画空卡，直接进功能网格。
 class HarborPage extends StatefulWidget {
   const HarborPage({super.key});
 
@@ -45,7 +48,7 @@ class _HarborPageState extends State<HarborPage> {
   /// 远程 QQ 是否配过地址：配过才在附加服务里给它一张卡
   String _qqWs = '';
 
-  /// 已安装的服务（只给装过的出启动卡片）
+  /// 已安装的服务（只给装过的出状态卡片）
   List<ServiceManifest> _visibleManifests = [];
 
   @override
@@ -111,203 +114,6 @@ class _HarborPageState extends State<HarborPage> {
     ).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final manifests = _visibleManifests;
-    return ListenableBuilder(
-      listenable: ServiceManager.instance.tick,
-      // 横屏下内容居中限宽：一行拉太长难读，居中后像一本翻开的册子
-      builder: (context, _) => Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              WD.pagePadding,
-              WD.gap12,
-              WD.pagePadding,
-              WD.gap24,
-            ),
-            children: [
-              Text(
-                '鲸坞',
-                style: TextStyle(
-                  fontSize: WD.fontTitle,
-                  fontWeight: FontWeight.w700,
-                  color: WhaleColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: WD.gap4),
-              Text(
-                '附加服务与全部功能',
-                style: TextStyle(
-                  fontSize: WD.fontAux,
-                  color: WhaleColors.textGrey,
-                ),
-              ),
-              const SizedBox(height: WD.gap16),
-              if (_busy)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: WD.gap12),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: WhaleColors.blue,
-                        ),
-                      ),
-                      const SizedBox(width: WD.gap8),
-                      Text(
-                        _busyText,
-                        style: TextStyle(
-                          fontSize: WD.fontAux,
-                          color: WhaleColors.textGrey,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (manifests.isEmpty && _qqWs.isEmpty)
-                _card(
-                  child: Text(
-                    '附加服务安装后显示于此',
-                    style: TextStyle(
-                      fontSize: WD.fontAux,
-                      color: WhaleColors.textGrey,
-                    ),
-                  ),
-                )
-              else
-                for (final m in manifests) ...[
-                  _serviceCard(m),
-                  const SizedBox(height: WD.cardGap),
-                ],
-              const SizedBox(height: WD.gap8),
-              Text(
-                '全部功能',
-                style: TextStyle(
-                  fontSize: WD.fontAux,
-                  fontWeight: FontWeight.w600,
-                  color: WhaleColors.textGrey,
-                ),
-              ),
-              const SizedBox(height: WD.gap8),
-              _featureGrid([
-                    _tile(
-                      Icons.extension_outlined,
-                      '资源与插件',
-                      '插件市场、已装插件、镜像',
-                      () => _push(
-                        ResourcesPage(
-                          onBack: () {
-                            Navigator.of(context).pop();
-                          },
-                        ),
-                      ),
-                    ),
-                    _tile(
-                      Icons.terminal,
-                      '终端',
-                      '工作区里的 shell',
-                      () => _push(
-                        PtyTerminalPage(
-                          onBack: () {
-                            Navigator.of(context).pop();
-                          },
-                        ),
-                      ),
-                    ),
-                    _tile(
-                      Icons.receipt_long_outlined,
-                      '账本',
-                      '按余额观测的消费记录',
-                      () => _push(
-                        AccountingPage(
-                          onBack: () {
-                            Navigator.of(context).pop();
-                          },
-                        ),
-                      ),
-                    ),
-                    _tile(
-                      Icons.auto_awesome,
-                      '技能',
-                      '已安装的技能包与说明',
-                      () => _push(const SkillsPage()),
-                    ),
-                    _tile(
-                      Icons.photo_library_outlined,
-                      '产出的文件',
-                      '生成目录里的图片与文档',
-                      () => _push(
-                        const WorkspaceFilesPage(initialPath: 'generated'),
-                      ),
-                    ),
-                    _tile(
-                      Icons.ios_share,
-                      '分享对话',
-                      '把当前会话发布成只读链接',
-                      () => _push(const SharePage()),
-                    ),
-                    _tile(
-                      Icons.qr_code_2,
-                      '分享配置',
-                      '把外观与行为设置导出为文本',
-                      _shareConfig,
-                    ),
-                    _tile(
-                      Icons.schedule_outlined,
-                      '自动化任务',
-                      '定时把指令送进新会话',
-                      () => _push(const SchedulesPage()),
-                    ),
-                    _tile(
-                      Icons.work_outline,
-                      '工作区',
-                      '注册目录，并从这里新建会话',
-                      () => _push(const WorkspacesPage()),
-                    ),
-                    _tile(
-                      Icons.folder_open_outlined,
-                      '工作区文件',
-                      '浏览当前会话工作区',
-                      () => _push(const WorkspaceFilesPage()),
-                    ),
-                    _tile(
-                      Icons.task_alt_outlined,
-                      '后台任务',
-                      '当前会话里挂起的任务',
-                      () => _push(const JobsPage()),
-                    ),
-                    _tile(
-                      Icons.accessible_forward,
-                      '手机操控',
-                      '开启无障碍后由引擎读屏与操作',
-                      () => _push(const PhoneControlPage()),
-                    ),
-                    _divider(),
-                    _tile(
-                      Icons.health_and_safety_outlined,
-                      '诊断与日志',
-                      '排查问题时看这里',
-                      () => _push(const DiagnosePage()),
-                    ),
-                    _tile(
-                      Icons.menu_book_outlined,
-                      '使用说明',
-                      '常用操作与常见情况',
-                      () => _push(const HelpPage()),
-                    ),
-                  ]),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   /// 只有装过的服务才出卡片：远程 QQ 看配置，本地服务看清单里的 detect 规则
   Future<bool> _installed(ServiceManifest m, String qqWs) async {
     if (ServiceManager.instance.phaseOf(m.id) == ServicePhase.running)
@@ -352,6 +158,187 @@ class _HarborPageState extends State<HarborPage> {
     await Share.text('鲸坞配置\n${jsonEncode(payload)}');
   }
 
+  @override
+  Widget build(BuildContext context) {
+    final manifests = _visibleManifests;
+    return ListenableBuilder(
+      listenable: ServiceManager.instance.tick,
+      // 横屏下内容居中限宽：一行拉太长难读，居中后像一本翻开的册子
+      builder: (context, _) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.gutter,
+              12,
+              AppSpacing.gutter,
+              24,
+            ),
+            children: [
+              Text(
+                '鲸坞',
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  color: WhaleColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '附加服务与全部功能',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: WhaleColors.textGrey,
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_busy)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: WhaleColors.blue,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _busyText,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              // 没有已安装的附加服务时不画任何卡片：空壳卡点了没反应，
+              // 白白占掉首屏（空横杆卡）。有服务才逐个出状态卡
+              for (final m in manifests) ...[
+                _serviceCard(m),
+                const SizedBox(height: 12),
+              ],
+              if (manifests.isNotEmpty) const SizedBox(height: 8),
+              const SectionTitle('全部功能'),
+              TileGrid(
+                children: [
+                  FeatureCard(
+                    icon: Icons.extension_outlined,
+                    title: '资源与插件',
+                    subtitle: '插件市场、已装插件、镜像',
+                    onTap: () => _push(
+                      ResourcesPage(
+                        onBack: () {
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                    ),
+                  ),
+                  FeatureCard(
+                    icon: Icons.terminal,
+                    title: '终端',
+                    subtitle: '工作区里的 shell',
+                    onTap: () => _push(
+                      PtyTerminalPage(
+                        onBack: () {
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                    ),
+                  ),
+                  FeatureCard(
+                    icon: Icons.receipt_long_outlined,
+                    title: '账本',
+                    subtitle: '按余额观测的消费记录',
+                    onTap: () => _push(
+                      AccountingPage(
+                        onBack: () {
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                    ),
+                  ),
+                  FeatureCard(
+                    icon: Icons.auto_awesome,
+                    title: '技能',
+                    subtitle: '已安装的技能包与说明',
+                    onTap: () => _push(const SkillsPage()),
+                  ),
+                  FeatureCard(
+                    icon: Icons.photo_library_outlined,
+                    title: '产出的文件',
+                    subtitle: '生成目录里的图片与文档',
+                    onTap: () => _push(
+                      const WorkspaceFilesPage(initialPath: 'generated'),
+                    ),
+                  ),
+                  FeatureCard(
+                    icon: Icons.ios_share,
+                    title: '分享对话',
+                    subtitle: '把当前会话发布成只读链接',
+                    onTap: () => _push(const SharePage()),
+                  ),
+                  FeatureCard(
+                    icon: Icons.qr_code_2,
+                    title: '分享配置',
+                    subtitle: '把外观与行为设置导出为文本',
+                    onTap: _shareConfig,
+                  ),
+                  FeatureCard(
+                    icon: Icons.schedule_outlined,
+                    title: '自动化任务',
+                    subtitle: '定时把指令送进新会话',
+                    onTap: () => _push(const SchedulesPage()),
+                  ),
+                  FeatureCard(
+                    icon: Icons.work_outline,
+                    title: '工作区',
+                    subtitle: '注册目录，并从这里新建会话',
+                    onTap: () => _push(const WorkspacesPage()),
+                  ),
+                  FeatureCard(
+                    icon: Icons.folder_open_outlined,
+                    title: '工作区文件',
+                    subtitle: '浏览当前会话工作区',
+                    onTap: () => _push(const WorkspaceFilesPage()),
+                  ),
+                  FeatureCard(
+                    icon: Icons.task_alt_outlined,
+                    title: '后台任务',
+                    subtitle: '当前会话里挂起的任务',
+                    onTap: () => _push(const JobsPage()),
+                  ),
+                  FeatureCard(
+                    icon: Icons.accessible_forward,
+                    title: '手机操控',
+                    subtitle: '开启无障碍后由引擎读屏与操作',
+                    onTap: () => _push(const PhoneControlPage()),
+                  ),
+                  FeatureCard(
+                    icon: Icons.health_and_safety_outlined,
+                    title: '诊断与日志',
+                    subtitle: '排查问题时看这里',
+                    onTap: () => _push(const DiagnosePage()),
+                  ),
+                  FeatureCard(
+                    icon: Icons.menu_book_outlined,
+                    title: '使用说明',
+                    subtitle: '常用操作与常见情况',
+                    onTap: () => _push(const HelpPage()),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _serviceCard(ServiceManifest m) {
     final phase = ServiceManager.instance.phaseOf(m.id);
     final running = phase == ServicePhase.running;
@@ -362,133 +349,67 @@ class _HarborPageState extends State<HarborPage> {
         ? (_qqWs.isEmpty ? '远程协议端' : '远程协议端 · $_qqWs')
         : (running ? '运行中' : (starting ? '处理中' : '未启动'));
     final port = ServiceManager.instance.portOf(m.id);
-    return _card(
-      child: Row(
-        children: [
-          Icon(
-            Icons.hub_outlined,
-            size: 20,
-            color: running ? WhaleColors.ok : WhaleColors.blue,
-          ),
-          const SizedBox(width: WD.gap12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  m.name,
-                  style: TextStyle(
-                    fontSize: WD.fontBody,
-                    fontWeight: FontWeight.w600,
-                    color: WhaleColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  port > 0 ? '$statusText · $port' : statusText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WD.fontAux,
-                    color: WhaleColors.textGrey,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // 远程协议端没有本地进程可启停，配置入口统一在选项页，这里只报状态
-          if (remote)
-            Text(
-              '在选项 · 功能里配置',
-              style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
-            )
-          else
-            FilledButton.tonal(
-              onPressed: starting ? null : () => _toggle(m, running),
-              child: Text(running ? '停止' : '启动'),
-            ),
-        ],
+    return Material(
+      color: WhaleColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.tile),
+        side: BorderSide(color: WhaleColors.divider),
       ),
-    );
-  }
-
-  /// 功能入口小卡
-  Widget _tile(IconData icon, String title, String subtitle, VoidCallback tap) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: tap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        child: Row(
           children: [
-            Icon(icon, size: 19, color: WhaleColors.blue),
-            const SizedBox(height: 8),
-            Text(title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: WhaleColors.textPrimary)),
-            const SizedBox(height: 2),
-            Text(subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10, color: WhaleColors.textGrey)),
+            Icon(
+              Icons.hub_outlined,
+              size: 20,
+              color: running ? WhaleColors.ok : WhaleColors.blue,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    m.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: WhaleColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    port > 0 ? '$statusText · $port' : statusText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: WhaleColors.textGrey,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // 远程协议端没有本地进程可启停，配置入口统一在选项页，这里只报状态
+            if (remote)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(
+                  '在选项 · 功能里配置',
+                  style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+                ),
+              )
+            else
+              FilledButton.tonal(
+                onPressed: starting ? null : () => _toggle(m, running),
+                child: Text(running ? '停止' : '启动'),
+              ),
           ],
         ),
       ),
     );
   }
-
-  /// 两列功能卡网格：单张占整行、奇数末张占整行
-  Widget _featureGrid(List<Widget> tiles) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        final full = c.maxWidth;
-        final half = (full - 8) / 2;
-        final single = tiles.length == 1;
-        final odd = tiles.length.isOdd;
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (var i = 0; i < tiles.length; i++)
-              AppearOnce(
-                index: i,
-                child: SizedBox(
-                  width: single || (odd && i == tiles.length - 1) ? full : half,
-                  height: 88,
-                  child: Material(
-                    color: WhaleColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    clipBehavior: Clip.antiAlias,
-                    child: Pressable(child: tiles[i]),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _card({required Widget child}) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(WD.gap12),
-      decoration: BoxDecoration(
-        color: WhaleColors.surface,
-        borderRadius: BorderRadius.circular(WD.cardRadius),
-      ),
-      child: child,
-    );
-  }
-
-  Widget _divider() => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 2),
-    child: Divider(height: 1, color: WhaleColors.divider),
-  );
-
 }
