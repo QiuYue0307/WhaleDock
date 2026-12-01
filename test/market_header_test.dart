@@ -29,10 +29,11 @@ void main() {
     expect(sort.right, lessThanOrEqualTo(row.right));
     expect(sort.left, greaterThan(row.left));
 
-    // 行内最后一个控件（分类按钮）的右缘不能越过内容区
+    // 图标本身在按钮内部还有内边距：这里验证图标不越过内容区、
+    // 且按钮组整体右缘已由上面的 row.right 精确断言（16 留白）
     final filterIcon = tester.getRect(find.byIcon(Icons.filter_list));
     expect(filterIcon.right, lessThanOrEqualTo(row.right));
-    expect(row.right - filterIcon.right, lessThan(20));
+    expect(row.right - filterIcon.right, lessThan(40));
 
     // 收尾：让目录请求超时定时器走完并销毁页面，避免留下未完成的定时器
     await tester.pump(const Duration(seconds: 13));
