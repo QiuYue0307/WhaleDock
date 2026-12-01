@@ -71,6 +71,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   /// 斜杠命令补全
   List<Map<String, dynamic>> _slash = [];
 
+  /// 内联语音听写
+  static const MethodChannel _voiceCh = MethodChannel('whaledock/voice');
+  bool _dictating = false;
+  String _dictBase = '';
+  double _dictLevel = 0;
+
   /// 语音识别进行中：按钮换成实心麦克风并禁用
   bool _voiceBusy = false;
 
@@ -100,6 +106,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     EngineStateMachine.instance.addListener(_onEngineState);
+    _voiceCh.setMethodCallHandler(_onVoiceEvent);
     WidgetsBinding.instance.addObserver(this);
     _c.addListener(_onChange);
     _scroll.addListener(_onScroll);
@@ -1403,19 +1410,76 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _voiceInput() async {
-    setState(() => _voiceBusy = true);
-    final text = await VoiceInput.recognize();
+  Future<void> _startDictation() async {
+    if (_dictating) return;
+    if (!await Perm.recordAudioGranted() && !await Perm.requestRecordAudio()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('需要麦克风权限才能语音输入')),
+      );
+      return;
+    }
+    _dictBase = _input.text;
+    setState(() {
+      _dictating = true;
+      _dictLevel = 0;
+    });
+    try {
+      await _voiceCh.invokeMethod<bool>('dictationStart');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _dictating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('语音识别启动失败')),
+      );
+    }
+  }
+
+  Future<void> _stopDictation() async {
+    try {
+      await _voiceCh.invokeMethod<bool>('dictationStop');
+    } catch (_) {}
+    if (mounted) setState(() => _dictating = false);
+  }
+
+  Future<void> _cancelDictation() async {
+    try {
+      await _voiceCh.invokeMethod<bool>('dictationCancel');
+    } catch (_) {}
     if (!mounted) return;
-    setState(() => _voiceBusy = false);
-    if (text == null) return;
-    final before = _input.text;
-    final merged = before.isEmpty ? text : '$before$text';
     _input.value = TextEditingValue(
-      text: merged,
-      selection: TextSelection.collapsed(offset: merged.length),
+      text: _dictBase,
+      selection: TextSelection.collapsed(offset: _dictBase.length),
     );
-    setState(() {});
+    setState(() => _dictating = false);
+  }
+
+  Future<void> _onVoiceEvent(MethodCall call) async {
+    if (call.method != 'dictationEvent') return;
+    final m = (call.arguments as Map?) ?? const {};
+    final type = m['type']?.toString() ?? '';
+    final text = m['text']?.toString() ?? '';
+    final rms = (m['rms'] as num?)?.toDouble() ?? 0;
+    if (!mounted) return;
+    switch (type) {
+      case 'level':
+        setState(() => _dictLevel = rms);
+      case 'partial':
+      case 'final':
+        final merged = _dictBase + text;
+        _input.value = TextEditingValue(
+          text: merged,
+          selection: TextSelection.collapsed(offset: merged.length),
+        );
+        setState(() {
+          if (type == 'final') _dictating = false;
+        });
+      case 'error':
+        setState(() => _dictating = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('没有听清，再试一次')),
+        );
+    }
   }
 
   /// 外接键盘：Enter 发送，Shift+Enter 换行；软键盘行为不变
@@ -1468,6 +1532,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     EngineStateMachine.instance.removeListener(_onEngineState);
+    _voiceCh.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     _c.removeListener(_onChange);
     _c.dispose();
@@ -2478,6 +2543,28 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   ],
                 ),
               ),
+            if (_dictating)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < 5; i++)
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        width: 3,
+                        height: 6 +
+                            18 *
+                                ((_dictLevel + 2).clamp(0.0, 12.0) / 12.0) *
+                                (0.5 + (i == 2 ? 0.5 : (i == 1 || i == 3 ? 0.3 : 0.1))),
+                        decoration: BoxDecoration(
+                          color: WhaleColors.blue,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -2491,12 +2578,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   ),
                 ),
                 IconButton(
-                  tooltip: '语音输入',
-                  onPressed: !_voiceBusy ? _voiceInput : null,
+                  tooltip: _dictating ? '取消听写' : '语音输入',
+                  onPressed: _dictating ? _cancelDictation : _startDictation,
                   icon: Icon(
-                    _voiceBusy ? Icons.mic : Icons.mic_none,
+                    _dictating ? Icons.close : Icons.mic_none,
                     size: 22,
-                    color: _voiceBusy ? WhaleColors.textGrey : WhaleColors.blue,
+                    color: WhaleColors.blue,
                   ),
                 ),
                 Expanded(
@@ -2512,9 +2599,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                         _maybeSlash();
                       },
                       decoration: InputDecoration(
-                        hintText: canSend
-                            ? (_c.sending ? '插话会在下一步生效' : '和鲸鲸说点什么')
-                            : '引擎未就绪',
+                        hintText: _dictating
+                            ? '正在聆听…'
+                            : (canSend
+                                ? (_c.sending ? '插话会在下一步生效' : '和鲸鲸说点什么')
+                                : '引擎未就绪'),
                         isDense: true,
                         filled: true,
                         fillColor: WhaleColors.bg,
@@ -2527,7 +2616,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(width: WD.gap8),
-                IconButton.filled(onPressed: onTap, icon: Icon(icon)),
+                IconButton.filled(
+                  onPressed: _dictating ? _stopDictation : onTap,
+                  icon: Icon(_dictating ? Icons.stop : icon),
+                ),
               ],
             ),
           ],

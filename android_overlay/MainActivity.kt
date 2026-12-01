@@ -35,6 +35,8 @@ class MainActivity : FlutterActivity() {
     // 语音输入：系统识别器回传文字
     private var pendingVoiceResult: MethodChannel.Result? = null
     private var pendingDirResult: MethodChannel.Result? = null
+    private var dictation: android.speech.SpeechRecognizer? = null
+    private var dictationChannel: MethodChannel? = null
     private val dirRequest = 2005
     private var pendingPhotoResult: MethodChannel.Result? = null
     private val photoRequest = 2004
@@ -279,6 +281,67 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun emitDictation(type: String, text: String = "", rms: Double = 0.0) {
+        try {
+            dictationChannel?.invokeMethod(
+                "dictationEvent",
+                mapOf("type" to type, "text" to text, "rms" to rms)
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun startDictation(result: MethodChannel.Result) {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            result.error("permission", "需要麦克风权限", null)
+            return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            result.error("unavailable", "系统没有可用的语音识别服务", null)
+            return
+        }
+        runCatching { dictation?.cancel(); dictation?.destroy() }
+        val r = android.speech.SpeechRecognizer.createSpeechRecognizer(this)
+        dictation = r
+        val intent = android.content.Intent(
+            android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+        ).apply {
+            putExtra(
+                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+            putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        }
+        r.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(params: android.os.Bundle?) = emitDictation("ready")
+            override fun onBeginningOfSpeech() = emitDictation("speaking")
+            override fun onRmsChanged(rmsdB: Float) {
+                emitDictation("level", rms = rmsdB.toDouble())
+            }
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() = emitDictation("end")
+            override fun onError(error: Int) = emitDictation("error", text = error.toString())
+            override fun onResults(results: android.os.Bundle?) {
+                val list = results?.getStringArrayList(
+                    android.speech.SpeechRecognizer.RESULTS_RECOGNITION
+                )
+                emitDictation("final", text = list?.firstOrNull() ?: "")
+            }
+            override fun onPartialResults(partialResults: android.os.Bundle?) {
+                val list = partialResults?.getStringArrayList(
+                    android.speech.SpeechRecognizer.RESULTS_RECOGNITION
+                )
+                emitDictation("partial", text = list?.firstOrNull() ?: "")
+            }
+            override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+        })
+        r.startListening(intent)
+        result.success(true)
+    }
+
     override fun onDestroy() {
         try {
             tts?.stop()
@@ -339,7 +402,19 @@ class MainActivity : FlutterActivity() {
         // 语音输入：交给系统识别器，识别完回传文字；录音权限在点按时才申请
         MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/voice")
             .setMethodCallHandler { call, result ->
-                if (call.method == "recognize") {
+                if (call.method == "dictationStart") {
+                    dictationChannel = MethodChannel(
+                        engine.dartExecutor.binaryMessenger, "whaledock/voice"
+                    )
+                    startDictation(result)
+                } else if (call.method == "dictationStop") {
+                    runCatching { dictation?.stopListening() }
+                    result.success(true)
+                } else if (call.method == "dictationCancel") {
+                    runCatching { dictation?.cancel(); dictation?.destroy() }
+                    dictation = null
+                    result.success(true)
+                } else if (call.method == "recognize") {
                     if (pendingVoiceResult != null) {
                         result.error("busy", "已有一个语音输入在等待结果", null)
                     } else {

@@ -51,7 +51,7 @@ class _AppearOnceState extends State<AppearOnce> {
       child: AnimatedSlide(
         offset: _shown ? Offset.zero : const Offset(0, 0.03),
         duration: d,
-        curve: AppMotion.enter,
+        curve: AppMotion.spring,
         child: widget.child,
       ),
     );

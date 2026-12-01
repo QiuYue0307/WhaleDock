@@ -277,4 +277,26 @@ class Store {
 
   static Future<void> setTtsRate(double v) async =>
       (await _prefs()).setDouble('tts_rate', v.clamp(0.2, 1.0).toDouble());
+
+  /// 会话的本地状态：置顶 / 归档 / 隐藏（引擎没有对应接口）
+  static Future<Set<String>> _sessionIdSet(String key) async {
+    final l = (await _prefs()).getStringList(key) ?? const <String>[];
+    return l.toSet();
+  }
+
+  static Future<void> _setSessionIdSet(String key, Set<String> ids) async =>
+      (await _prefs()).setStringList(key, ids.toList());
+
+  static Future<Set<String>> pinnedSessions() => _sessionIdSet('pinned_sessions');
+  static Future<void> setPinnedSessions(Set<String> ids) =>
+      _setSessionIdSet('pinned_sessions', ids);
+
+  static Future<Set<String>> archivedSessions() =>
+      _sessionIdSet('archived_sessions');
+  static Future<void> setArchivedSessions(Set<String> ids) =>
+      _setSessionIdSet('archived_sessions', ids);
+
+  static Future<Set<String>> hiddenSessions() => _sessionIdSet('hidden_sessions');
+  static Future<void> setHiddenSessions(Set<String> ids) =>
+      _setSessionIdSet('hidden_sessions', ids);
 }

@@ -14,6 +14,7 @@ import '../service/manager.dart';
 import '../store.dart';
 import '../util/overlay_pet.dart';
 import '../util/phone_bridge.dart';
+import '../util/share.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 import '../theme/motion.dart';
@@ -64,6 +65,9 @@ class _HomeShellState extends State<HomeShell> {
 
   /// 会话搜索词（只在本地过滤）
   String _sessionQuery = '';
+  Set<String> _pinned = {};
+  Set<String> _archived = {};
+  Set<String> _hidden = {};
 
   // 宠物：显示开关、大小、安静模式；藏起来后 1 小时内不显示
   bool _petOn = true;
@@ -82,6 +86,7 @@ class _HomeShellState extends State<HomeShell> {
     _tree.addListener(_onTree);
     SessionTitles.instance.addListener(_onTree);
     _loadBalance();
+    _loadSessionFlags();
     _loadPet();
     ServiceManager.instance.tick.addListener(_onServiceTick);
     EngineStateMachine.instance.addListener(_onServiceTick);
@@ -156,6 +161,18 @@ class _HomeShellState extends State<HomeShell> {
         ),
       ),
     );
+  }
+
+  Future<void> _loadSessionFlags() async {
+    final pinned = await Store.pinnedSessions();
+    final archived = await Store.archivedSessions();
+    final hidden = await Store.hiddenSessions();
+    if (!mounted) return;
+    setState(() {
+      _pinned = pinned;
+      _archived = archived;
+      _hidden = hidden;
+    });
   }
 
   Future<void> _loadBalance() async {
@@ -500,6 +517,12 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                     const Spacer(),
                     IconButton(
+                      tooltip: '已归档',
+                      onPressed: _showArchived,
+                      icon: Icon(Icons.archive_outlined,
+                          size: 18, color: WhaleColors.textGrey),
+                    ),
+                    IconButton(
                       tooltip: '刷新会话',
                       onPressed: _tree.refresh,
                       icon: Icon(
@@ -773,15 +796,21 @@ class _HomeShellState extends State<HomeShell> {
     }
     final now = DateTime.now();
     final q = _sessionQuery.toLowerCase();
-    final filtered = q.isEmpty
-        ? _tree.sessions
-        : _tree.sessions
-              .where(
-                (x) =>
-                    x.title.toLowerCase().contains(q) ||
-                    x.id.toLowerCase().contains(q),
-              )
-              .toList();
+    final filtered = _tree.sessions
+        .where((x) => !_hidden.contains(x.id) && !_archived.contains(x.id))
+        .where((x) =>
+            q.isEmpty ||
+            x.title.toLowerCase().contains(q) ||
+            x.id.toLowerCase().contains(q))
+        .toList()
+      ..sort((a, b) {
+        final pa = _pinned.contains(a.id);
+        final pb = _pinned.contains(b.id);
+        if (pa != pb) return pa ? -1 : 1;
+        final x = a.at?.millisecondsSinceEpoch ?? 0;
+        final y = b.at?.millisecondsSinceEpoch ?? 0;
+        return y.compareTo(x);
+      });
     if (filtered.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(WD.pagePadding),
@@ -820,6 +849,7 @@ class _HomeShellState extends State<HomeShell> {
       children.add(
         InkWell(
           onTap: () => _openSession(s.id),
+          onLongPress: () => _sessionActions(s),
           child: Container(
             margin: const EdgeInsets.symmetric(
               horizontal: WD.gap8,
@@ -866,17 +896,172 @@ class _HomeShellState extends State<HomeShell> {
                     _timeLabel(s.at!),
                     style: TextStyle(fontSize: 10, color: WhaleColors.textGrey),
                   ),
+                GestureDetector(
+                  onTap: () => _sessionActions(s),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Icon(Icons.more_vert,
+                        size: 16, color: WhaleColors.textGrey),
+                  ),
+                ),
               ],
             ),
           ),
         ),
       );
     }
-    return ListView(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      children: children,
+    return ListView(children: children);
+  }
+
+  Future<void> _sessionActions(SessionNode s) async {
+    final pinned = _pinned.contains(s.id);
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.push_pin_outlined),
+              title: Text(pinned ? '取消置顶' : '置顶'),
+              onTap: () => Navigator.of(ctx).pop('pin'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.drive_file_rename_outline),
+              title: const Text('重命名'),
+              onTap: () => Navigator.of(ctx).pop('rename'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.call_split),
+              title: const Text('对话分支'),
+              subtitle: const Text('从这段对话复制一个新会话'),
+              onTap: () => Navigator.of(ctx).pop('fork'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.archive_outlined),
+              title: const Text('归档'),
+              onTap: () => Navigator.of(ctx).pop('archive'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.ios_share),
+              title: const Text('导出'),
+              onTap: () => Navigator.of(ctx).pop('export'),
+            ),
+            ListTile(
+              leading: Icon(Icons.delete_outline, color: WhaleColors.danger),
+              title: Text('删除', style: TextStyle(color: WhaleColors.danger)),
+              subtitle: const Text('只从本机列表移除，引擎数据不删'),
+              onTap: () => Navigator.of(ctx).pop('delete'),
+            ),
+          ],
+        ),
+      ),
     );
+    if (act == null || !mounted) return;
+    switch (act) {
+      case 'pin':
+        setState(() {
+          if (_pinned.contains(s.id)) {
+            _pinned.remove(s.id);
+          } else {
+            _pinned.add(s.id);
+          }
+        });
+        await Store.setPinnedSessions(_pinned);
+      case 'rename':
+        final ctrl = TextEditingController(text: s.title);
+        final name = await showDialog<String>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('重命名对话'),
+            content: TextField(controller: ctrl, autofocus: true),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+                child: const Text('保存'),
+              ),
+            ],
+          ),
+        );
+        if (name == null || name.isEmpty) return;
+        await _tree.renameSession(s.id, name);
+      case 'fork':
+        final id = await _tree.forkSession(s.id);
+        if (!mounted) return;
+        if (id.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('分支失败，稍后重试')),
+          );
+          return;
+        }
+        SessionTitles.instance.set(id, '${s.title}(1)');
+        _openSession(id);
+      case 'archive':
+        setState(() => _archived.add(s.id));
+        await Store.setArchivedSessions(_archived);
+      case 'delete':
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('删除对话'),
+            content: const Text('只从本机列表移除，引擎里的数据不会删除。'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('移除'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        setState(() => _hidden.add(s.id));
+        await Store.setHiddenSessions(_hidden);
+      case 'export':
+        final text = await _tree.exportText(s.id, s.title);
+        if (!mounted) return;
+        if (text.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('导出失败，没有取到内容')),
+          );
+          return;
+        }
+        await Share.text(text);
+    }
+  }
+
+  /// 恢复已归档的会话
+  Future<void> _showArchived() async {
+    if (_archived.isEmpty) return;
+    final restore = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final id in _archived)
+              ListTile(
+                leading: const Icon(Icons.archive_outlined),
+                title: Text(SessionTitles.instance.titleOf(id) ?? id),
+                trailing: const Text('恢复'),
+                onTap: () => Navigator.of(ctx).pop(id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (restore == null || !mounted) return;
+    setState(() => _archived.remove(restore));
+    await Store.setArchivedSessions(_archived);
   }
 
   String _timeLabel(DateTime at) {

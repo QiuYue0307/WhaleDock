@@ -33,6 +33,75 @@ class SessionTreeController extends ChangeNotifier {
   DshConnection? _conn;
   bool _disposed = false;
 
+
+  Future<DshConnection?> _ready() async {
+    final url = ServiceManager.instance.urlOf('dsh');
+    if (url.isEmpty) return null;
+    return _conn ??= await DshConnection.open(url);
+  }
+
+  /// 重命名任意会话（引擎接口）
+  Future<bool> renameSession(String id, String title) async {
+    final t = title.trim();
+    if (id.isEmpty || t.isEmpty) return false;
+    final conn = await _ready();
+    if (conn == null) return false;
+    try {
+      await conn.call('session/rename', {
+        'request': {'sessionId': id, 'title': t},
+      });
+      SessionTitles.instance.set(id, t);
+      await refresh();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 对话分支：fork 出新的会话 id，失败返回空串
+  Future<String> forkSession(String id) async {
+    final conn = await _ready();
+    if (conn == null || id.isEmpty) return '';
+    try {
+      final r = await conn.call('session/fork', {
+        'request': {'sessionId': id},
+      });
+      final ref = r['ref'];
+      final newId = r['sessionId']?.toString() ??
+          (ref is Map ? ref['id']?.toString() : null) ??
+          '';
+      if (newId.isNotEmpty) await refresh();
+      return newId;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// 导出会话文本：从投影里拼 Markdown，交给系统分享
+  Future<String> exportText(String id, String title) async {
+    final conn = await _ready();
+    if (conn == null || id.isEmpty) return '';
+    try {
+      final r = await conn.call('session/projections', {
+        'request': {'sessionId': id},
+      });
+      final v = r['values'];
+      final outline = v is Map ? v['turnOutline'] : null;
+      final b = StringBuffer('# $title\n\n');
+      if (outline is List) {
+        for (final t in outline) {
+          if (t is! Map) continue;
+          b.writeln('## 第 ${t['turn']} 轮\n');
+          b.writeln('${t['prompt'] ?? ''}\n');
+          b.writeln('${t['response'] ?? ''}\n');
+        }
+      }
+      return b.toString();
+    } catch (_) {
+      return '';
+    }
+  }
+
   Future<void> refresh() async {
     if (loading) return;
     loading = true;

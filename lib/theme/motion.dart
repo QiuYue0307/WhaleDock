@@ -16,6 +16,9 @@ class AppMotion {
   static const Curve exit = Curves.easeInCubic;
   static const Curve collapse = Curves.easeInOutCubic;
 
+  /// 轻微 overshoot 的弹簧感，用于按压回弹/卡片落位
+  static const Curve spring = Curves.easeOutBack;
+
   /// 系统关闭动画时返回 0；其余情况返回基准时长
   static Duration of(BuildContext? context, Duration base) {
     if (context == null) return base;
