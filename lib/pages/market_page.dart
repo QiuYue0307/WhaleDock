@@ -452,7 +452,7 @@ class _MarketPageState extends State<MarketPage>
           children: [
             Icon(_sort.icon, size: 13, color: WhaleColors.blue),
             const SizedBox(width: 4),
-            Text('排序',
+            Text(_sort.label,
                 style: TextStyle(fontSize: 11, color: WhaleColors.blue)),
           ],
         ),
@@ -480,6 +480,8 @@ class _MarketPageState extends State<MarketPage>
               children: [
                 Icon(Icons.filter_list, size: 14, color: fg),
                 const SizedBox(width: 4),
+                Text('分类', style: TextStyle(fontSize: 11, color: fg)),
+                const SizedBox(width: 2),
                 Transform.rotate(
                   angle: 3.14159 * t,
                   child: Icon(Icons.expand_more, size: 14, color: fg),

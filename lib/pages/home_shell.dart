@@ -8,6 +8,7 @@ import '../chat/session_tree.dart';
 import '../chat/session_titles.dart';
 import '../container/dsh_service.dart';
 import '../container/engine_state.dart';
+import '../container/runtime_env.dart';
 import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
 import '../service/manager.dart';
@@ -435,6 +436,7 @@ class _HomeShellState extends State<HomeShell> {
       EngineStatus.failed => ('引擎异常', WhaleColors.danger),
       _ => ('引擎未启动', WhaleColors.textGrey),
     };
+    final engineLine = '$engineText · DSH ${RuntimeEnv.dshVersion}';
     final portrait = size.height >= size.width;
     final width = portrait
         ? math.min(size.width * 0.82, 360.0)
@@ -529,8 +531,8 @@ class _HomeShellState extends State<HomeShell> {
                     const SizedBox(width: 6),
                     AnimatedSwitcher(
                       duration: AppMotion.of(context, AppMotion.fast),
-                      child: Text(engineText,
-                          key: ValueKey(engineText),
+                      child: Text(engineLine,
+                          key: ValueKey(engineLine),
                           style: TextStyle(
                               fontSize: 10, color: WhaleColors.textGrey)),
                     ),
