@@ -19,6 +19,7 @@ import '../theme/tokens.dart';
 import '../theme/motion.dart';
 import '../widgets/whale_quips.dart';
 import '../widgets/app_background.dart';
+import '../widgets/peak_price_line.dart';
 import '../widgets/motion.dart';
 import '../widgets/wave_card.dart';
 import 'chat_page.dart';
@@ -550,7 +551,7 @@ class _HomeShellState extends State<HomeShell> {
     final show = _poked
         ? '¥0.00'
         : (_balance.isEmpty
-              ? (hasAcct ? '点按查询余额' : '点按配置 API Key')
+              ? '--'
               : (_currency == 'CNY' ? '¥$_balance' : '$_balance $_currency'));
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -616,17 +617,23 @@ class _HomeShellState extends State<HomeShell> {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        _balanceNote.isEmpty
-                            ? (acct == null ? '账户与余额' : acct.name)
-                            : _balanceNote,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: WhaleColors.textGrey,
+                      GestureDetector(
+                        onTap: hasAcct ? _refreshBalance : _openAddAccount,
+                        child: Text(
+                          _balanceNote.isEmpty
+                              ? (acct == null ? '添加账户' : acct.name)
+                              : _balanceNote,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: hasAcct
+                                ? WhaleColors.textGrey
+                                : WhaleColors.blue,
+                          ),
                         ),
                       ),
+                      const PeakPriceLine(),
                     ],
                   ),
                 ),
@@ -661,7 +668,8 @@ class _HomeShellState extends State<HomeShell> {
                     minimumSize: const Size(0, 28),
                   ),
                   onPressed: _openAccounting,
-                  child: const Text('账本', style: TextStyle(fontSize: 11)),
+                  child:
+                      const Text('小鲸鱼账本', style: TextStyle(fontSize: 11)),
                 ),
                 TextButton(
                   style: TextButton.styleFrom(
@@ -670,29 +678,19 @@ class _HomeShellState extends State<HomeShell> {
                     minimumSize: const Size(0, 28),
                   ),
                   onPressed: _openTopUp,
-                  child: const Text('充值', style: TextStyle(fontSize: 11)),
+                  child:
+                      const Text('给鲸鲸买饭', style: TextStyle(fontSize: 11)),
                 ),
-                if (!hasAcct)
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      minimumSize: const Size(0, 28),
-                    ),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ModelsPage(),
-                      ),
-                    ),
-                    child: const Text('填 API Key',
-                        style: TextStyle(fontSize: 11)),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: const Size(0, 28),
                   ),
-                const Spacer(),
-                if (_poked)
-                  Text(
-                    '点余额处恢复',
-                    style: TextStyle(fontSize: 10, color: WhaleColors.textGrey),
-                  ),
+                  onPressed: _editApiKey,
+                  child: const Text('更改 API Key',
+                      style: TextStyle(fontSize: 11)),
+                ),
               ],
             ),
           ],
@@ -976,6 +974,86 @@ class _HomeShellState extends State<HomeShell> {
         ],
       ),
     );
+  }
+
+  /// 添加供应商账户：余额卡未配置时的入口
+  Future<void> _openAddAccount() async {
+    var preset = kProviderPresets.first;
+    final nameCtrl = TextEditingController(text: preset.name);
+    final urlCtrl = TextEditingController(text: preset.baseUrl);
+    final keyCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('添加账户'),
+        content: StatefulBuilder(
+          builder: (ctx, setD) => SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<ProviderPreset>(
+                  value: preset,
+                  items: [
+                    for (final p in kProviderPresets)
+                      DropdownMenuItem(value: p, child: Text(p.name)),
+                  ],
+                  onChanged: (v) {
+                    if (v == null) return;
+                    setD(() {
+                      preset = v;
+                      nameCtrl.text = v.name;
+                      urlCtrl.text = v.baseUrl;
+                    });
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: '名称'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: urlCtrl,
+                  decoration: const InputDecoration(labelText: 'API 地址'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: keyCtrl,
+                  decoration: const InputDecoration(labelText: 'API Key'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final accounts = await AccountStore.load();
+    accounts.add(ProviderAccount(
+      id: 'a${DateTime.now().millisecondsSinceEpoch}',
+      name: nameCtrl.text.trim().isEmpty ? preset.name : nameCtrl.text.trim(),
+      provider: preset.name,
+      baseUrl: urlCtrl.text.trim(),
+      apiKey: keyCtrl.text.trim(),
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    ));
+    await AccountStore.save(accounts);
+    if (!mounted) return;
+    setState(() {
+      _accounts = accounts;
+      _acct = accounts.length - 1;
+    });
+    await _loadBalance();
   }
 
   /// 直接从侧栏修改 API Key，不再跳到模型路由页

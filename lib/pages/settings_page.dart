@@ -747,14 +747,6 @@ class _SettingsPageState extends State<SettingsPage>
           subtitle: '按余额观测的日 / 周 / 累计消费',
           onTap: _openAccounting,
         ),
-        _SimpleRow(
-          icon: Icons.hub_outlined,
-          title: '模型路由',
-          subtitle: '把供应商账户变成 DSH 的路由配置',
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const ModelsPage())),
-        ),
       ],
     );
   }
@@ -964,9 +956,13 @@ class _SettingsPageState extends State<SettingsPage>
       child: ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        const Text(
+        Text(
           '选项',
-          style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w700,
+            color: WhaleColors.textPrimary,
+          ),
         ),
         const SizedBox(height: 16),
         _AccountTabs(
@@ -1085,17 +1081,6 @@ class _SettingsPageState extends State<SettingsPage>
                 await Store.setScreenOrientation(v);
                 await _applyOrientationPublic();
               },
-            ),
-            _SimpleRow(
-              icon: Icons.auto_awesome_outlined,
-              title: '新手引导',
-              subtitle: '重看权限与运行环境搭建说明',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      OnboardingPage(onDone: () => Navigator.of(context).pop()),
-                ),
-              ),
             ),
           ],
         ),
