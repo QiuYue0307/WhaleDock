@@ -122,6 +122,37 @@ class PetOverlayService : Service() {
         } catch (_: Throwable) {
         }
         petView = null
+        petImageView = null
+        petHandler.removeCallbacks(petFrameRunner)
+    }
+
+    private var petImageView: android.widget.ImageView? = null
+    private val petHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val petCache = mutableMapOf<String, android.graphics.Bitmap?>()
+    private val petFrames = listOf(
+        "idle.png", "breath_1.png", "idle.png", "breath_2.png",
+        "idle.png", "blink_1.png", "blink_2.png"
+    )
+    private var petFrame = 0
+
+    private fun petBitmap(name: String): android.graphics.Bitmap? =
+        petCache.getOrPut(name) {
+            try {
+                assets.open("flutter_assets/assets/pet2/$name").use {
+                    android.graphics.BitmapFactory.decodeStream(it)
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+    private val petFrameRunner = object : Runnable {
+        override fun run() {
+            val v = petImageView ?: return
+            petFrame = (petFrame + 1) % petFrames.size
+            petBitmap(petFrames[petFrame])?.let { v.setImageBitmap(it) }
+            petHandler.postDelayed(this, 900)
+        }
     }
 
     private fun showPet() {
@@ -135,17 +166,13 @@ class PetOverlayService : Service() {
         if (petView != null) return
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         windowManager = wm
-        val size = (54 * resources.displayMetrics.density).toInt()
-        val view = TextView(this).apply {
-            text = "🐳"
-            textSize = 26f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#2563EB"))
-            }
+        val size = (128 * resources.displayMetrics.density).toInt()
+        val view = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            petFrame = 0
+            petBitmap("idle.png")?.let { setImageBitmap(it) }
         }
+        petImageView = view
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -210,6 +237,7 @@ class PetOverlayService : Service() {
         }
         try {
             wm.addView(view, lp)
+        petHandler.postDelayed(petFrameRunner, 900)
             petView = view
         } catch (_: Throwable) {
             petView = null

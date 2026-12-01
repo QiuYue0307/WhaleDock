@@ -9,6 +9,7 @@ import '../service/manifest.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
+import '../widgets/motion.dart';
 import '../util/share.dart';
 import '../version.dart';
 import 'about_page.dart';
@@ -555,13 +556,16 @@ class _HarborPageState extends State<HarborPage> {
           runSpacing: 8,
           children: [
             for (var i = 0; i < tiles.length; i++)
-              SizedBox(
-                width: single || (odd && i == tiles.length - 1) ? full : half,
-                child: Material(
-                  color: WhaleColors.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  clipBehavior: Clip.antiAlias,
-                  child: tiles[i],
+              AppearOnce(
+                index: i,
+                child: SizedBox(
+                  width: single || (odd && i == tiles.length - 1) ? full : half,
+                  child: Material(
+                    color: WhaleColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    clipBehavior: Clip.antiAlias,
+                    child: Pressable(child: tiles[i]),
+                  ),
                 ),
               ),
           ],

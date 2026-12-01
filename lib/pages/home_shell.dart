@@ -16,8 +16,10 @@ import '../util/overlay_pet.dart';
 import '../util/phone_bridge.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
+import '../theme/motion.dart';
 import '../widgets/whale_quips.dart';
 import '../widgets/app_background.dart';
+import '../widgets/motion.dart';
 import '../widgets/wave_card.dart';
 import 'chat_page.dart';
 import 'harbor_page.dart';
@@ -525,9 +527,13 @@ class _HomeShellState extends State<HomeShell> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Text(engineText,
-                        style: TextStyle(
-                            fontSize: 10, color: WhaleColors.textGrey)),
+                    AnimatedSwitcher(
+                      duration: AppMotion.of(context, AppMotion.fast),
+                      child: Text(engineText,
+                          key: ValueKey(engineText),
+                          style: TextStyle(
+                              fontSize: 10, color: WhaleColors.textGrey)),
+                    ),
                   ],
                 ),
               ),
@@ -908,7 +914,9 @@ class _HomeShellState extends State<HomeShell> {
   /// 抽屉底部入口：三张小卡片并排，比整行列表省一半高度
   Widget _drawerCards() {
     Widget card(IconData icon, String title, String sub, Color color, VoidCallback tap) {
-      return Material(
+      return Pressable(
+        onTap: tap,
+        child: Material(
         color: WhaleColors.surface,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
@@ -935,6 +943,7 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
         ),
+      ),
       );
     }
     return Padding(

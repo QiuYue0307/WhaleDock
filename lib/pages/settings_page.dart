@@ -32,6 +32,7 @@ import '../widgets/wave_card.dart';
 import '../widgets/whale_quips.dart';
 import '../widgets/whale_icon.dart';
 import '../theme.dart';
+import '../widgets/motion.dart';
 import '../version.dart';
 
 /// 设置页：账户、诊断、备份、日志、存储、终端、关于
@@ -1239,15 +1240,18 @@ class _Section extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   for (var i = 0; i < children.length; i++)
-                    SizedBox(
-                      width: single || (odd && i == children.length - 1)
-                          ? full
-                          : half,
-                      child: Material(
-                        color: WhaleColors.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        clipBehavior: Clip.antiAlias,
-                        child: children[i],
+                    AppearOnce(
+                      index: i,
+                      child: SizedBox(
+                        width: single || (odd && i == children.length - 1)
+                            ? full
+                            : half,
+                        child: Material(
+                          color: WhaleColors.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          clipBehavior: Clip.antiAlias,
+                          child: Pressable(child: children[i]),
+                        ),
                       ),
                     ),
                 ],

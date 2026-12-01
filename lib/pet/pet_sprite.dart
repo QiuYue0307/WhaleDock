@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/motion.dart';
+
 import 'pet_mood.dart';
 import 'pet_pack.dart';
 
@@ -137,7 +139,7 @@ class _PetSpriteState extends State<PetSprite> {
     final asset = anim.assets[_frame.clamp(0, anim.assets.length - 1)];
     final width = widget.height * pack.canvasW / pack.canvasH;
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 160),
+      duration: AppMotion.of(context, AppMotion.fast),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       child: Image.asset(
