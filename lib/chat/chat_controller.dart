@@ -1215,6 +1215,31 @@ class ChatController extends ChangeNotifier {
     _notify();
   }
 
+  /// 回执走 $events/result；事件流过期时重开一次再重试
+  Future<void> _sendEventResult(Map<String, dynamic> args) async {
+    final conn = _conn;
+    if (conn == null) throw StateError('连接已断开');
+    try {
+      await conn.call('\$events/result', args);
+    } catch (e) {
+      final msg = '$e';
+      if (msg.contains('active event stream') ||
+          msg.contains('invocation-unavailable') ||
+          msg.contains('belongs to another Peer')) {
+        AppLog.info('事件回执失败，重开事件流：$msg');
+        await _events?.cancel();
+        _events = conn.stream('\$events', <String, dynamic>{}).listen(
+          _onGlobal,
+          onError: (Object _) {},
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        await conn.call('\$events/result', args);
+        return;
+      }
+      rethrow;
+    }
+  }
+
   /// 回审批：允许一次或拒绝
   Future<void> answerApproval(bool allow) async {
     if (_clientId.isEmpty) {
@@ -1227,7 +1252,7 @@ class ChatController extends ChangeNotifier {
     if (p == null || _conn == null) return;
     try {
       // 网关要求 value 恰好是 {clientId, eventId, outcome}，不能再套一层 args
-      await _conn!.call('\$events/result', {
+      await _sendEventResult({
         'clientId': _clientId,
         'eventId': p.eventId,
         'outcome': {
@@ -1264,7 +1289,7 @@ class ChatController extends ChangeNotifier {
       });
     }
     try {
-      await _conn!.call('\$events/result', {
+      await _sendEventResult({
         'clientId': _clientId,
         'eventId': p.eventId,
         'outcome': {

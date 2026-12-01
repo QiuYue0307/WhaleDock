@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../container/container_runner.dart';
 import '../container/engine_daemon.dart';
@@ -142,6 +143,23 @@ class _DiagnosePageState extends State<DiagnosePage> {
           ),
           // 体检结果会随环境变化：修完配置不必退出重进
           IconButton(
+            tooltip: '复制体检结果',
+            onPressed: _items.isEmpty
+                ? null
+                : () async {
+                    final b = StringBuffer();
+                    for (final it in _items) {
+                      b.writeln('[${it.status}] ${it.label}: ${it.detail}');
+                    }
+                    await Clipboard.setData(ClipboardData(text: b.toString()));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('体检结果已复制')),
+                    );
+                  },
+            icon: const Icon(Icons.copy_all_outlined, size: 20),
+          ),
+          IconButton(
             tooltip: '重新体检',
             onPressed: _loading ? null : _run,
             icon: const Icon(Icons.refresh, size: 20),
@@ -169,6 +187,16 @@ class _DiagnosePageState extends State<DiagnosePage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                Text(
+                  '检查引擎、运行环境与权限，结论是「能不能干活」。'
+                  '有异常时先看这里，再点右上角进日志看原始输出。',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.6,
+                    color: WhaleColors.textGrey,
+                  ),
+                ),
+                const SizedBox(height: 12),
                 if (_items.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),

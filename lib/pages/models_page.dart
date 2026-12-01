@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../chat/chat_controller.dart' show ModelOption;
+import '../chat/chat_parse.dart' show parseModelCatalog;
+import '../chat/dsh_connection.dart';
 import '../design/components/tile_grid.dart';
 import '../design/tokens/radius.dart';
 import '../design/tokens/spacing.dart';
 import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
+import '../service/manager.dart';
 import '../theme.dart';
 
 /// 模型与渠道：供应商账户 → 可用的模型 → 选一个默认模型
@@ -23,6 +27,8 @@ class ModelsPage extends StatefulWidget {
 class _ModelsPageState extends State<ModelsPage> {
   final _accounts = <ProviderAccount>[];
   final _models = <String, List<String>>{};
+  final _engineModels = <ModelOption>[];
+  bool _engineLoading = false;
   final _loading = <String>{};
   String _defaultRoute = '';
   String _defaultModel = '';
@@ -31,6 +37,44 @@ class _ModelsPageState extends State<ModelsPage> {
   void initState() {
     super.initState();
     _load();
+    _loadEngineModels();
+  }
+
+  /// 引擎已经接入了哪些模型：默认模型应直接从这里选，不逼用户再加渠道
+  Future<void> _loadEngineModels() async {
+    final url = ServiceManager.instance.urlOf('dsh');
+    if (url.isEmpty) return;
+    setState(() => _engineLoading = true);
+    DshConnection? conn;
+    try {
+      conn = await DshConnection.open(url);
+      final r = await conn.call('session/modelCatalog', <String, dynamic>{});
+      final parsed = parseModelCatalog(r);
+      if (!mounted) return;
+      setState(() => _engineModels
+        ..clear()
+        ..addAll(parsed));
+    } catch (_) {
+      // 引擎没起或没模型时保持空，不打扰用户
+    } finally {
+      conn?.close();
+      if (mounted) setState(() => _engineLoading = false);
+    }
+  }
+
+  Future<void> _pickEngineDefault(ModelOption m) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('default_route', m.providerName);
+    await prefs.setString('default_provider', m.provider);
+    await prefs.setString('default_model', m.model);
+    if (!mounted) return;
+    setState(() {
+      _defaultModel = m.model;
+      _defaultRoute = m.providerName;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('默认模型：${m.name}（新会话生效）')),
+    );
   }
 
   Future<void> _load() async {
@@ -291,6 +335,39 @@ class _ModelsPageState extends State<ModelsPage> {
               ),
             ),
           ),
+          if (_engineLoading || _engineModels.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const SectionTitle('引擎已接入'),
+            _card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: _engineLoading
+                    ? Row(children: [
+                        const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2)),
+                        const SizedBox(width: 8),
+                        Text('正在读取引擎模型…',
+                            style: TextStyle(
+                                fontSize: 11, color: WhaleColors.textGrey)),
+                      ])
+                    : Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final m in _engineModels)
+                            ChoiceChip(
+                              label: Text(m.name,
+                                  style: const TextStyle(fontSize: 12)),
+                              selected: _defaultModel == m.model,
+                              onSelected: (_) => _pickEngineDefault(m),
+                            ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           const SectionTitle('渠道'),
           if (_accounts.isEmpty)

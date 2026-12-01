@@ -898,7 +898,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
-  /// 模型选择：按供应商分组列出可路由模型，选完可再挑思考档位
+  /// 模型选择：按供应商分组，模型用卡片；选完再挑思考档位
   Future<void> _showModelPicker() async {
     final models = await _c.loadModelCatalog();
     if (!mounted) return;
@@ -915,54 +915,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       builder: (ctx) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(ctx).size.height * 0.7,
+            maxHeight: MediaQuery.of(ctx).size.height * 0.75,
           ),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  WD.pagePadding,
-                  0,
-                  WD.pagePadding,
-                  WD.gap6,
-                ),
-                child: Text(
-                  '选择模型',
-                  style: TextStyle(
-                    fontSize: WD.fontStrong,
-                    fontWeight: FontWeight.w600,
-                    color: WhaleColors.textPrimary,
-                  ),
-                ),
-              ),
-              for (final m in models)
-                ListTile(
-                  title: Text(m.name, style: TextStyle(fontSize: WD.fontBody)),
-                  subtitle: Text(
-                    m.description.isEmpty
-                        ? m.providerName
-                        : '${m.providerName} · ${m.description}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: WD.fontAux,
-                      color: WhaleColors.textGrey,
-                    ),
-                  ),
-                  trailing:
-                      m.provider == _c.currentProvider &&
-                          m.model == _c.currentModel
-                      ? Icon(
-                          Icons.check_circle,
-                          size: 18,
-                          color: WhaleColors.ok,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(ctx).pop(m),
-                ),
-            ],
-          ),
+          child: _modelPicker(ctx, models),
         ),
       ),
     );
@@ -979,6 +934,63 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         content: Text(ok ? '已切换到 ${picked.name}' : '切换模型失败'),
         duration: const Duration(seconds: 2),
       ),
+    );
+  }
+
+  Widget _modelPicker(BuildContext ctx, List<ModelOption> models) {
+    final groups = <String, List<ModelOption>>{};
+    for (final m in models) {
+      groups.putIfAbsent(m.providerName, () => []).add(m);
+    }
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(WD.pagePadding, 0, WD.pagePadding, 12),
+      children: [
+        Text('选择模型', style: TextStyle(fontSize: WD.fontStrong, fontWeight: FontWeight.w600, color: WhaleColors.textPrimary)),
+        const SizedBox(height: 8),
+        for (final entry in groups.entries) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 6),
+            child: Text(entry.key, style: TextStyle(fontSize: WD.fontAux, fontWeight: FontWeight.w600, color: WhaleColors.textGrey)),
+          ),
+          for (final m in entry.value)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: WhaleColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => Navigator.of(ctx).pop(m),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(m.name, style: TextStyle(fontSize: WD.fontBody, fontWeight: FontWeight.w600, color: WhaleColors.textPrimary)),
+                              if (m.description.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(m.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey)),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (m.provider == _c.currentProvider && m.model == _c.currentModel)
+                          Icon(Icons.check_circle, size: 20, color: WhaleColors.ok)
+                        else
+                          Icon(Icons.chevron_right, size: 18, color: WhaleColors.textGrey),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ],
     );
   }
 

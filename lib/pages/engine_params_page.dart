@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../chat/dsh_connection.dart';
+import '../container/engine_state.dart';
 import '../service/manager.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -171,6 +172,30 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
     }
   }
 
+  Future<void> _restartEngine() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('重启引擎'),
+        content: const Text('会中断正在进行的回复；设置与对话不会丢。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('重启')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('正在重启引擎…')),
+    );
+    final done = await EngineStateMachine.instance.restart();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(done ? '引擎已重启' : '重启失败，请查看日志')),
+    );
+    if (done) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -178,6 +203,11 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
       appBar: AppBar(
         title: const Text('引擎参数'),
         actions: [
+          IconButton(
+            tooltip: '重启引擎',
+            onPressed: _restartEngine,
+            icon: const Icon(Icons.restart_alt, size: 20),
+          ),
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
         ],
       ),

@@ -448,18 +448,7 @@ class _StoragePageState extends State<StoragePage> {
               Text(_fmt(c['bytes']),
                   style: TextStyle(
                       fontSize: 12, color: WhaleColors.textGrey)),
-              if (canClean)
-                TextButton(
-                  onPressed: () => _clean(key),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 30),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Text('清理', style: TextStyle(fontSize: 12)),
-                )
-              else
-                const SizedBox(width: 8),
+              const SizedBox(width: 8),
             ],
           ),
           const SizedBox(height: 4),
@@ -472,15 +461,33 @@ class _StoragePageState extends State<StoragePage> {
               color: WhaleColors.blue.withOpacity(0.55),
             ),
           ),
-          if ((c['path'] ?? '').isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(c['path']!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 10, color: WhaleColors.textGrey)),
-            ),
+          Row(
+            children: [
+              if ((c['path'] ?? '').isNotEmpty)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(c['path']!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 10, color: WhaleColors.textGrey)),
+                  ),
+                )
+              else
+                const Spacer(),
+              if (canClean)
+                TextButton(
+                  onPressed: () => _clean(key),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(0, 26),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('清理', style: TextStyle(fontSize: 11)),
+                ),
+            ],
+          ),
         ],
       ),
       ),
