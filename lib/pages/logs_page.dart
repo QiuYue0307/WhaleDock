@@ -16,7 +16,7 @@ const Map<String, String> kLogServices = {
   'qq': 'QQ 协议端',
   'astrbot': 'AstrBot',
   'llama': 'llama.cpp',
-  'system': '系统',
+  'system': '应用与系统',
 };
 
 /// 服务排序：更基层的靠前（引擎 → 部署 → 附加服务 → 系统）

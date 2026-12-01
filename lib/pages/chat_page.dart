@@ -155,7 +155,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       // 引擎刚起时端口/token 可能还没真正可用：给一段短重试窗口，
       // 不把「还没就绪」直接当成交互错误甩给用户
       var attempt = 0;
-      while (!_c.ready && attempt < 20 && mounted) {
+      final retryDeadline = DateTime.now().add(const Duration(seconds: 45));
+      while (!_c.ready &&
+          attempt < 20 &&
+          mounted &&
+          DateTime.now().isBefore(retryDeadline)) {
         attempt++;
         AppLog.info('连接未就绪，第 $attempt 次重试');
         _c.clearError();

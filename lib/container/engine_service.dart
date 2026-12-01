@@ -183,9 +183,12 @@ class EngineService {
     DateTime startedAt,
     Stopwatch stopwatch,
   ) async {
+    // 先对账：标记可能停留在上一次的 running，但进程/端口已经没了
+    await ServiceManager.instance.reconcile();
+    _syncPhase();
     final before = (await RuntimeEnv.instance.marker('dsh_state')).trim();
-    final warm = before == 'running';
-    AppLog.info('引擎服务启动前标记=$before 热启动=$warm');
+    final warm = before == 'running' && phase.value == EnginePhase.running;
+    AppLog.info('引擎服务启动前标记=$before 阶段=${phase.value} 热启动=$warm');
     try {
       await EngineDaemon.start();
     } catch (e) {
@@ -201,7 +204,12 @@ class EngineService {
       try {
         await EngineDaemon.stop();
       } catch (_) {}
-      return const EngineResult(ok: false, error: '引擎在 40 秒内没有就绪，可到日志页查看启动输出');
+      return EngineResult(
+        ok: false,
+        error: warm
+            ? '引擎服务状态与预期不一致，请重试或看日志'
+            : '引擎在 40 秒内没有就绪，可到日志页查看启动输出',
+      );
     }
     await ServiceManager.instance.reconcile();
     _syncPhase();
@@ -228,9 +236,13 @@ class EngineService {
   /// 失败态（failed/missing）直接返回，不必傻等满 40 秒。
   Future<bool> _waitDaemonReady(Duration timeout) async {
     final deadline = DateTime.now().add(timeout);
+    var last = '';
     while (DateTime.now().isBefore(deadline)) {
       final state = (await RuntimeEnv.instance.marker('dsh_state')).trim();
-      AppLog.info('引擎标记=$state');
+      if (state != last) {
+        last = state;
+        AppLog.info('引擎标记=$state');
+      }
       if (state == 'running') return true;
       if (state == 'failed' || state == 'missing') return false;
       await Future<void>.delayed(const Duration(milliseconds: 250));

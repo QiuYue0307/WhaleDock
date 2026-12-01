@@ -43,8 +43,8 @@ CI（GitHub Actions）是唯一受支持的构建环境：
 10. 校验 APK 内资源、targetSdk 与签名证书
 11. 发布到 Releases，标签 `build-<run_number>`
 
-推 `main` 即触发构建。版本号规则：`1.0` 人工定，构建号由 CI 的 run number 推进，
-界面显示为 `1.0.<构建号>`，与 Releases 的 `build-<编号>` 一致。
+推 `main` 即触发构建。版本号规则：主版本号人工定（当前 `0.63`），构建号由 CI 的 run number 推进，
+界面显示为 `0.63.<构建号>`，与 Releases 的 `build-<编号>` 一致。
 
 ## 目录结构
 
