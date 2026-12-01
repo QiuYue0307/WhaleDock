@@ -170,7 +170,12 @@ class _WaveCardState extends State<WaveCard>
                 Positioned(
                   right: 8,
                   bottom: 6,
-                  child: RiceBowl(fill: widget.riceFill, size: 92),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0, end: widget.riceFill),
+                    duration: const Duration(milliseconds: 900),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, v, __) => RiceBowl(fill: v, size: 92),
+                  ),
                 ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 104, 80),

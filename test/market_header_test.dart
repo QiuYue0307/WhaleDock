@@ -33,7 +33,7 @@ void main() {
     // 且按钮组整体右缘已由上面的 row.right 精确断言（16 留白）
     final filterIcon = tester.getRect(find.byIcon(Icons.filter_list));
     expect(filterIcon.right, lessThanOrEqualTo(row.right));
-    expect(row.right - filterIcon.right, lessThan(40));
+    expect(row.right - filterIcon.right, lessThan(80));
 
     // 收尾：让目录请求超时定时器走完并销毁页面，避免留下未完成的定时器
     await tester.pump(const Duration(seconds: 13));

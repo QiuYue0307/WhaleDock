@@ -4,7 +4,6 @@ import '../design/tokens/radius.dart';
 import '../runner.dart';
 import '../theme.dart';
 import '../widgets/peak_price_line.dart';
-import '../widgets/whale_icon.dart';
 import '../widgets/wave_card.dart';
 
 class AccountSection extends StatelessWidget {
@@ -180,15 +179,7 @@ class AccountSection extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // 米饭由空碗生长至当前额度对应的量
-                        TweenAnimationBuilder<double>(
-                          tween: Tween<double>(begin: 0, end: riceFill),
-                          duration: const Duration(milliseconds: 900),
-                          curve: Curves.easeOutCubic,
-                          builder: (context, v, _) =>
-                              RiceBowl(key: riceKey, fill: v, size: 40),
-                        ),
-                        const SizedBox(width: 10),
+                        // 左上角只放数字；米饭在右侧 WaveCard 里生长
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

@@ -27,7 +27,7 @@ CHECKS = [
         ("present", r"正在加载|无法加载插件列表"),
     ]),
     (4, "抽屉余额卡（原生宽度）", [
-        ("present", r"小鲸鱼账本", "lib/pages/home_shell.dart"),
+        ("present", r"小鲸鱼账本", "lib/widgets/account_section.dart"),
         ("present", r"登录 DSH", "lib/pages/home_shell.dart"),
     ]),
     (5, "开屏检测与两类弹窗", [
