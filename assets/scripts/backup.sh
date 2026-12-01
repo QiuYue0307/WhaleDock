@@ -86,9 +86,11 @@ create_backup() {
     return 1
   fi
 
-  local tar_err="$tmp/tar.err"
-  if ( cd "$HOME" && tar -czf "$BK_DIR/$name" --exclude='node_modules' --exclude='.cache' \
-        --exclude='__pycache__' -T "$manifest" ) 2>"$tar_err"; then
+  local tar_err="$tmp/tar.err" tar_rc=0
+  ( cd "$HOME" && tar -czf "$BK_DIR/$name" --exclude='node_modules' --exclude='.cache' \
+        --exclude='__pycache__' -T "$manifest" ) 2>"$tar_err" || tar_rc=$?
+  # tar 退出 1 通常只是「文件在打包时变化」的警告；只要包非空且能列出内容，就算成功
+  if [ "$tar_rc" -le 1 ] && [ -s "$BK_DIR/$name" ] && tar -tzf "$BK_DIR/$name" >/dev/null 2>&1; then
     # 状态文件追加进同一个压缩包（tar -rf 对 .tar.gz 不适用，故先解压再重打包）
     if [ -d "$tmp/.whaledock_backup_state" ] && [ -n "$(ls -A "$tmp/.whaledock_backup_state" 2>/dev/null)" ]; then
       local raw="$tmp/main.tar"
