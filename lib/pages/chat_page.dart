@@ -1648,24 +1648,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   List<Widget> _headerActions() => [
-    if (_c.currentModelLabel.isNotEmpty)
-      TextButton(
-        onPressed: _showModelPicker,
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          minimumSize: const Size(0, 32),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 110),
-          child: Text(
-            _c.currentModelLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.blue),
-          ),
-        ),
-      ),
     PopupMenuButton<String>(
       tooltip: '更多',
       icon: const Icon(Icons.more_horiz),
@@ -1679,9 +1661,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             _exportMenu();
           case 'sessions':
             _showSessions();
+          case 'model':
+            _showModelPicker();
         }
       },
       itemBuilder: (_) => const [
+        PopupMenuItem(value: 'model', child: Text('切换模型')),
         PopupMenuItem(value: 'queue', child: Text('排队消息')),
         PopupMenuItem(value: 'detail', child: Text('对话详情')),
         PopupMenuItem(value: 'export', child: Text('导出对话')),
