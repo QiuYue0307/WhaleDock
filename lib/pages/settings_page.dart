@@ -15,9 +15,11 @@ import 'api_key_help_page.dart';
 import 'accounting_page.dart';
 import 'backup_page.dart';
 import 'diagnose_page.dart';
+import 'engine_params_page.dart';
 import 'logs_page.dart';
 import 'models_page.dart';
 import 'resources_page.dart';
+import 'onboarding_page.dart';
 import 'permission_page.dart';
 import 'speech_settings_page.dart';
 import 'qq_settings_page.dart';
@@ -28,6 +30,8 @@ import '../container/dsh_service.dart';
 import '../container/sensor_hub.dart';
 import '../app/router.dart';
 import '../runner.dart';
+import '../container/engine_state.dart';
+import '../container/runtime_env.dart';
 import '../store.dart';
 import '../util/log_archive.dart';
 import '../theme.dart';
@@ -638,7 +642,6 @@ class _SettingsPageState extends State<SettingsPage>
       );
   }
 
-  /// 工作台设置做成二级页，与其他设置项一致
   /// 主题三选：浅色 / 深色 / 跟随系统（与主流软件的选项一致）
   /// 账户区：只保留可操作的信息，大头像鲸鲸卡不再出现在选项页
   Widget _accountCompact() {
@@ -664,18 +667,45 @@ class _SettingsPageState extends State<SettingsPage>
           onTap: _saveKey,
         ),
         _SimpleRow(
-          icon: Icons.receipt_long_outlined,
-          title: '账本',
-          subtitle: '按余额观测的日 / 周 / 累计消费',
-          onTap: _openAccounting,
-        ),
-        _SimpleRow(
           icon: Icons.add_circle_outline,
           title: '添加模型',
           subtitle: '添加供应商与模型，并指定默认模型',
           onTap: () => AppRoutes.push(context, (_) => const ModelsPage()),
         ),
       ],
+    );
+  }
+
+  /// 重新展开运行环境：先停引擎，清运行时与标记，再进引导页走一遍搭建
+  Future<void> _rebuildRuntime() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('重新展开运行环境'),
+        content: const Text('会停止引擎并清掉运行时目录，然后重新解压、重新部署。\n'
+            '已保存的对话在应用私有目录，不会丢；运行环境需要几分钟重建。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('重新展开'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final nav = Navigator.of(context);
+    await EngineStateMachine.instance.stop();
+    await RuntimeEnv.instance.reset();
+    await Store.setRuntimeBuilt(false);
+    if (!mounted) return;
+    await nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => OnboardingPage(onDone: () => nav.pop()),
+      ),
     );
   }
 
@@ -916,7 +946,6 @@ class _SettingsPageState extends State<SettingsPage>
           ],
         ),
         const SizedBox(height: 16),
-        const SizedBox(height: 16),
         _Section(
           title: '通用',
           children: [
@@ -925,6 +954,16 @@ class _SettingsPageState extends State<SettingsPage>
               title: '代理地址',
               subtitle: _proxy.isEmpty ? '直连（跟随系统 VPN）' : _proxy,
               onTap: _editProxy,
+            ),
+            // 引擎自启动只有这一个入口：不再单独做设置页，参数与开关都在这里
+            _SimpleRow(
+              icon: Icons.tune,
+              title: '引擎参数',
+              subtitle: '自启动与引擎主机设置',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                    builder: (_) => const EngineParamsPage()),
+              ),
             ),
           ],
         ),
@@ -963,6 +1002,12 @@ class _SettingsPageState extends State<SettingsPage>
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const StoragePage()),
               ),
+            ),
+            _SimpleRow(
+              icon: Icons.replay_circle_filled_outlined,
+              title: '重新展开运行环境',
+              subtitle: '环境损坏或更新失败时用，会重新解压运行时',
+              onTap: _rebuildRuntime,
             ),
           ],
         ),

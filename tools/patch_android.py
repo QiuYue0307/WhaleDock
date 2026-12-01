@@ -8,6 +8,7 @@
 2) 关闭 jniLibs 压缩，部分插件的 .so 需要以未压缩形式打包。
 """
 import glob
+import os
 import re
 import sys
 
@@ -180,20 +181,103 @@ def patch_gradle():
 
 
 
-def allow_cleartext():
-    """工作台需要加载 http://127.0.0.1 的 WebUI，targetSdk 28 起默认禁止明文流量（27 同样需要开启），
-    这里给 application 打上 usesCleartextTraffic，并允许本机明文"""
+def configure_network_security():
+    """只对本机引擎放行明文流量。
+
+    旧实现给 application 打 usesCleartextTraffic="true"，等于全局放开明文；
+    这里改成 network_security_config：默认禁止明文，仅 127.0.0.1 / localhost
+    走明文（引擎只监听本机）。与 dsh-go 的做法一致。
+
+    注意：targetSdk 27 时 API 24 以下系统不读这个配置，明文仍按系统默认放行，
+    但应用内并没有外部明文地址，实际风险与旧实现相当且更低。
+    """
+    xml_dir = 'android/app/src/main/res/xml'
+    os.makedirs(xml_dir, exist_ok=True)
+    open(os.path.join(xml_dir, 'network_security_config.xml'), 'w', encoding='utf-8').write(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<!-- 只放行本机引擎的明文流量，其余一律要求 TLS -->\n'
+        '<network-security-config>\n'
+        '    <base-config cleartextTrafficPermitted="false" />\n'
+        '    <domain-config cleartextTrafficPermitted="true">\n'
+        '        <domain includeSubdomains="false">127.0.0.1</domain>\n'
+        '        <domain includeSubdomains="false">localhost</domain>\n'
+        '    </domain-config>\n'
+        '</network-security-config>\n'
+    )
     for path in glob.glob('android/app/src/main/AndroidManifest.xml'):
         src = open(path, encoding='utf-8').read()
-        if 'usesCleartextTraffic' in src:
-            print('cleartext 已允许')
-            return
-        out = src.replace('<application', '<application\n        android:usesCleartextTraffic="true"', 1)
-        if out == src:
-            print('警告：没找到 <application，cleartext 未设置')
-            return
-        open(path, 'w', encoding='utf-8').write(out)
-        print('已允许明文流量（本地 WebUI 需要）')
+        out = src
+        # 去掉旧的全局明文开关
+        out = re.sub(r'\n\s*android:usesCleartextTraffic="true"', '', out)
+        if 'networkSecurityConfig' not in out:
+            out = out.replace(
+                '<application',
+                '<application\n        android:networkSecurityConfig="@xml/network_security_config"',
+                1,
+            )
+        if out != src:
+            open(path, 'w', encoding='utf-8').write(out)
+            print('已改为仅本机明文（network_security_config）')
+        else:
+            print('明文策略无需改动')
+
+
+def disable_backup():
+    """关闭 Android 备份。
+
+    API Key、DSH 凭证都放在 SharedPreferences 与私有目录里，allowBackup 默认 true
+    时会被系统云备份/换机迁移带走。这里 allowBackup=false，并补两份规则：
+    fullBackupContent（API 31 以下）与 dataExtractionRules（API 31+）。
+    targetSdk 27 时 dataExtractionRules 会被旧系统忽略，但新系统仍然生效。
+    """
+    xml_dir = 'android/app/src/main/res/xml'
+    os.makedirs(xml_dir, exist_ok=True)
+    open(os.path.join(xml_dir, 'backup_rules.xml'), 'w', encoding='utf-8').write(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<!-- 凭据与运行环境都在私有目录，一律不进备份 -->\n'
+        '<full-backup-content>\n'
+        '    <exclude domain="sharedpref" path="." />\n'
+        '    <exclude domain="database" path="." />\n'
+        '    <exclude domain="file" path="." />\n'
+        '    <exclude domain="external" path="." />\n'
+        '</full-backup-content>\n'
+    )
+    open(os.path.join(xml_dir, 'data_extraction_rules.xml'), 'w', encoding='utf-8').write(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<!-- API 31+ 的云备份与换机迁移：凭据与运行环境一并排除 -->\n'
+        '<data-extraction-rules>\n'
+        '    <cloud-backup>\n'
+        '        <exclude domain="sharedpref" path="." />\n'
+        '        <exclude domain="database" path="." />\n'
+        '        <exclude domain="file" path="." />\n'
+        '        <exclude domain="external" path="." />\n'
+        '    </cloud-backup>\n'
+        '    <device-transfer>\n'
+        '        <exclude domain="sharedpref" path="." />\n'
+        '        <exclude domain="database" path="." />\n'
+        '        <exclude domain="file" path="." />\n'
+        '        <exclude domain="external" path="." />\n'
+        '    </device-transfer>\n'
+        '</data-extraction-rules>\n'
+    )
+    attrs = [
+        ('allowBackup', 'android:allowBackup="false"'),
+        ('fullBackupContent', 'android:fullBackupContent="@xml/backup_rules"'),
+        ('dataExtractionRules', 'android:dataExtractionRules="@xml/data_extraction_rules"'),
+    ]
+    for path in glob.glob('android/app/src/main/AndroidManifest.xml'):
+        src = open(path, encoding='utf-8').read()
+        # 模板若自带 allowBackup 也强制改成 false
+        out = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', src)
+        for key, attr in attrs:
+            if key in out:
+                continue
+            out = out.replace('<application', '<application\n        ' + attr, 1)
+        if out != src:
+            open(path, 'w', encoding='utf-8').write(out)
+            print('已关闭备份（allowBackup=false + 备份规则）')
+        else:
+            print('备份策略无需改动')
 
 
 def add_signing():
@@ -301,6 +385,7 @@ def add_internet_permission():
             '    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>\n'
             '    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>\n'
             '    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n'
+            '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>\n'
             '    <application',
             1,
         )
@@ -367,13 +452,19 @@ def add_internet_permission():
                 1,
             )
         # 宠物应用外显示：悬浮窗服务
+        # 用 specialUse 而不是 dataSync：宠物是长期悬浮，dataSync 在 Android 14 有 6 小时/日限制；
+        # dataSync 权限保留不动，WorkService 仍在用
         if 'PetOverlayService' not in out:
             out = out.replace(
                 '</application>',
                 '    <service\n'
                 '        android:name=".PetOverlayService"\n'
                 '        android:exported="false"\n'
-                '        android:foregroundServiceType="dataSync" />\n'
+                '        android:foregroundServiceType="specialUse">\n'
+                '        <property\n'
+                '            android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"\n'
+                '            android:value="长期在桌面上显示宠物悬浮层" />\n'
+                '    </service>\n'
                 '</application>',
                 1,
             )
@@ -404,7 +495,8 @@ if __name__ == '__main__':
     add_maven_mirrors()
     patch_lint()
     pin_compile_sdk()
-    allow_cleartext()
+    configure_network_security()
+    disable_backup()
     add_internet_permission()
     add_signing()
     disable_verify_resources()

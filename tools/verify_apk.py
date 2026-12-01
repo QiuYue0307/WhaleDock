@@ -10,7 +10,7 @@ REQUIRED = [
     'assets/flutter_assets/assets/scripts/start.sh',
     'assets/flutter_assets/assets/scripts/status.sh',
     'assets/flutter_assets/assets/icons/whale.svg',
-    'assets/flutter_assets/assets/jing.png',
+    'assets/flutter_assets/assets/whale.png',
     'assets/flutter_assets/assets/fixture_status.json',
 
     'AndroidManifest.xml',

@@ -98,6 +98,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   String _draftSession = '';
   bool _startingEngine = false;
 
+  /// 当前对话连接对应的引擎地址；引擎重启后端口/token 会变，需要重连
+  String _engineUrl = '';
+  bool _reconnecting = false;
+
   bool _foreground = true;
   bool _wasSending = false;
 
@@ -146,6 +150,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       final url = EngineStateMachine.instance.url;
       if (url.isEmpty) return;
       await _c.start(url);
+      if (_c.ready) _engineUrl = url;
       _c.startSubagentPolling();
       final want = widget.initialSessionId;
       if (want.isEmpty && widget.cwd != null && widget.cwd!.isNotEmpty) {
@@ -158,7 +163,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     } catch (_) {
       // 连接失败由控制器展示，这里只保证界面不在「启动中」卡死
     } finally {
-      if (mounted) setState(() => _booting = false);
+      if (mounted) {
+        setState(() => _booting = false);
+        // 收尾对一次状态：启动过程中引擎可能已经换地址，_onEngineState 当时被
+        // _booting 挡掉了，这里补一次检查，避免停在旧连接上
+        _onEngineState();
+      }
     }
   }
 
@@ -186,7 +196,42 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   void _onEngineState() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final machine = EngineStateMachine.instance;
+    // 引擎重启后（端口/token 变化）旧连接已不可用：重新连一次并恢复当前会话。
+    // _booting 期间由 _boot 自己连，_reconnecting 防止事件抖动时重复触发。
+    final url = machine.url;
+    if (!_booting &&
+        !_reconnecting &&
+        machine.status == EngineStatus.ready &&
+        url.isNotEmpty &&
+        url != _engineUrl) {
+      unawaited(_reconnect(url));
+    }
+    setState(() {});
+  }
+
+  /// 引擎地址变化后重连，并回到重启前的会话（标题/草稿/滚动位置都保留）
+  Future<void> _reconnect(String url) async {
+    if (_reconnecting) return;
+    _reconnecting = true;
+    final keep = _c.sessionId;
+    try {
+      await _c.start(url);
+      if (!mounted) return;
+      // 没连上就不记地址：保持旧值，下一次引擎状态变化时再试
+      if (!_c.ready) return;
+      if (keep.isNotEmpty && keep != _c.sessionId) {
+        await _c.openSession(keep);
+      }
+      if (!mounted) return;
+      _engineUrl = url;
+    } catch (_) {
+      // 连不上就保持旧地址，下一次引擎状态变化时再试
+    } finally {
+      _reconnecting = false;
+      if (mounted) setState(() {});
+    }
   }
 
   void _onChange() {
@@ -702,16 +747,28 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final path = await FileService.writeExport(name, zip.build());
     if (!mounted) return;
     if (path.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('导出失败：无法写入文件')));
+      final reason = FileService.lastError;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '导出失败：${reason.isEmpty ? '无法写入文件' : reason}',
+          ),
+        ),
+      );
       return;
     }
-    await FileService.shareFile(path);
+    final shared = await FileService.shareFile(path);
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('已导出：$path')));
+    final reason = FileService.lastError;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          shared
+              ? '已导出：$path'
+              : '已写入 $path，但没能调起分享${reason.isEmpty ? '' : '：$reason'}',
+        ),
+      ),
+    );
   }
 
   /// 导出当前对话为纯文本并调起系统分享  /// 导出当前对话为纯文本并调起系统分享

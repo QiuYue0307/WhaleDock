@@ -235,6 +235,16 @@ class ChatController extends ChangeNotifier {
 
   Future<void> start(String launchUrl) async {
     _setStatus('正在连接引擎');
+    // 引擎重启后是重新 start：先把旧连接/流收掉，避免旧流继续推事件、连接泄漏
+    await _follow?.cancel();
+    _follow = null;
+    await _events?.cancel();
+    _events = null;
+    _conn?.close();
+    _conn = null;
+    // 这是「换引擎/首次连接」，不是断线重连：重试计数从零开始
+    _retry = 0;
+    _retryTimer?.cancel();
     try {
       final conn = await DshConnection.open(launchUrl);
       if (_disposed) {
@@ -288,7 +298,9 @@ class ChatController extends ChangeNotifier {
     planMode = false;
     _retryTimer?.cancel();
     _streamTimer?.cancel();
-    _retry = 0;
+    // 这里不能清 _retry：断线重连走的就是 openSession，清掉会让「最多三次」
+    // 永远到不了，网络持续异常时按 1 秒间隔无限重连。计数在收到快照
+    // （_applySnapshot）即真正连上后清零。
     _notify();
     unawaited(refreshSubagents());
     _follow = conn

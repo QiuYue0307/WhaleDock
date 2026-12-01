@@ -20,6 +20,9 @@ import kotlin.concurrent.thread
  * 引擎归 Service 所有，App 只是客户端：界面被关掉或被系统杀掉时 Service 仍在
  * （START_STICKY），下次打开只做重连，不再付一遍 Node + DSH 冷启动。
  *
+ * 但启动脚本失败 / 引擎异常退出时返回 START_NOT_STICKY 并收掉服务：系统反复拉起
+ * 一个起不来的引擎只会变成重启风暴，失败原因留在通知里，等用户手动重试。
+ *
  * 孤儿处理：所有标记里的 pid 都要过身份校验（cmdline 必须含本应用运行时路径且是 node），
  * 只接管、只清理自己起出来的进程，绝不按进程名误杀别人的 node。停止时先 destroy，
  * 3 秒不退再 destroyForcibly，并清掉 dsh_state/webui_url，避免「显示在跑实际没进程」。
@@ -82,18 +85,33 @@ class DshEngineService : Service() {
     }.getOrDefault("")
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        return when (intent?.action) {
-            ACTION_STOP -> {
-                stopEngine()
-                START_NOT_STICKY
-            }
-            else -> {
-                startForegroundCompat()
-                startEngineIfNeeded()
-                acquireWake()
-                START_STICKY
-            }
+        if (intent?.action == ACTION_STOP) {
+            stopEngine()
+            return START_NOT_STICKY
         }
+        startForegroundCompat()
+        // 用户/App 主动点启动才算一次新尝试，允许重置失败计数；
+        // 系统粘性重启（intent 为 null）时保留计数，连续失败后不再拉起。
+        val userAsked = intent?.action == ACTION_START
+        if (userAsked) marker("dsh_fails", "0")
+        val fails = readMarker("dsh_fails").toIntOrNull() ?: 0
+        if (!userAsked && fails >= 2) {
+            // 引擎侧起不来时系统会反复重启服务（重启风暴）：这里主动放弃，
+            // 把失败写在通知里，等用户自己点「启动引擎」
+            marker("dsh_state", "failed")
+            updateNotification("引擎多次启动失败，请手动重试")
+            return START_NOT_STICKY
+        }
+        val started = startEngineIfNeeded()
+        if (started) acquireWake()
+        // 启动脚本失败/环境缺失时不粘性重启：留一个前台通知说明原因，
+        // 用户点通知里的「停止引擎」或重新点启动即可
+        return if (started) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun bumpFail() {
+        val n = (readMarker("dsh_fails").toIntOrNull() ?: 0) + 1
+        marker("dsh_fails", n.coerceAtMost(99).toString())
     }
 
     private fun startForegroundCompat() {
@@ -107,8 +125,14 @@ class DshEngineService : Service() {
             manager.createNotificationChannel(channel)
         }
         val notification = buildNotification("引擎启动中")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFY_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        // specialUse 类型常量只在 Android 14 才有；低版本传显式类型可能被拒，
+        // 走两参 startForeground（targetSdk 27 不强制校验类型）
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                NOTIFY_ID,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
         } else {
             startForeground(NOTIFY_ID, notification)
         }
@@ -138,7 +162,8 @@ class DshEngineService : Service() {
             .setContentTitle("鲸坞")
             .setContentIntent(openIntent)
             .setContentText(text)
-            .setSmallIcon(applicationInfo.icon)
+            // 专用小图标：自适应应用图标当通知小图标在部分 ROM 上会显示成白块
+            .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
             .addAction(0, "停止引擎", pending)
             .build()
@@ -151,30 +176,33 @@ class DshEngineService : Service() {
         }
     }
 
-    private fun startEngineIfNeeded() {
+    /** 返回 true 表示引擎进程已起来/已接管；false 表示环境缺失或脚本起不来 */
+    private fun startEngineIfNeeded(): Boolean {
         synchronized(this) {
             val existing = process
-            if (existing != null && existing.isAlive) return
+            if (existing != null && existing.isAlive) return true
 
             if (!File(prefix(), "bin/bash").exists()) {
                 marker("dsh_state", "missing")
+                bumpFail()
                 updateNotification("运行环境尚未展开")
-                return
+                return false
             }
 
             // 接管已存在的引擎：pid 活着、且 cmdline 确实指向本应用运行时
             val oldPid = readMarker("dsh.pid").toIntOrNull()
             if (oldPid != null && ownedByThisRuntime(oldPid)) {
                 marker("dsh_state", "running")
+                marker("dsh_fails", "0")
                 updateNotification("引擎运行中（已接管）")
-                return
+                return true
             }
 
             // 标记说跑着但进程已经没了：清干净再起，避免状态说谎
             marker("dsh_state", "starting")
             marker("webui_url", "")
             marker("webui_port", "")
-            spawn()
+            return spawn()
         }
     }
 
@@ -186,7 +214,7 @@ class DshEngineService : Service() {
         }.getOrDefault(false)
     }
 
-    private fun spawn() {
+    private fun spawn(): Boolean {
         val p = prefix().absolutePath
         val h = home().absolutePath
         val filesPath = files().absolutePath
@@ -222,8 +250,9 @@ class DshEngineService : Service() {
                 .start()
         } catch (e: Throwable) {
             marker("dsh_state", "failed")
+            bumpFail()
             updateNotification("引擎启动失败：${e.message ?: ""}")
-            return
+            return false
         }
         process = proc
         // pid 由 start.sh 自己写进 .whaledock/dsh.pid（exec 后 PID 不变），这里不重复写
@@ -249,9 +278,16 @@ class DshEngineService : Service() {
                 marker("dsh_state", "exited")
                 marker("webui_url", "")
                 marker("webui_port", "")
+                bumpFail()
                 updateNotification("引擎已退出（$code）")
+                // 异常退出后不再占着前台服务：START_STICKY 会让系统按照务重启，
+                // 引擎立刻再崩就成重启风暴。这里主动收掉，等用户点「启动引擎」再 spawn。
+                releaseWake()
+                stopForegroundCompat()
+                stopSelf()
             }
         }
+        return true
     }
 
     private fun pump(input: InputStream) {
@@ -280,6 +316,7 @@ class DshEngineService : Service() {
                 marker("webui_port", port)
                 marker("webui_url", "http://127.0.0.1:$port/?token=$token")
                 marker("dsh_state", "running")
+                marker("dsh_fails", "0")
                 updateNotification("引擎运行中 · 端口 $port")
             }
         }
@@ -326,8 +363,9 @@ class DshEngineService : Service() {
                 "whaledock:engine"
             ).apply {
                 setReferenceCounted(false)
-                // 12 小时上限，避免异常情况下一直占着
-                acquire(12 * 60 * 60 * 1000L)
+                // 不设过期时间：引擎要在后台连续工作，12 小时死线会让长任务被系统睡死。
+                // 释放路径在 stopEngine / onDestroy，Service 结束一定会放锁。
+                acquire()
             }
         }
     }
@@ -338,7 +376,8 @@ class DshEngineService : Service() {
     }
 
     override fun onDestroy() {
-        // Service 被系统回收时不主动杀引擎：下次拉起会接管它（START_STICKY）
+        // Service 被系统回收时不主动杀引擎：下次拉起会接管它；
+        // 启动失败/引擎异常退出走 START_NOT_STICKY 并 stopSelf，不会被系统重拉
         releaseWake()
         super.onDestroy()
     }

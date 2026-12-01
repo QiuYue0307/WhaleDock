@@ -64,6 +64,12 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
   String _line = '';
   bool _bubbleVisible = false;
   bool _rua = false;
+  // rua 彩蛋：帧序列直接取 pet2 素材包的 bonus_1..4，时长与 pack.json 一致，
+  // 播完停在最后一帧再收起气泡——不再单独维护一份 GIF 素材
+  static const List<int> _ruaFrameMs = [200, 260, 260, 1000];
+  int _ruaFrame = 0;
+  int _ruaElapsed = 0;
+  Timer? _ruaTimer;
   int _pokeCount = 0;
   DateTime _lastPokeAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _hideTimer;
@@ -132,7 +138,10 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
     PetOverlay.broadcast.value = null;
     if (!mounted) return;
     _hideTimer?.cancel();
+    // 播报优先：彩蛋播到一半也让位给信息
+    _ruaTimer?.cancel();
     setState(() {
+      _rua = false;
       _line = text;
       _bubbleVisible = true;
     });
@@ -145,6 +154,7 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
   void dispose() {
     PetOverlay.broadcast.removeListener(_onBroadcast);
     _hideTimer?.cancel();
+    _ruaTimer?.cancel();
     _breath.dispose();
     _pop.dispose();
     super.dispose();
@@ -166,7 +176,9 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
     if (widget.quiet) return;
     final geometry = _measureBubble();
     _hideTimer?.cancel();
+    _ruaTimer?.cancel();
     setState(() {
+      _rua = false;
       _line = _pickLine();
       _bubbleVisible = true;
       if (geometry != null) {
@@ -179,19 +191,42 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
     });
   }
 
-  /// 连点 4 次：冒 rua.gif 彩蛋
+  /// 连点 4 次：冒一段 bonus 帧序列彩蛋
   void _showRua() {
     _hideTimer?.cancel();
+    _ruaTimer?.cancel();
     final geometry = _measureBubble();
     setState(() {
       _rua = true;
+      _ruaFrame = 0;
+      _ruaElapsed = 0;
       _bubbleVisible = true;
       if (geometry != null) {
         _extendLeft = geometry.extendLeft;
         _room = geometry.room;
       }
     });
-    _hideTimer = Timer(const Duration(milliseconds: 3200), () {
+    // 按 60ms 一拍推进帧号：总时长正好等于四帧时长之和，最后一帧多停一会
+    _ruaTimer = Timer.periodic(const Duration(milliseconds: 60), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      _ruaElapsed += 60;
+      var acc = 0;
+      var frame = _ruaFrameMs.length - 1;
+      for (var i = 0; i < _ruaFrameMs.length; i++) {
+        acc += _ruaFrameMs[i];
+        if (_ruaElapsed < acc) {
+          frame = i;
+          break;
+        }
+      }
+      if (frame != _ruaFrame) setState(() => _ruaFrame = frame);
+    });
+    final total = _ruaFrameMs.fold<int>(0, (a, b) => a + b);
+    _hideTimer = Timer(Duration(milliseconds: total + 800), () {
+      _ruaTimer?.cancel();
       if (mounted) {
         setState(() {
           _bubbleVisible = false;
@@ -218,8 +253,14 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
   void _dismissBubble() {
     _hideTimer?.cancel();
     _hideTimer = null;
+    // 彩蛋中途被外部播报/安静模式打断时，帧序列也要一起停，别留个空转的定时器
+    _ruaTimer?.cancel();
+    _ruaTimer = null;
     if (!_bubbleVisible) return;
-    setState(() => _bubbleVisible = false);
+    setState(() {
+      _bubbleVisible = false;
+      _rua = false;
+    });
   }
 
   /// 按时间给一句问候：一半概率走固定台词，一半走问候
@@ -330,11 +371,20 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
                 child: _rua
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.asset(
-                          'assets/pet/rua.gif',
-                          width: maxWidth,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        // 与 PetSprite 的帧播放一致：每帧一张 Image.asset，
+                        // 用 AnimatedSwitcher 做短交叉淡入，播完停在最后一帧
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 120),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          child: Image.asset(
+                            'assets/pet2/bonus_${_ruaFrame + 1}.png',
+                            key: ValueKey<int>(_ruaFrame),
+                            height: 96,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) =>
+                                const SizedBox.shrink(),
+                          ),
                         ),
                       )
                     : Text(

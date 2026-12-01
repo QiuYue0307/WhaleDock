@@ -6,8 +6,11 @@ import android.content.Intent
 import java.io.File
 
 /**
- * 开机自启：用户开过「打开应用自动启动 DSH」且运行环境已展开时，
- * 开机后直接把引擎常驻服务拉起来，免得第一次打开 App 等一次冷启动。
+ * 开机自启：只在用户明确打开「引擎自启动」时才拉起引擎，默认关。
+ *
+ * 与 dsh-go 对齐：不做引擎的开机自启。开机就拉引擎会带来后台耗电、厂商 ROM
+ * 拦截、Android 12+ 后台启动前台服务的兼容风险，默认交给「打开应用时启动」。
+ * 这里的默认值必须与 Dart 侧 Store.autoStart 保持一致（默认 false）。
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -17,7 +20,7 @@ class BootReceiver : BroadcastReceiver() {
                 "FlutterSharedPreferences",
                 Context.MODE_PRIVATE
             )
-            val autoStart = prefs.getBoolean("flutter.auto_start", true)
+            val autoStart = prefs.getBoolean("flutter.auto_start", false)
             val script = File(context.filesDir, "app-runtime/start.sh")
             if (autoStart && script.exists()) {
                 DshEngineService.start(context)

@@ -24,13 +24,13 @@ import 'workspace_files_page.dart';
 import 'workspaces_page.dart';
 import 'phone_control_page.dart';
 import 'pty_terminal_page.dart';
-import 'qq_settings_page.dart';
 import 'resources_page.dart';
 
-/// 鲸坞页：附加服务的启动卡片 + 其他全部功能
+/// 鲸坞页：附加服务的状态卡片 + 其他全部功能
 ///
 /// 这里不再放 DSH 的启动卡片——引擎已经改成打开应用自动启动，启动按钮是多余的。
-/// 附加服务（llama、AstrBot、QQ 接入）仍然各自一张卡，按需启停。
+/// 附加服务（llama、AstrBot）各自一张卡，按需启停；远程 QQ 只显示连接状态，
+/// 配置入口统一在选项页「功能 › QQ 接入」，一页只留一处可点的入口。
 class HarborPage extends StatefulWidget {
   const HarborPage({super.key});
 
@@ -60,7 +60,7 @@ class _HarborPageState extends State<HarborPage> {
     final visible = <ServiceManifest>[];
     for (final m in ServiceManager.instance.manifests) {
       if (m.id == 'dsh' || !m.showCard) continue;
-      if (await _installed(m)) visible.add(m);
+      if (await _installed(m, ws)) visible.add(m);
     }
     if (!mounted) return;
     setState(() {
@@ -79,16 +79,8 @@ class _HarborPageState extends State<HarborPage> {
     super.dispose();
   }
 
-  Future<void> _toggle(ServiceManifest m, bool running, bool remote) async {
+  Future<void> _toggle(ServiceManifest m, bool running) async {
     if (_busy) return;
-    if (remote) {
-      // 远程协议端没有本地进程，卡片点开去配置/测试
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const QqSettingsPage()));
-      await _loadPrefs();
-      return;
-    }
     setState(() {
       _busy = true;
       _busyText = running ? '正在停止 ${m.name}' : '正在启动 ${m.name}';
@@ -192,10 +184,6 @@ class _HarborPageState extends State<HarborPage> {
                   _serviceCard(m),
                   const SizedBox(height: WD.cardGap),
                 ],
-              if (_qqWs.isNotEmpty) ...[
-                _remoteQqCard(),
-                const SizedBox(height: WD.cardGap),
-              ],
               const SizedBox(height: WD.gap8),
               Text(
                 '全部功能',
@@ -301,12 +289,6 @@ class _HarborPageState extends State<HarborPage> {
                     ),
                     _divider(),
                     _tile(
-                      Icons.subject_outlined,
-                      '引擎日志',
-                      'DSH 启动与运行输出',
-                      () => _push(const LogsPage()),
-                    ),
-                    _tile(
                       Icons.health_and_safety_outlined,
                       '诊断与日志',
                       '排查问题时看这里',
@@ -327,10 +309,10 @@ class _HarborPageState extends State<HarborPage> {
   }
 
   /// 只有装过的服务才出卡片：远程 QQ 看配置，本地服务看清单里的 detect 规则
-  Future<bool> _installed(ServiceManifest m) async {
+  Future<bool> _installed(ServiceManifest m, String qqWs) async {
     if (ServiceManager.instance.phaseOf(m.id) == ServicePhase.running)
       return true;
-    if (m.runtime == 'remote') return _qqWs.isNotEmpty;
+    if (m.runtime == 'remote') return qqWs.isNotEmpty;
     final home = await RuntimeEnv.instance.homePath();
     for (final d in m.detect) {
       final rel = d['path'] ?? '';
@@ -343,7 +325,6 @@ class _HarborPageState extends State<HarborPage> {
     return false;
   }
 
-  /// 引擎卡：DSH 不放附加服务列表里，但状态与启停要一眼可见
   /// 分享配置：只导外观与行为设置，不含钥匙、令牌
   Future<void> _shareConfig() async {
     final alias = await Store.userAlias();
@@ -378,7 +359,7 @@ class _HarborPageState extends State<HarborPage> {
         phase == ServicePhase.starting || phase == ServicePhase.stopping;
     final remote = m.runtime == 'remote';
     final statusText = remote
-        ? '远程（已配置地址）'
+        ? (_qqWs.isEmpty ? '远程协议端' : '远程协议端 · $_qqWs')
         : (running ? '运行中' : (starting ? '处理中' : '未启动'));
     final port = ServiceManager.instance.portOf(m.id);
     return _card(
@@ -405,44 +386,6 @@ class _HarborPageState extends State<HarborPage> {
                 const SizedBox(height: 2),
                 Text(
                   port > 0 ? '$statusText · $port' : statusText,
-                  style: TextStyle(
-                    fontSize: WD.fontAux,
-                    color: WhaleColors.textGrey,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          FilledButton.tonal(
-            onPressed: starting ? null : () => _toggle(m, running, remote),
-            child: Text(remote ? '配置' : (running ? '停止' : '启动')),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _remoteQqCard() {
-    return _card(
-      child: Row(
-        children: [
-          Icon(Icons.forum_outlined, size: 20, color: WhaleColors.blue),
-          const SizedBox(width: WD.gap12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'QQ 接入（远程）',
-                  style: TextStyle(
-                    fontSize: WD.fontBody,
-                    fontWeight: FontWeight.w600,
-                    color: WhaleColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _qqWs,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -453,13 +396,17 @@ class _HarborPageState extends State<HarborPage> {
               ],
             ),
           ),
-          FilledButton.tonal(
-            onPressed: () async {
-              await _push(const QqSettingsPage());
-              await _loadPrefs();
-            },
-            child: const Text('配置'),
-          ),
+          // 远程协议端没有本地进程可启停，配置入口统一在选项页，这里只报状态
+          if (remote)
+            Text(
+              '在选项 · 功能里配置',
+              style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+            )
+          else
+            FilledButton.tonal(
+              onPressed: starting ? null : () => _toggle(m, running),
+              child: Text(running ? '停止' : '启动'),
+            ),
         ],
       ),
     );

@@ -106,13 +106,20 @@ class PetOverlayService : Service() {
         val notification = builder
             .setContentTitle("鲸坞")
             .setContentText("小鲸鲸正在桌面上")
-            .setSmallIcon(applicationInfo.icon)
+            // 专用小图标：自适应应用图标当通知小图标在部分 ROM 上会显示成白块
+            .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentIntent(openIntent)
             .setOngoing(true)
             .addAction(0, "收起", stopIntent)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFY_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        // 宠物是长期悬浮，不是数据同步：用 specialUse（dataSync 在 Android 14 有 6 小时限制）。
+        // specialUse 常量只在 Android 14 才有，低版本走两参 startForeground
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                NOTIFY_ID,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
         } else {
             startForeground(NOTIFY_ID, notification)
         }

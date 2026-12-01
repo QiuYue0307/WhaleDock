@@ -1,7 +1,7 @@
 name: whaledock
 description: 鲸坞 · 把 DSH 和它的伙伴们都收进一个坞里
 publish_to: none
-version: 0.62.212+212
+version: 1.0.0+0
 environment:
   sdk: ">=3.3.0 <4.0.0"
 dependencies:
@@ -26,6 +26,7 @@ flutter:
     # 用目录声明，避免本地干净 clone 因缺少 CI 生成的前缀清单而构建失败
     # （prefix-symlinks.txt / prefix-modes.txt 由 tools/build_prefix.py 产出）
     - assets/
+    - assets/pet/
     - assets/pet2/
     - assets/icons/
     - assets/scripts/

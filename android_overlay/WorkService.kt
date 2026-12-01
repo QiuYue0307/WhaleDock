@@ -26,14 +26,15 @@ class WorkService : Service() {
             Notification.Builder(this, channelId)
                 .setContentTitle(title)
                 .setContentText("完成后会再提示一次")
-                .setSmallIcon(applicationInfo.icon)
+                // 专用小图标：自适应应用图标当通知小图标在部分 ROM 上会显示成白块
+                .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)
                 .build()
         } else {
             Notification.Builder(this)
                 .setContentTitle(title)
                 .setContentText("完成后会再提示一次")
-                .setSmallIcon(applicationInfo.icon)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)
                 .build()
         }

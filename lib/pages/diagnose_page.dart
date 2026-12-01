@@ -5,11 +5,13 @@ import '../container/engine_daemon.dart';
 import '../container/engine_service.dart';
 import '../container/runtime_env.dart';
 import '../theme.dart';
+import 'logs_page.dart';
 
 /// 诊断：执行容器内的 diagnose.sh，只给「能不能干活」的结论
 ///
 /// 这里只保留检查项：端口只报被占用的、空闲端口不再逐条列出；
-/// 日志导出/追踪/清理等按钮都归到「日志」与「存储」页——那里才是它们该在的地方
+/// 日志导出/追踪/清理等按钮都归到「日志」与「存储」页——那里才是它们该在的地方。
+/// 引擎日志不再单独占一个入口，从本页右上角进入「日志」页即可。
 class DiagnosePage extends StatefulWidget {
   const DiagnosePage({super.key});
 
@@ -130,6 +132,14 @@ class _DiagnosePageState extends State<DiagnosePage> {
       appBar: AppBar(
         title: const Text('诊断', style: TextStyle(fontSize: 18)),
         actions: [
+          // 引擎日志的完整入口：诊断页给结论，原始输出在日志页
+          IconButton(
+            tooltip: '引擎日志',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const LogsPage()),
+            ),
+            icon: const Icon(Icons.description_outlined, size: 20),
+          ),
           // 体检结果会随环境变化：修完配置不必退出重进
           IconButton(
             tooltip: '重新体检',

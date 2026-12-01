@@ -110,13 +110,35 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Future<void> _enter() async {
+    await _requestKeyPermissions();
     await Store.setOnboarded(true);
     widget.onDone();
   }
 
   Future<void> _skip() async {
-    await Store.setOnboarded(true);
+    await _requestKeyPermissions();
+    // 运行环境没建好时不写「引导已完成」：App 里没有第二个搭建入口，
+    // 一旦写了就再也回不到引导，下次打开直接进空壳。下次启动会重新进入引导。
+    if (_built) await Store.setOnboarded(true);
     widget.onDone();
+  }
+
+  /// 进入主界面前申请两项关键权限：通知与电池优化豁免。
+  ///
+  /// 通知（Android 13+）不只在设置页里能开：前台服务通知、任务完成提醒都依赖它；
+  /// 电池优化豁免决定引擎在后台会不会被系统杀掉。用户拒绝或系统没有弹框都不
+  /// 阻塞进入（超时也继续），之后在「系统权限」页随时可以补开。
+  Future<void> _requestKeyPermissions() async {
+    try {
+      if (!await Perm.notifyGranted()) {
+        await Perm.requestNotify().timeout(const Duration(seconds: 30));
+      }
+    } catch (_) {}
+    try {
+      if (!await Perm.batteryExempt()) {
+        await Perm.requestBatteryExempt().timeout(const Duration(seconds: 30));
+      }
+    } catch (_) {}
   }
 
   int _step = 0;
@@ -289,8 +311,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       const SizedBox(height: WD.gap8),
                       Text(
                         _ready
-                            ? '可以进入了。进入后引擎会自动启动，也可以在鲸坞页手动启停。'
-                            : '运行环境还没搭好，可返回上一步重试，或先进入后再到鲸坞页搭建。',
+                            ? '可以进入了。进入后引擎会自动启动；引擎没就绪时，可在对话页点「启动引擎」重试。'
+                            : '运行环境还没搭好，可返回上一步重试；现在跳过的话，下次打开应用会重新进入引导。',
                         style: TextStyle(
                           fontSize: WD.fontAux,
                           height: 1.6,
@@ -430,7 +452,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           TextButton(
             onPressed: _busy ? null : _skip,
             child: Text(
-              '跳过，稍后在鲸坞页搭建',
+              _built ? '跳过' : '跳过，下次启动再搭建',
               style: TextStyle(
                 fontSize: WD.fontAux,
                 color: WhaleColors.textGrey,

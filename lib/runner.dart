@@ -57,7 +57,7 @@ class FakeRunner implements Runner {
     return const TaskResult(
       ok: true,
       title: '部署完成',
-      message: 'DSH 引擎已就绪，可在工作台开始对话',
+      message: 'DSH 引擎已就绪，可在对话页开始对话',
       log: '>>> [1/4] Node 就绪\n>>> [2/4] DSH 就绪\n>>> [4/4] 部署完成',
     );
   }

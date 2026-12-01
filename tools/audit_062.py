@@ -57,7 +57,7 @@ CHECKS = [
     ]),
     (12, "版本号自动化", [
         ("present", r"kAppVersion"),
-        ("cmd", "grep -q 'version: 0.62' pubspec.yaml"),
+        ("cmd", "grep -qE '^version: 1\\.0\\.' pubspec.yaml"),
     ]),
     (14, "关于页反馈邮箱", [
         ("present", r"3435716973@qq\.com"),

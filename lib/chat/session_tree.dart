@@ -32,12 +32,19 @@ class SessionTreeController extends ChangeNotifier {
 
   DshConnection? _conn;
   bool _disposed = false;
+  bool _refreshQueued = false;
 
+  /// 当前连接对应的引擎地址。引擎重启后端口/token 都会变，旧连接必须丢掉
+  String _connUrl = '';
 
   Future<DshConnection?> _ready() async {
     final url = ServiceManager.instance.urlOf('dsh');
     if (url.isEmpty) return null;
-    return _conn ??= await DshConnection.open(url);
+    // 地址变了说明引擎重启过：旧 Cookie/连接已无效，重建
+    if (_conn != null && _connUrl != url) resetConnection();
+    final conn = _conn ??= await DshConnection.open(url);
+    _connUrl = url;
+    return conn;
   }
 
   /// 重命名任意会话（引擎接口）
@@ -103,7 +110,12 @@ class SessionTreeController extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
-    if (loading) return;
+    if (loading) {
+      // 引擎重启后连接已换，可能正好撞上一轮还在跑的刷新：排一次队，
+      // 等本轮结束再拉，避免侧栏一直显示旧连接拿到的列表
+      _refreshQueued = true;
+      return;
+    }
     loading = true;
     _notify();
     try {
@@ -113,7 +125,12 @@ class SessionTreeController extends ChangeNotifier {
         sessions.clear();
         return;
       }
-      final conn = _conn ??= await DshConnection.open(url);
+      final conn = await _ready();
+      if (conn == null) {
+        hint = '引擎未运行';
+        sessions.clear();
+        return;
+      }
       final r = await conn.call('session/list', {
         '_request': <String, dynamic>{},
       });
@@ -153,13 +170,18 @@ class SessionTreeController extends ChangeNotifier {
     } finally {
       loading = false;
       _notify();
+      if (_refreshQueued) {
+        _refreshQueued = false;
+        unawaited(refresh());
+      }
     }
   }
 
-  /// 会话可能在别的设备上被删/新建：连接失效时让下次重连
+  /// 引擎重启 / 地址变化后丢掉旧连接，下次调用重建
   void resetConnection() {
     _conn?.close();
     _conn = null;
+    _connUrl = '';
   }
 
   void _notify() {

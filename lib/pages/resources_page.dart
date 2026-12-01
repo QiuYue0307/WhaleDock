@@ -130,7 +130,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
           _link(
             icon: Icons.memory_outlined,
             title: 'llama.cpp',
-            subtitle: '本地模型推理服务，自带聊天界面；装好后在首页启动，工作台直接对话',
+            subtitle: '本地模型推理服务，自带聊天界面；装好后在鲸坞页启动，用自带的网页界面对话',
             onTap: () => _installLlama(context),
           ),
           // 清单里新增的服务自动出现在这里：加服务只改 json，不改代码
@@ -148,7 +148,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
         _card(_link(
           icon: Icons.smart_toy_outlined,
           title: 'AstrBot',
-          subtitle: '聊天机器人框架，安装后在工作台单独开一个页面',
+          subtitle: '聊天机器人框架，安装后在鲸坞页启动并使用它自带的界面',
           onTap: () => _installAstrBot(context),
         )),
         const SizedBox(height: 18),

@@ -98,9 +98,13 @@ class _WorkspaceImageState extends State<WorkspaceImage> {
     if (act == 'save') {
       final path = await FileService.saveImage(bytes, _name);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(path.isEmpty ? '保存失败' : '已保存到相册')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(path.isEmpty
+              ? '保存失败${FileService.lastError.isEmpty ? '' : '：${FileService.lastError}'}'
+              : '已保存到相册'),
+        ),
+      );
     } else {
       final path = await FileService.writeExport(_name, bytes);
       if (!mounted) return;

@@ -93,10 +93,13 @@ jobs:
             || (echo "FAIL: 缺少 INTERNET 权限，应用内所有网络访问都会失败"; exit 1)
           echo "OK: 已包含 INTERNET 权限"
 
-      - name: 校验清单里允许明文（本地 WebUI）
+      - name: 校验清单只对本机放行明文
         run: |
           M=$(find android/app/src/main -name AndroidManifest.xml | head -1)
-          grep -n "usesCleartextTraffic" "$M" || (echo "FAIL: 没允许明文，工作台会白屏"; exit 1)
+          N=android/app/src/main/res/xml/network_security_config.xml
+          grep -q "networkSecurityConfig" "$M" || (echo "FAIL: 清单没引用 networkSecurityConfig"; exit 1)
+          test -f "$N" || (echo "FAIL: 缺少 network_security_config.xml"; exit 1)
+          grep -q "127.0.0.1" "$N" || (echo "FAIL: 本机地址没有放行明文"; exit 1)
 
       - name: 提升 Kotlin 版本（插件需要 1.9+）
         run: |
@@ -229,8 +232,12 @@ jobs:
       - name: 单元测试
         run: flutter test --reporter compact
 
+      # 分析结果要能拦住真错误：只有 error 让构建失败，warning / info 只提示不拦
+      # （此前是 `|| true`，等于这一步从不生效。Flutter 3.24 的 analyze 默认
+      #  fatal-warnings 与 fatal-infos 都是 on，所以两个都要显式关掉，
+      #  否则一条「提示换个写法」的建议就会把整轮构建判红）
       - name: 静态检查
-        run: flutter analyze || true
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
 
       - name: 编译 APK
         run: flutter build apk --release --no-tree-shake-icons

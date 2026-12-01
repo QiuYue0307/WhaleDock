@@ -8,7 +8,7 @@
 #   - 二进制来自 Termux 官方仓库（aarch64/bionic 编的，应用目录可直接执行），
 #     安装时解析 Packages 索引，连同依赖一起解包进前缀
 #   - 模型是 GGUF，放 $HOME/ai/models；下载走 hf-mirror（可用 LLAMA_MODEL_URL 覆盖）
-#   - 启动 llama-server：自带 WebUI + OpenAI 兼容 API，工作台直接打开它聊天
+#   - 启动 llama-server：自带 WebUI + OpenAI 兼容 API，端口显示在鲸坞页的服务卡上
 #   - 环境变量 HTTP(S)_PROXY 由应用注入（设置里的「代理地址」）
 # ============================================================
 set -u
@@ -154,7 +154,7 @@ echo "PROGRESS 95"
   say "模型就绪：$model"
   echo installed > "$STATE"
 echo "PROGRESS 100"
-  say "安装完成：可在首页启动 llama.cpp，工作台会打开它的聊天界面"
+  say "安装完成：可在鲸坞页启动 llama.cpp，WebUI 端口显示在服务卡上"
 }
 
 start_impl() {

@@ -46,7 +46,7 @@ extension ChatErrorCopy on ChatErrorKind {
   String get hint => switch (this) {
     ChatErrorKind.network => '检查网络或引擎状态，稍后重试',
     ChatErrorKind.auth => '到设置里检查 API Key',
-    ChatErrorKind.engine => '到鲸坞页启动引擎',
+    ChatErrorKind.engine => '在对话页点「启动引擎」，或稍候自动重连',
     ChatErrorKind.protocol => '引擎版本可能与本应用不匹配',
     ChatErrorKind.unknown => '可到日志页查看详细输出',
   };

@@ -8,11 +8,12 @@ import '../util/perm.dart';
 /// 权限申请组件（引导页与设置页共用同一套流程）
 ///
 /// 统一规则：
-/// 1. 有系统申请框的（通知、悬浮窗、电池豁免）点按直接弹系统框
-/// 2. 系统不提供弹框的（应用详情）才跳转到设置页
+/// 1. 有系统申请框的（通知、悬浮窗、电池豁免、麦克风）点按直接弹系统框
+/// 2. 系统不提供弹框的（应用详情、无障碍、文件访问）才跳转到设置页
 /// 3. 申请返回后自动复检，已允许的项显示绿色勾
-/// 4. 只申请已经用到的权限：应用外显示等功能上线后再加悬浮窗申请
-/// 5. 不在启动时自动弹任何权限框，必须由用户点按触发
+/// 4. 组件本身不主动弹任何权限框：只有用户点按某一项才申请；
+///    首启引导在「进入主界面前」另行申请通知与电池豁免（见 onboarding_page）
+/// 5. 每一项都展示当前状态，权限页不再只覆盖通知/电池/悬浮窗
 class PermissionSection extends StatefulWidget {
   /// 是否自带卡片背景；嵌在别处的卡片里时传 false
   final bool card;
@@ -30,6 +31,8 @@ class PermissionSectionState extends State<PermissionSection>
   bool _loaded = false;
   bool _notifyReply = true;
   bool _overlay = false;
+  bool _record = false;
+  bool _accessibility = false;
 
   @override
   void initState() {
@@ -53,10 +56,16 @@ class PermissionSectionState extends State<PermissionSection>
   Future<void> refresh() async {
     final notify = await Perm.notifyGranted();
     final battery = await Perm.batteryExempt();
+    final overlay = await Perm.overlayGranted();
+    final record = await Perm.recordAudioGranted();
+    final accessibility = await Perm.accessibilityReady();
     if (!mounted) return;
     setState(() {
       _notify = notify;
       _battery = battery;
+      _overlay = overlay;
+      _record = record;
+      _accessibility = accessibility;
       _loaded = true;
     });
   }
@@ -105,6 +114,52 @@ class PermissionSectionState extends State<PermissionSection>
           await refresh();
         },
         onManage: Perm.requestOverlay,
+      ),
+      _divider(),
+      _row(
+        icon: Icons.mic_none,
+        title: '麦克风',
+        granted: _record,
+        grantedText: '已允许：语音输入与听写可用',
+        pendingText: '点按后弹出系统麦克风授权框',
+        onAsk: () async {
+          await Perm.requestRecordAudio();
+          await refresh();
+        },
+        onManage: Perm.openAppSettings,
+      ),
+      _divider(),
+      _row(
+        icon: Icons.accessible_forward,
+        title: '无障碍 / 手机操控',
+        granted: _accessibility,
+        grantedText: '已开启：引擎可以读屏、点按与滑动',
+        pendingText: '点按后打开系统无障碍设置，找到鲸坞并开启',
+        onAsk: () async {
+          await Perm.openAccessibilitySettings();
+          await refresh();
+        },
+        onManage: Perm.openAccessibilitySettings,
+      ),
+      _divider(),
+      ListTile(
+        dense: true,
+        leading: Icon(
+          Icons.folder_open_outlined,
+          size: 20,
+          color: WhaleColors.blue,
+        ),
+        title: Text('文件访问', style: TextStyle(fontSize: WD.fontBody)),
+        subtitle: Text(
+          '保存图片到相册、导出与分享不需要存储权限；点按可查看本应用存储占用',
+          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+        ),
+        trailing: Icon(
+          Icons.chevron_right,
+          size: 18,
+          color: WhaleColors.textGrey,
+        ),
+        onTap: Perm.openStorageSettings,
       ),
       _divider(),
       SwitchListTile(

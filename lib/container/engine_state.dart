@@ -32,6 +32,10 @@ class EngineStateMachine extends ChangeNotifier {
   int _attempts = 0;
   Future<bool>? _inflight;
 
+  /// 上一次对外广播的引擎地址：重启后端口/token 会变，即使状态还是 ready
+  /// 也要通知监听者（会话树、对话页据此重建连接）
+  String _lastUrl = '';
+
   EngineStatus get status => _status;
   String get message => _message;
   EngineFailure? get failure => _failure;
@@ -58,8 +62,10 @@ class EngineStateMachine extends ChangeNotifier {
     }
     switch (EngineService.instance.phase.value) {
       case EnginePhase.running:
-        if (EngineService.instance.url.isNotEmpty) {
-          if (_status != EngineStatus.ready) {
+        final url = EngineService.instance.url;
+        if (url.isNotEmpty) {
+          if (_status != EngineStatus.ready || _lastUrl != url) {
+            _lastUrl = url;
             _set(EngineStatus.ready, '引擎已就绪');
           }
         }
@@ -94,6 +100,7 @@ class EngineStateMachine extends ChangeNotifier {
     try {
       final r = await EngineService.instance.start();
       if (r.ok && EngineService.instance.url.isNotEmpty) {
+        _lastUrl = EngineService.instance.url;
         _set(EngineStatus.ready, '引擎已就绪');
         return true;
       }

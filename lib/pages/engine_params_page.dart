@@ -30,7 +30,7 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
   bool _loading = true;
   String _error = '';
   bool _saving = false;
-  bool _autoStart = true;
+  bool _autoStart = false;
 
   static const _show = {
     'subagent',
@@ -61,10 +61,11 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
 
   Future<void> _load() async {
     try {
+      // 自启动是本地设置，不依赖引擎：引擎没跑时也要显示真实状态
+      _autoStart = await Store.autoStart();
       await _openConn();
       final conn = _conn;
       if (conn == null) return;
-      _autoStart = await Store.autoStart();
       final r = await conn.call('settings/describe', const {});
       final ns = (r['namespaces'] as List?) ?? const [];
       final out = <_Ns>[];
@@ -196,6 +197,22 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
     );
   }
 
+  Widget _autoStartTile() {
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('引擎自启动'),
+      subtitle: Text(
+        '打开应用时自动启动引擎（默认关）',
+        style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+      ),
+      value: _autoStart,
+      onChanged: (v) async {
+        setState(() => _autoStart = v);
+        await Store.setAutoStart(v);
+      },
+    );
+  }
+
   Widget _body() {
     if (_loading) {
       return const Center(
@@ -207,12 +224,28 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
       );
     }
     if (_error.isNotEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(WD.pagePadding),
-        child: Text(
-          '读取失败：$_error',
-          style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+      // 引擎没跑时也要能看到并修改自启动，否则这个开关等于没有入口
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(
+          WD.pagePadding,
+          WD.gap8,
+          WD.pagePadding,
+          WD.gap24,
         ),
+        children: [
+          _autoStartTile(),
+          Divider(height: 1, color: WhaleColors.divider),
+          Padding(
+            padding: const EdgeInsets.only(top: WD.gap12),
+            child: Text(
+              '主机参数读取失败：$_error',
+              style: TextStyle(
+                fontSize: WD.fontAux,
+                color: WhaleColors.textGrey,
+              ),
+            ),
+          ),
+        ],
       );
     }
     if (_items.isEmpty) {
@@ -235,18 +268,7 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
           Divider(height: 1, color: WhaleColors.divider),
       itemBuilder: (_, i) {
         if (i == 0) {
-          return SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('引擎自启动'),
-            subtitle: Text('打开应用时自动启动引擎',
-                style: TextStyle(
-                    fontSize: WD.fontAux, color: WhaleColors.textGrey)),
-            value: _autoStart,
-            onChanged: (v) async {
-              setState(() => _autoStart = v);
-              await Store.setAutoStart(v);
-            },
-          );
+          return _autoStartTile();
         }
         final ns = _items[i - 1];
         final leaves = _leaves(ns.value);

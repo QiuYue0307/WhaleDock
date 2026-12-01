@@ -68,6 +68,9 @@ class _HomeShellState extends State<HomeShell> {
 
   DateTime _lastBack = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// 当前会话树连接对应的引擎地址：引擎重启后端口/token 变化，连接要重建
+  String _engineUrl = '';
+
   @override
   void initState() {
     super.initState();
@@ -86,7 +89,19 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _onServiceTick() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // 引擎就绪且地址变了（重启/崩溃后重拉）：侧栏的会话树还在用旧连接，
+    // 会话列表、重命名、分支、归档会一起失败，必须重建连接
+    final machine = EngineStateMachine.instance;
+    final url = machine.url;
+    if (machine.status == EngineStatus.ready &&
+        url.isNotEmpty &&
+        url != _engineUrl) {
+      _engineUrl = url;
+      _tree.resetConnection();
+      unawaited(_tree.refresh());
+    }
+    setState(() {});
   }
 
   Future<void> _loadSessionFlags() async {
@@ -807,7 +822,11 @@ class _HomeShellState extends State<HomeShell> {
           ),
         );
         if (name == null || name.isEmpty) return;
-        await _tree.renameSession(s.id, name);
+        final renamed = await _tree.renameSession(s.id, name);
+        if (!mounted || renamed) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('重命名失败，请稍后重试')),
+        );
       case 'fork':
         final id = await _tree.forkSession(s.id);
         if (!mounted) return;
@@ -993,12 +1012,41 @@ class _HomeShellState extends State<HomeShell> {
     );
     if (value == null || !mounted) return;
     await Store.setApiKey(value);
+    if (value.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..removeCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('已清除 API Key')));
+      return;
+    }
+    // 保存后立刻推给运行环境：以前抽屉入口只写 SharedPreferences，引擎还在用
+    // 旧 Key，表现为余额能查、对话报 no API key，直到重启/重装才恢复
+    final pushed = await RealRunner.pushApiKey();
     if (!mounted) return;
+    final running = EngineStateMachine.instance.isReady;
+    final text = pushed.ok
+        ? (running
+              ? 'API Key 已写入运行环境，正在运行的引擎需重启后生效'
+              : 'API Key 已写入运行环境')
+        : 'API Key 已保存，但写入运行环境失败：${_shortReason(pushed.output)}';
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text(value.isEmpty ? '已清除 API Key' : 'API Key 已保存')),
+        SnackBar(
+          content: Text(text),
+          duration: Duration(seconds: pushed.ok ? 3 : 5),
+        ),
       );
+  }
+
+  /// 把命令输出压成一句能塞进提示的原因
+  String _shortReason(String raw) {
+    for (final line in raw.split('\n')) {
+      final t = line.trim();
+      if (t.isEmpty) continue;
+      return t.length > 60 ? '${t.substring(0, 60)}…' : t;
+    }
+    return '原因未知，可到日志页查看';
   }
 
 

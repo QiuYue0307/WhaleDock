@@ -44,6 +44,11 @@ class MainActivity : FlutterActivity() {
     private val voiceRequest = 2002
     private val recordRequest = 1002
 
+    // 保存图片：Android 9 及以下没有 RELATIVE_PATH，写公共相册要先拿写存储权限
+    private var pendingSaveResult: MethodChannel.Result? = null
+    private var pendingSaveImage: Pair<String, ByteArray>? = null
+    private val saveImageRequest = 1004
+
     // 语音朗读：系统 TTS 引擎（懒创建，第一次朗读时才初始化）
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -381,6 +386,47 @@ class MainActivity : FlutterActivity() {
                     }
                 } else {
                     result.notImplemented()
+                }
+            }
+
+        // 文件通道：保存图片到相册、写导出包、分享文件
+        //
+        // 之前这个通道在原生侧完全没注册，Dart 侧 saveImage/writeExport/shareFile
+        // 全部 MissingPluginException，又被 catch 吞掉，界面只表现为「保存失败」。
+        // 失败一律回 result.error 带原因，Dart 侧记录并以提示展示，不再静默。
+        MethodChannel(engine.dartExecutor.binaryMessenger, "whaledock/files")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "externalDir" -> result.success(externalDirPath())
+                    "writeExport" -> {
+                        val name = safeFileName(call.argument<String>("name") ?: "")
+                        val bytes = decodeBase64(call.argument<String>("base64") ?: "")
+                        if (name.isEmpty()) {
+                            result.error("writeExport", "导出文件名为空", null)
+                        } else if (bytes == null) {
+                            result.error("writeExport", "导出内容不是有效的 base64", null)
+                        } else {
+                            writeExportAsync(name, bytes, result)
+                        }
+                    }
+                    "saveImage" -> {
+                        val name = safeFileName(call.argument<String>("name") ?: "")
+                        val bytes = decodeBase64(call.argument<String>("base64") ?: "")
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.error("saveImage", "图片内容为空或不是有效的 base64", null)
+                        } else {
+                            saveImageToGallery(name, bytes, result)
+                        }
+                    }
+                    "shareFile" -> {
+                        // 分享面板由系统决定，startActivity 回话只代表面板已调起
+                        shareFile(
+                            call.argument<String>("path") ?: "",
+                            call.argument<String>("mime") ?: "application/octet-stream",
+                            result
+                        )
+                    }
+                    else -> result.notImplemented()
                 }
             }
 
@@ -759,6 +805,29 @@ class MainActivity : FlutterActivity() {
                             result.error("openAccessibilitySettings", e.message, null)
                         }
                     }
+                    "openStorageSettings" -> {
+                        // 文件访问：应用自己的产出写在外部私有目录，相册走 MediaStore，
+                        // 不需要存储权限。这里打开应用详情页（带存储占用），打不开再退系统存储设置
+                        try {
+                            startActivityWithPackage()
+                            result.success(null)
+                        } catch (e: Throwable) {
+                            try {
+                                startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+                                    )
+                                )
+                                result.success(null)
+                            } catch (e2: Throwable) {
+                                result.error(
+                                    "openStorageSettings",
+                                    e2.message ?: e2.toString(),
+                                    null
+                                )
+                            }
+                        }
+                    }
                     "phoneScreen" -> {
                         val svc = com.whaledock.PhoneControlService.instance
                         result.success(svc?.describeScreen() ?: "无障碍服务未开启")
@@ -805,13 +874,24 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "engineStart" -> {
-                        // 引擎归前台 Service（独立进程）所有；App 只负责叫它起来
-                        com.whaledock.DshEngineService.start(this)
-                        result.success(null)
+                        // 引擎归前台 Service（独立进程）所有；App 只负责叫它起来。
+                        // Android 12+ 在后台起前台服务会被拒，失败时把原因回给 Dart，
+                        // 否则界面只会看到 40 秒超时
+                        try {
+                            com.whaledock.DshEngineService.start(this)
+                            result.success(null)
+                        } catch (e: Throwable) {
+                            android.util.Log.w("whaledock", "启动引擎服务失败", e)
+                            result.error("engineStart", e.message ?: e.toString(), null)
+                        }
                     }
                     "engineStop" -> {
-                        com.whaledock.DshEngineService.stop(this)
-                        result.success(null)
+                        try {
+                            com.whaledock.DshEngineService.stop(this)
+                            result.success(null)
+                        } catch (e: Throwable) {
+                            result.error("engineStop", e.message ?: e.toString(), null)
+                        }
                     }
                     "startWork" -> {
                         val title = call.argument<String>("title") ?: "鲸坞正在工作"
@@ -949,6 +1029,193 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    // ---- 文件通道 ----
+    //
+    // 三个入口都返回结果或带原因的错误，不做静默失败：
+    // - saveImage：Android 10+ 走 MediaStore 的 RELATIVE_PATH 写 Pictures/WhaleDock，
+    //   10 以下写公共相册目录并申请写存储权限
+    // - writeExport：写应用外部目录 exports/，分享时由 FileProvider 授权
+    // - shareFile：FileProvider + ACTION_SEND，不需要任何存储权限
+
+    private fun externalDirPath(): String =
+        getExternalFilesDir(null)?.absolutePath ?: filesDir.absolutePath
+
+    /// 只留文件名，去掉路径与非法字符：导出名由 Dart 生成，但调用方可能传任意串
+    private fun safeFileName(raw: String): String {
+        val base = raw.substringAfterLast('/').substringAfterLast('\\').trim()
+        val cleaned = base.replace(Regex("[\\\\/:*?\"<>|\\u0000]"), "_")
+        return cleaned.take(120)
+    }
+
+    private fun decodeBase64(raw: String): ByteArray? {
+        if (raw.isEmpty()) return null
+        return try {
+            android.util.Base64.decode(raw, android.util.Base64.DEFAULT)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun mimeOf(name: String): String = when {
+        name.endsWith(".png", true) -> "image/png"
+        name.endsWith(".jpg", true) || name.endsWith(".jpeg", true) -> "image/jpeg"
+        name.endsWith(".webp", true) -> "image/webp"
+        name.endsWith(".gif", true) -> "image/gif"
+        name.endsWith(".zip", true) -> "application/zip"
+        else -> "application/octet-stream"
+    }
+
+    /// 文件名缺后缀时补一个，MediaStore 与分享面板都靠它判断类型
+    private fun namedFile(name: String): String {
+        if (name.isEmpty()) return "whaledock-${System.currentTimeMillis()}.png"
+        return if (name.contains('.')) name else "$name.png"
+    }
+
+    private fun writeExportAsync(
+        name: String,
+        bytes: ByteArray,
+        result: MethodChannel.Result,
+    ) {
+        // 导出包可能有几 MB，落盘放到工作线程，避免卡住主线程
+        Thread {
+            try {
+                val root = File(getExternalFilesDir(null) ?: filesDir, "exports")
+                if (!root.isDirectory && !root.mkdirs()) {
+                    throw java.io.IOException("无法创建导出目录 ${root.absolutePath}")
+                }
+                val out = File(root, name)
+                out.outputStream().use { stream ->
+                    stream.write(bytes)
+                    stream.flush()
+                }
+                main.post { result.success(out.absolutePath) }
+            } catch (e: Throwable) {
+                main.post { result.error("writeExport", e.message ?: e.toString(), null) }
+            }
+        }.start()
+    }
+
+    private fun saveImageToGallery(
+        name: String,
+        bytes: ByteArray,
+        result: MethodChannel.Result,
+    ) {
+        val fileName = namedFile(name)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try {
+                result.success(insertImageViaMediaStore(fileName, bytes))
+            } catch (e: Throwable) {
+                result.error("saveImage", e.message ?: e.toString(), null)
+            }
+            return
+        }
+        // Android 9 及以下：公共相册没有 RELATIVE_PATH，只能直写外部存储，需要权限
+        val granted = checkSelfPermission(
+            android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            if (pendingSaveResult != null) {
+                result.error("saveImage", "已有一个保存请求在等待权限", null)
+                return
+            }
+            pendingSaveResult = result
+            pendingSaveImage = fileName to bytes
+            requestPermissions(
+                arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                saveImageRequest
+            )
+            return
+        }
+        try {
+            result.success(saveImageToPublicPictures(fileName, bytes))
+        } catch (e: Throwable) {
+            result.error("saveImage", e.message ?: e.toString(), null)
+        }
+    }
+
+    private fun insertImageViaMediaStore(fileName: String, bytes: ByteArray): String {
+        val resolver = contentResolver
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mimeOf(fileName))
+            put(
+                android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                android.os.Environment.DIRECTORY_PICTURES + "/WhaleDock"
+            )
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(
+            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            values
+        ) ?: throw java.io.IOException("系统相册拒绝创建文件")
+        try {
+            resolver.openOutputStream(uri)?.use { stream ->
+                stream.write(bytes)
+                stream.flush()
+            } ?: throw java.io.IOException("无法打开相册文件流")
+            values.clear()
+            val done = android.content.ContentValues()
+            done.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, done, null, null)
+            return uri.toString()
+        } catch (e: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
+    }
+
+    private fun saveImageToPublicPictures(fileName: String, bytes: ByteArray): String {
+        @Suppress("DEPRECATION")
+        val pictures = android.os.Environment.getExternalStoragePublicDirectory(
+            android.os.Environment.DIRECTORY_PICTURES
+        )
+        val root = File(pictures, "WhaleDock")
+        if (!root.isDirectory && !root.mkdirs()) {
+            throw java.io.IOException("无法创建相册目录 ${root.absolutePath}")
+        }
+        val out = File(root, fileName)
+        out.outputStream().use { stream ->
+            stream.write(bytes)
+            stream.flush()
+        }
+        // 通知媒体库扫描，否则相册里要等重启才看得到
+        android.media.MediaScannerConnection.scanFile(
+            this,
+            arrayOf(out.absolutePath),
+            arrayOf(mimeOf(fileName)),
+            null
+        )
+        return out.absolutePath
+    }
+
+    private fun shareFile(path: String, mime: String, result: MethodChannel.Result) {
+        if (path.isEmpty()) {
+            result.error("shareFile", "没有要分享的文件路径", null)
+            return
+        }
+        val file = File(path)
+        if (!file.exists()) {
+            result.error("shareFile", "要分享的文件不存在：$path", null)
+            return
+        }
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                file
+            )
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = mime.ifEmpty { "application/octet-stream" }
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(android.content.Intent.createChooser(send, "分享"))
+            result.success(true)
+        } catch (e: Throwable) {
+            result.error("shareFile", e.message ?: e.toString(), null)
+        }
     }
 
     /// 判定压缩包是否可获取；无法获取时返回已发现的候选名称
@@ -1100,6 +1367,25 @@ class MainActivity : FlutterActivity() {
                 grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
             return
         }
+        if (requestCode == saveImageRequest) {
+            val pending = pendingSaveResult
+            val data = pendingSaveImage
+            pendingSaveResult = null
+            pendingSaveImage = null
+            if (pending == null || data == null) return
+            val allowed = grantResults.isNotEmpty() &&
+                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!allowed) {
+                pending.error("saveImage", "没有写入相册的权限，请到系统设置里允许存储权限", null)
+                return
+            }
+            try {
+                pending.success(saveImageToPublicPictures(data.first, data.second))
+            } catch (e: Throwable) {
+                pending.error("saveImage", e.message ?: e.toString(), null)
+            }
+            return
+        }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 1001) {
             pendingNotifyResult?.success(hasNotifyPermission())
@@ -1150,7 +1436,8 @@ class MainActivity : FlutterActivity() {
             val n = android.app.Notification.Builder(this, "whaledock_done")
                 .setContentTitle(title)
                 .setContentText(body)
-                .setSmallIcon(applicationInfo.icon)
+                // 专用小图标：自适应应用图标当通知小图标在部分 ROM 上会显示成白块
+                .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build()

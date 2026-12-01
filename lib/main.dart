@@ -180,9 +180,6 @@ class _SplashGateState extends State<SplashGate> {
   bool _splashDone = false;
   bool _onboarding = false;
 
-  /// 开屏等待引擎就绪：没有可等的东西（首次引导/未搭建/关了自动启动）时立刻完成
-  late final Future<void> _engineWait = _waitEngineReady();
-
   @override
   void initState() {
     super.initState();
@@ -215,22 +212,10 @@ class _SplashGateState extends State<SplashGate> {
     } catch (_) {}
   }
 
-  Future<void> _waitEngineReady() async {
-    try {
-      if (!await Store.runtimeBuilt()) return;
-      if (!await Store.autoStart()) return;
-      final deadline = DateTime.now().add(const Duration(seconds: 12));
-      while (DateTime.now().isBefore(deadline)) {
-        if (EngineService.instance.phase.value == EnginePhase.running) return;
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      }
-    } catch (_) {}
-  }
-
-  /// 打开应用自动启动 DSH：默认开，用户可在选项页关掉
+  /// 打开应用自动启动 DSH：默认关（与 dsh-go 对齐），用户可在引擎参数页打开
   ///
-  /// 失败不弹窗：启动失败的完整说明由首页卡片承担，这里静默重试一次即可，
-  /// 免得每次冷启动都糊用户一脸错误框
+  /// 不阻塞开屏：引擎在后台起，进主界面后由对话页按状态显示进度，
+  /// 不再为了等引擎把开屏卡到 12 秒。
   Future<void> _autoStartEngine() async {
     try {
       if (!await Store.autoStart()) return;
@@ -264,7 +249,7 @@ class _SplashGateState extends State<SplashGate> {
     if (!_splashDone) {
       child = SplashPage(
         key: const ValueKey('splash'),
-        wait: _engineWait,
+        // 不等引擎：开屏动画结束就进主界面，引擎在后台继续起
         onDone: () {
           RuntimeEnv.instance.trace('splash 结束，切换到下一屏');
           _finishSplash();

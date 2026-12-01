@@ -76,7 +76,7 @@ class RealRunner implements Runner {
 
   String _okMessage(String title) {
     if (title.contains('部署')) return 'DSH 引擎已安装完成，可执行启动';
-    if (title.contains('启动')) return 'DSH 引擎正在运行，可在工作台对话';
+    if (title.contains('启动')) return 'DSH 引擎正在运行，可在对话页对话';
     if (title.contains('停止')) return 'DSH 引擎已停止';
     return '已完成';
   }

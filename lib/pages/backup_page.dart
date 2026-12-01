@@ -87,7 +87,7 @@ class _BackupPageState extends State<BackupPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('导入配置'),
-        content: Text('将用 $name 覆盖当前配置（API Key、端口、工作台偏好、'
+        content: Text('将用 $name 覆盖当前配置（API Key、端口、界面偏好、'
             'DSH 凭证等），此操作不可撤销'),
         actions: [
           TextButton(
@@ -152,7 +152,7 @@ class _BackupPageState extends State<BackupPage> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   Text(
-                    '备份内容：API Key、端口与工作台偏好、DSH 凭证与配置、'
+                    '备份内容：API Key、端口与界面偏好、DSH 凭证与配置、'
                     '附加内容的配置、服务状态文件。不含运行环境本体',
                     style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
                   ),

@@ -95,6 +95,32 @@ class Perm {
     }
   }
 
+  /// 无障碍服务是否已开启（手机操控的前提）
+  static Future<bool> accessibilityReady() async {
+    try {
+      final v = await _ch.invokeMethod<bool>('accessibilityReady');
+      return v ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 打开系统无障碍设置：Android 不允许应用直接开启，只能引导用户去开
+  static Future<void> openAccessibilitySettings() async {
+    try {
+      await _ch.invokeMethod<void>('openAccessibilitySettings');
+    } catch (_) {}
+  }
+
+  /// 文件访问：打开应用详情页（含存储占用），打不开再退系统存储设置
+  static Future<void> openStorageSettings() async {
+    try {
+      await _ch.invokeMethod<void>('openStorageSettings');
+    } catch (_) {
+      await openAppSettings();
+    }
+  }
+
   static Future<void> requestOverlay() async {
     try {
       await _ch.invokeMethod<void>('requestOverlay');
