@@ -230,6 +230,7 @@ class ChatController extends ChangeNotifier {
   int _liveSeq = 0;
   int _seq = 0;
   int _toolsThisTurn = 0;
+  int _turnStartIndex = 0;
   bool _disposed = false;
 
   bool get ready => _conn != null && sessionId.isNotEmpty;
@@ -906,6 +907,7 @@ class ChatController extends ChangeNotifier {
         break;
       case 'turn/start':
         _toolsThisTurn = 0;
+        _turnStartIndex = bubbles.length;
         _setStatus('正在思考');
         break;
       case 'turn/end':
@@ -1080,15 +1082,45 @@ class ChatController extends ChangeNotifier {
     PetMoodBus.send(PetSignal.turnEnd);
     _setStatus('');
     _sending = false;
-    if (_toolsThisTurn > 0) {
-      bubbles.add(
-        ChatBubble(
-          id: 'sum-${bubbles.length}',
-          role: BubbleRole.assistant,
-          summary: true,
-          text: '已完成 · $_toolsThisTurn 次工具调用',
-        ),
-      );
+    // 轮末把本轮的过程（工具行、只有思考没有正文的气泡）收成一个可展开组；
+    // 最终回复保留在原位。生成中仍然逐条实时显示。
+    if (_turnStartIndex <= bubbles.length) {
+      final removed = <ChatBubble>[];
+      final kept = <ChatBubble>[];
+      for (var i = 0; i < bubbles.length; i++) {
+        final b = bubbles[i];
+        final inTurn = i >= _turnStartIndex;
+        final process = inTurn &&
+            (b.role == BubbleRole.tool ||
+                (b.role == BubbleRole.assistant &&
+                    !b.summary &&
+                    b.text.trim().isEmpty &&
+                    b.reasoning.trim().isNotEmpty));
+        if (process) {
+          removed.add(b);
+        } else {
+          kept.add(b);
+        }
+      }
+      if (removed.isNotEmpty) {
+        bubbles
+          ..clear()
+          ..addAll(kept);
+        final detail = removed
+            .map((b) => '${b.tool.isNotEmpty ? '[${b.tool}] ' : ''}'
+                '${b.text.isNotEmpty ? b.text : b.reasoning}')
+            .where((e) => e.trim().isNotEmpty)
+            .join('\n\n---\n\n');
+        bubbles.add(
+          ChatBubble(
+            id: 'sum-${bubbles.length}',
+            role: BubbleRole.assistant,
+            summary: true,
+            text: '已完成 · $_toolsThisTurn 次工具调用',
+            detail: detail,
+          ),
+        );
+      }
       _toolsThisTurn = 0;
     }
     final reason = data['reason'];

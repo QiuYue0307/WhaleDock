@@ -83,6 +83,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   /// 内联语音听写
   static const MethodChannel _voiceCh = MethodChannel('whaledock/voice');
   bool _dictating = false;
+  Timer? _dictFallback;
   String _dictBase = '';
   double _dictLevel = 0;
 
@@ -1532,6 +1533,36 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   /// 生成：交给主机的生图命令（装了生图插件才有 /image）
   /// 输入以 / 开头时给出命令补全（dsh-go 的斜杠面板简化版）
+  bool _atPickerOpen = false;
+
+  /// 输入 @ 时打开工作区文件选择，选中后写回成 @相对路径
+  Future<void> _maybeAtFile() async {
+    if (_atPickerOpen) return;
+    final text = _input.text;
+    if (!text.endsWith('@')) return;
+    _atPickerOpen = true;
+    final picked = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const WorkspaceFilesPage(pickMode: true)),
+    );
+    _atPickerOpen = false;
+    if (!mounted) return;
+    if (picked == null || picked.isEmpty) {
+      final t = _input.text;
+      if (t.endsWith('@')) {
+        _input.text = t.substring(0, t.length - 1);
+      }
+      return;
+    }
+    final t = _input.text;
+    final base = t.endsWith('@') ? t.substring(0, t.length - 1) : t;
+    final merged = '$base@$picked ';
+    _input.value = TextEditingValue(
+      text: merged,
+      selection: TextSelection.collapsed(offset: merged.length),
+    );
+    setState(() {});
+  }
+
   Future<void> _maybeSlash() async {
     final text = _input.text;
     if (!text.startsWith('/')) {
@@ -1674,6 +1705,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     });
     try {
       await _voiceCh.invokeMethod<bool>('dictationStart');
+      // 某些 ROM 的 SpeechRecognizer 只进入聆听、不回调结果：超时后改用系统识别框兜底
+      _dictFallback?.cancel();
+      _dictFallback = Timer(const Duration(seconds: 4), _fallbackRecognize);
     } catch (_) {
       if (!mounted) return;
       setState(() => _dictating = false);
@@ -1683,7 +1717,28 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _fallbackRecognize() async {
+    if (!_dictating || !mounted) return;
+    _dictFallback = null;
+    try {
+      await _voiceCh.invokeMethod<bool>('dictationCancel');
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _dictating = false);
+    try {
+      final text = await _voiceCh.invokeMethod<String>('recognize');
+      if (!mounted || text == null || text.trim().isEmpty) return;
+      final merged = '$_dictBase${text.trim()}';
+      _input.value = TextEditingValue(
+        text: merged,
+        selection: TextSelection.collapsed(offset: merged.length),
+      );
+    } catch (_) {}
+  }
+
   Future<void> _stopDictation() async {
+    _dictFallback?.cancel();
+    _dictFallback = null;
     try {
       await _voiceCh.invokeMethod<bool>('dictationStop');
     } catch (_) {}
@@ -1691,6 +1746,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   Future<void> _cancelDictation() async {
+    _dictFallback?.cancel();
+    _dictFallback = null;
     try {
       await _voiceCh.invokeMethod<bool>('dictationCancel');
     } catch (_) {}
@@ -1714,6 +1771,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         setState(() => _dictLevel = rms);
       case 'partial':
       case 'final':
+        _dictFallback?.cancel();
+        _dictFallback = null;
         final merged = _dictBase + text;
         _input.value = TextEditingValue(
           text: merged,
@@ -1822,10 +1881,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             _showSessions();
           case 'model':
             _showModelPicker();
+          case 'rename':
+            _renameSession(_c.sessionId, _c.title);
         }
       },
       itemBuilder: (_) => const [
         PopupMenuItem(value: 'model', child: Text('切换模型')),
+        PopupMenuItem(value: 'rename', child: Text('重命名对话')),
         PopupMenuItem(value: 'queue', child: Text('排队消息')),
         PopupMenuItem(value: 'detail', child: Text('对话详情')),
         PopupMenuItem(value: 'export', child: Text('导出对话')),
@@ -2218,9 +2280,28 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: WD.gap6),
         child: Center(
-          child: Text(
-            b.text,
-            style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: b.detail.isEmpty ? null : () => _showToolDetail(b),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_circle_outline,
+                      size: 12, color: WhaleColors.textGrey),
+                  const SizedBox(width: 4),
+                  Text(
+                    b.text,
+                    style: TextStyle(
+                        fontSize: WD.fontAux, color: WhaleColors.textGrey),
+                  ),
+                  if (b.detail.isNotEmpty)
+                    Icon(Icons.expand_more,
+                        size: 14, color: WhaleColors.textGrey),
+                ],
+              ),
+            ),
           ),
         ),
       );
@@ -2919,6 +3000,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                       onChanged: (_) {
                         setState(() {});
                         _maybeSlash();
+                        _maybeAtFile();
                       },
                       decoration: InputDecoration(
                         hintText: _dictating
