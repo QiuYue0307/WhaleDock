@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../container/dsh_service.dart';
 import '../service/manager.dart';
 import '../container/runtime_env.dart';
 import '../service/manifest.dart';
@@ -25,14 +24,12 @@ import 'share_page.dart';
 import 'skills_page.dart';
 import 'workspace_files_page.dart';
 import 'workspaces_page.dart';
-import 'permission_page.dart';
 import 'phone_control_page.dart';
 import 'pet_settings_page.dart';
 import 'pty_terminal_page.dart';
 import 'qq_settings_page.dart';
 import 'resources_page.dart';
 import 'speech_settings_page.dart';
-import 'storage_page.dart';
 
 /// 鲸坞页：附加服务的启动卡片 + 其他全部功能
 ///

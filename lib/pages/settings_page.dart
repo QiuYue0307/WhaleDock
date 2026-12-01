@@ -20,9 +20,6 @@ import 'models_page.dart';
 import 'resources_page.dart';
 import 'permission_page.dart';
 import 'onboarding_page.dart';
-import 'pet_settings_page.dart';
-import 'qq_settings_page.dart';
-import 'speech_settings_page.dart';
 import 'storage_page.dart';
 
 import '../container/dsh_service.dart';
