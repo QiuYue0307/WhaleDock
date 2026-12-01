@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../chat/dsh_connection.dart';
 import '../service/manager.dart';
+import '../store.dart';
 import '../theme.dart';
 import '../theme/tokens.dart';
 
@@ -29,6 +30,7 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
   bool _loading = true;
   String _error = '';
   bool _saving = false;
+  bool _autoStart = true;
 
   static const _show = {
     'subagent',
@@ -62,6 +64,7 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
       await _openConn();
       final conn = _conn;
       if (conn == null) return;
+      _autoStart = await Store.autoStart();
       final r = await conn.call('settings/describe', const {});
       final ns = (r['namespaces'] as List?) ?? const [];
       final out = <_Ns>[];
@@ -227,11 +230,25 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
         WD.pagePadding,
         WD.gap24,
       ),
-      itemCount: _items.length,
+      itemCount: _items.length + 1,
       separatorBuilder: (_, __) =>
           Divider(height: 1, color: WhaleColors.divider),
       itemBuilder: (_, i) {
-        final ns = _items[i];
+        if (i == 0) {
+          return SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('引擎自启动'),
+            subtitle: Text('打开应用时自动启动引擎',
+                style: TextStyle(
+                    fontSize: WD.fontAux, color: WhaleColors.textGrey)),
+            value: _autoStart,
+            onChanged: (v) async {
+              setState(() => _autoStart = v);
+              await Store.setAutoStart(v);
+            },
+          );
+        }
+        final ns = _items[i - 1];
         final leaves = _leaves(ns.value);
         return ExpansionTile(
           title: Text(ns.ns, style: TextStyle(fontSize: WD.fontBody)),

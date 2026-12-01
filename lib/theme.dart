@@ -115,15 +115,15 @@ class WhaleColors {
       ? WhaleTheme.accent.value.darkDeep
       : WhaleTheme.accent.value.deep;
   static Color get bg =>
-      WhaleTheme.isDark ? const Color(0xFF0F131A) : const Color(0xFFF5F8FF);
+      WhaleTheme.isDark ? const Color(0xFF11151C) : const Color(0xFFF6F7FA);
   static Color get surface =>
-      WhaleTheme.isDark ? const Color(0xFF181D26) : Colors.white;
+      WhaleTheme.isDark ? const Color(0xFF1A202B) : Colors.white;
   static Color get textGrey =>
-      WhaleTheme.isDark ? const Color(0xFF98A2B3) : const Color(0xFF6B7280);
+      WhaleTheme.isDark ? const Color(0xFF9AA6B8) : const Color(0xFF6B7280);
   static Color get textPrimary =>
-      WhaleTheme.isDark ? const Color(0xFFE6EAF2) : const Color(0xFF1F2430);
+      WhaleTheme.isDark ? const Color(0xFFE7EBF2) : const Color(0xFF1F2430);
   static Color get divider =>
-      WhaleTheme.isDark ? const Color(0xFF262C38) : const Color(0xFFE2E8F0);
+      WhaleTheme.isDark ? const Color(0xFF303A4C) : const Color(0xFFE1E6EF);
   static Color get ok =>
       WhaleTheme.isDark ? const Color(0xFF3DD68C) : const Color(0xFF22A06B);
   static Color get warn =>
@@ -182,19 +182,28 @@ class WhalePageTransitions extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
+    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return child;
+    // fade-through：旧页在 0–30% 淡出，新页在 20–100% 淡入，避免两页同时叠着
+    final out = Tween<double>(begin: 1, end: 0).animate(
+      CurvedAnimation(
+        parent: secondaryAnimation,
+        curve: const Interval(0, 0.3, curve: Curves.easeInCubic),
+      ),
+    );
+    final inn = Tween<double>(begin: 0, end: 1).animate(
+      CurvedAnimation(
+        parent: animation,
+        curve: const Interval(0.2, 1, curve: Curves.easeOutCubic),
+      ),
+    );
+    final scale = Tween<double>(begin: 0.985, end: 1).animate(
+      CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
     );
     return FadeTransition(
-      opacity: curved,
-      child: SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0, 0.012),
-          end: Offset.zero,
-        ).animate(curved),
-        child: child,
+      opacity: out,
+      child: FadeTransition(
+        opacity: inn,
+        child: ScaleTransition(scale: scale, child: child),
       ),
     );
   }

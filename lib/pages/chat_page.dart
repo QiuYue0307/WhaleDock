@@ -2485,7 +2485,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   tooltip: '添加附件',
                   onPressed: _attachMenu,
                   icon: Icon(
-                    Icons.add_photo_alternate_outlined,
+                    Icons.add,
                     size: 22,
                     color: WhaleColors.blue,
                   ),

@@ -19,6 +19,9 @@ import 'logs_page.dart';
 import 'models_page.dart';
 import 'resources_page.dart';
 import 'permission_page.dart';
+import 'speech_settings_page.dart';
+import 'qq_settings_page.dart';
+import 'pet_settings_page.dart';
 import 'onboarding_page.dart';
 import 'storage_page.dart';
 
@@ -727,7 +730,7 @@ class _SettingsPageState extends State<SettingsPage>
         ? '¥0.00'
         : (bal == null ? '点按查询' : '¥${bal.total}');
     return _Section(
-      title: '账户',
+      title: 'AI 与模型',
       children: [
         _SimpleRow(
           icon: Icons.account_balance_wallet_outlined,
@@ -747,24 +750,17 @@ class _SettingsPageState extends State<SettingsPage>
           subtitle: '按余额观测的日 / 周 / 累计消费',
           onTap: _openAccounting,
         ),
+        _SimpleRow(
+          icon: Icons.add_circle_outline,
+          title: '添加模型',
+          subtitle: '添加供应商与模型，并指定默认模型',
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const ModelsPage())),
+        ),
       ],
     );
   }
-
-  /// 模型与路由：给 DSH 指定每个供应商用哪个模型
-  Widget _modelSection() => _Section(
-        title: '模型',
-        children: [
-          _SimpleRow(
-            icon: Icons.hub_outlined,
-            title: '模型与路由',
-            subtitle: '指定各供应商用哪个模型；改完需重启引擎',
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => const ModelsPage())),
-          ),
-        ],
-      );
 
   Future<void> _pickAppearance() async {
     await showModalBottomSheet<void>(
@@ -800,6 +796,46 @@ class _SettingsPageState extends State<SettingsPage>
                 onTap: () async {
                   WhaleTheme.mode.value = m.$1;
                   await Store.setThemeMode(m.$1.name);
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                },
+              ),
+            const Divider(height: 1),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('屏幕方向',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+            ),
+            for (final o in const [
+              ('auto', '跟随系统'),
+              ('portrait', '竖屏'),
+              ('landscape', '横屏'),
+            ])
+              ListTile(
+                dense: true,
+                leading: Icon(
+                  _orientation == o.$1
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                  size: 20,
+                  color: WhaleColors.blue,
+                ),
+                title: Text(o.$2, style: const TextStyle(fontSize: 14)),
+                onTap: () async {
+                  await Store.setScreenOrientation(o.$1);
+                  await SystemChrome.setPreferredOrientations(switch (o.$1) {
+                    'auto' => DeviceOrientation.values,
+                    'landscape' => const [
+                        DeviceOrientation.landscapeLeft,
+                        DeviceOrientation.landscapeRight,
+                      ],
+                    _ => const [
+                        DeviceOrientation.portraitUp,
+                        DeviceOrientation.portraitDown,
+                      ],
+                  });
                   if (ctx.mounted) Navigator.of(ctx).pop();
                 },
               ),
@@ -996,8 +1032,6 @@ class _SettingsPageState extends State<SettingsPage>
             onRemove: () => _removeAccount(_active - 1),
           ),
         const SizedBox(height: 16),
-        _modelSection(),
-        const SizedBox(height: 16),
         _Section(
           title: '外观',
           children: [
@@ -1015,12 +1049,37 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         const SizedBox(height: 16),
         _Section(
-          title: '权限',
+          title: '功能',
           children: [
+            _SimpleRow(
+              icon: Icons.pets_outlined,
+              title: '宠物',
+              subtitle: '浮在应用上的鲸鲸设置',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const PetSettingsPage()),
+              ),
+            ),
+            _SimpleRow(
+              icon: Icons.record_voice_over_outlined,
+              title: '语音',
+              subtitle: '朗读与语速',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                    builder: (_) => const SpeechSettingsPage()),
+              ),
+            ),
+            _SimpleRow(
+              icon: Icons.forum_outlined,
+              title: 'QQ 接入',
+              subtitle: '连接远程 OneBot',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const QqSettingsPage()),
+              ),
+            ),
             _SimpleRow(
               icon: Icons.verified_user_outlined,
               title: '系统权限',
-              subtitle: '各项功能用到的系统权限，可逐项查看与补开',
+              subtitle: '各项功能用到的系统权限',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const PermissionPage()),
               ),
@@ -1028,65 +1087,9 @@ class _SettingsPageState extends State<SettingsPage>
           ],
         ),
         const SizedBox(height: 16),
-        _Section(
-          title: '启动与交互',
-          children: [
-            _ToggleRow(
-              icon: Icons.power_settings_new,
-              title: '打开应用自动启动 DSH',
-              subtitle: _autoStart ? '开屏期间就把引擎起起来，进来就能用' : '手动在首页卡片上启动',
-              value: _autoStart,
-              onChanged: (v) async {
-                setState(() => _autoStart = v);
-                await Store.setAutoStart(v);
-              },
-            ),
-            _SimpleRow(
-              icon: Icons.screen_rotation_outlined,
-              title: '屏幕方向',
-              subtitle: switch (_orientation) {
-                'auto' => '跟随系统旋转',
-                'landscape' => '锁定横屏',
-                _ => '锁定竖屏',
-              },
-              onTap: () async {
-                final v = await showModalBottomSheet<String>(
-                  context: context,
-                  showDragHandle: true,
-                  builder: (ctx) => SafeArea(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final (id, label) in const [
-                          ('auto', '跟随系统'),
-                          ('portrait', '竖屏'),
-                          ('landscape', '横屏'),
-                        ])
-                          ListTile(
-                            leading: Icon(
-                              id == _orientation
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_off,
-                              color: WhaleColors.blue,
-                            ),
-                            title: Text(label),
-                            onTap: () => Navigator.of(ctx).pop(id),
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-                if (v == null || !mounted) return;
-                setState(() => _orientation = v);
-                await Store.setScreenOrientation(v);
-                await _applyOrientationPublic();
-              },
-            ),
-          ],
-        ),
         const SizedBox(height: 16),
         _Section(
-          title: '网络',
+          title: '通用',
           children: [
             _SimpleRow(
               icon: Icons.lan_outlined,
