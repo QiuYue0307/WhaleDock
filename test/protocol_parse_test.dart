@@ -54,7 +54,7 @@ void main() {
   test('加号磁贴在 360dp 下不溢出', () {
     final w = plusTileWidth(360);
     expect(w, greaterThan(60));
-    expect(w * 4 + WD.gap12 * 3 + WD.pagePadding * 2, closeTo(360, 0.01));
+    expect(w * 4 + WD.gap10 * 3 + WD.pagePadding * 2, closeTo(360, 0.01));
   });
 
   test('markdown 图片路径提取与清理', () {
