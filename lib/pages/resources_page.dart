@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
 import '../container/container_runner.dart';
 import '../design/tokens/radius.dart';
@@ -23,13 +22,6 @@ class ResourcesPage extends StatefulWidget {
 }
 
 class _ResourcesPageState extends State<ResourcesPage> {
-  final Map<String, int?> _speed = {};
-  String _mirror = '';
-  String _engine = 'lagrange';
-  String _npm = '';
-  bool _testing = false;
-  bool _testingNpm = false;
-  final Map<String, int?> _npmSpeed = {};
 
   @override
   void initState() {
@@ -182,122 +174,14 @@ class _ResourcesPageState extends State<ResourcesPage> {
       );
 
   /// 三列紧凑格子
-  Widget _grid(List<Widget> children) {
-    return LayoutBuilder(builder: (context, c) {
-      const gap = 8.0;
-      final w = (c.maxWidth - gap * 2) / 3;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [
-          for (final child in children) SizedBox(width: w, child: child),
-        ],
-      );
-    });
-  }
 
 
-  String _speedLabel(String label) {
-    if (!_speed.containsKey(label)) return '';
-    final ms = _speed[label];
-    if (ms == null) return '不可用';
-    return '${ms}ms';
-  }
-
-  Future<int?> _ping(String base) async {
-    const path =
-        'https://raw.githubusercontent.com/octocat/Hello-World/master/README';
-    final url = base.isEmpty ? path : '$base/$path';
-    final sw = Stopwatch()..start();
-    try {
-      final r = await http
-          .get(Uri.parse(url))
-          .timeout(const Duration(seconds: 6));
-      if (r.statusCode != 200) return null;
-      sw.stop();
-      return sw.elapsedMilliseconds;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _testAll(BuildContext context) async {
-    String bestLabel = '';
-    String bestValue = '';
-    var bestMs = 1 << 30;
-    for (final m in kMirrors) {
-      final ms = await _ping(m.value);
-      if (!mounted) return;
-      setState(() => _speed[m.label] = ms);
-      if (ms != null && ms < bestMs) {
-        bestMs = ms;
-        bestLabel = m.label;
-        bestValue = m.value;
-      }
-    }
-    if (!mounted) return;
-    setState(() => _testing = false);
-    if (bestLabel.isNotEmpty) {
-      await Store.setGhProxy(bestValue);
-      if (!mounted) return;
-      setState(() => _mirror = bestValue);
-      _toast(context, '已切换至最快的 $bestLabel（${bestMs}ms）');
-    } else {
-      _toast(context, '所有镜像均不可达，请检查网络连接');
-    }
-  }
 
 
-  String _npmSpeedLabel(String label) {
-    if (!_npmSpeed.containsKey(label)) return '';
-    final ms = _npmSpeed[label];
-    return ms == null ? '不可用' : '${ms}ms';
-  }
 
-  Future<int?> _pingNpm(String base) async {
-    final urls = [
-      '$base/-/ping',
-      '$base/@deepseek-ai/dsh',
-    ];
-    for (final u in urls) {
-      final sw = Stopwatch()..start();
-      try {
-        final r = await http.get(Uri.parse(u)).timeout(const Duration(seconds: 6));
-        if (r.statusCode == 200) {
-          sw.stop();
-          return sw.elapsedMilliseconds;
-        }
-      } catch (_) {}
-    }
-    return null;
-  }
 
-  Future<void> _testNpmAll(BuildContext context) async {
-    setState(() => _testingNpm = true);
-    var bestLabel = '';
-    var bestValue = '';
-    var bestMs = 1 << 30;
-    for (final m in kNpmRegistries) {
-      final ms = await _pingNpm(m.value);
-      if (!mounted) return;
-      setState(() => _npmSpeed[m.label] = ms);
-      if (ms != null && ms < bestMs) {
-        bestMs = ms;
-        bestLabel = m.label;
-        bestValue = m.value;
-      }
-    }
-    if (!mounted) return;
-    setState(() => _testingNpm = false);
-    if (bestLabel.isEmpty) {
-      _toast(context, '所有源均不可达，请检查网络连接');
-      return;
-    }
-    await Store.setNpmRegistry(bestValue);
-    if (!mounted) return;
-    setState(() => _npm = bestValue);
-    _toast(context, '最快的是 $bestLabel（${bestMs}ms）');
-  }
+
+
 
   Widget _link({
     required IconData icon,
@@ -379,7 +263,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
     if (ok != true || !context.mounted) return;
     await Store.setEngine(e.id);
     if (!mounted) return;
-    setState(() => _engine = e.id);
     await _runWithLog(
       context,
       title: '安装 ${e.name}',
@@ -540,65 +423,3 @@ class _ResourcesPageState extends State<ResourcesPage> {
 }
 
 /// 紧凑方格按钮：标题 + 一行小字
-class _Tile extends StatelessWidget {
-  final String title;
-  final String sub;
-  final bool selected;
-  final bool dim;
-  final VoidCallback onTap;
-  const _Tile({
-    required this.title,
-    required this.sub,
-    required this.onTap,
-    this.selected = false,
-    this.dim = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = dim ? WhaleColors.textGrey : WhaleColors.blue;
-    return Material(
-      color: selected ? WhaleColors.blue.withOpacity(0.10) : WhaleColors.surface,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          height: 62,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(
-              color: selected ? WhaleColors.blue : WhaleColors.divider,
-              width: 1.2,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: selected ? WhaleColors.blue : WhaleColors.textPrimary),
-              ),
-              if (sub.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  sub,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10, color: fg.withOpacity(0.8)),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}

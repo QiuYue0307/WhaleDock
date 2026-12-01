@@ -133,11 +133,6 @@ class _SourcesPageState extends State<SourcesPage> {
     setState(() => _testingNpm = false);
   }
 
-  String _label(Map<String, int?> map, String key) {
-    final ms = map[key];
-    if (ms == null) return '';
-    return ms < 0 ? '不可用' : '$ms ms';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -382,31 +377,5 @@ class _SourcesPageState extends State<SourcesPage> {
             style: TextStyle(fontSize: 11, color: WhaleColors.textGrey)),
       );
 
-  Widget _group({required String title, required List<Widget> children}) {
-    return Container(
-      decoration: BoxDecoration(
-        color: WhaleColors.surface,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-            child: Text(title,
-                style: TextStyle(
-                    fontSize: 12,
-                    color: WhaleColors.textGrey,
-                    fontWeight: FontWeight.w600)),
-          ),
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const Divider(height: 1, indent: 14, endIndent: 14),
-            children[i],
-          ],
-          const SizedBox(height: 6),
-        ],
-      ),
-    );
   }
 
-}

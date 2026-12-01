@@ -282,37 +282,3 @@ class _BubbleLayerState extends State<_BubbleLayer>
     );
   }
 }
-
-class _PopRingPainter extends CustomPainter {
-  final double t; // 0..1
-  _PopRingPainter(this.t);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final k = Curves.easeOut.transform(t);
-    final r = size.shortestSide * (0.5 + 0.55 * k);
-    final opacity = (1 - k).clamp(0.0, 1.0) * 0.5;
-    final c = Offset(size.width / 2, size.height / 2);
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..color = WhaleColors.blue.withOpacity(opacity),
-    );
-    // 碎开的小圆片：沿圆环方向飞出
-    for (var i = 0; i < 6; i++) {
-      final a = i * 1.047;
-      final d = r * 0.9;
-      canvas.drawCircle(
-        c + Offset(math.cos(a) * d, math.sin(a) * d),
-        1.6,
-        Paint()..color = WhaleColors.blue.withOpacity(opacity * 0.7),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _PopRingPainter old) => old.t != t;
-}
