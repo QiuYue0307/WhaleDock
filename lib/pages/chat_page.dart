@@ -47,11 +47,15 @@ class ChatPage extends StatefulWidget {
   /// 指定工作区目录：新会话在这个目录里开（多工作区用）
   final String? cwd;
 
+  /// 点「新对话」时置为 true：启动后必须显式 session/create，不能复用旧会话
+  final bool forceNew;
+
   const ChatPage({
     super.key,
     this.embedded = false,
     this.initialSessionId = '',
     this.cwd,
+    this.forceNew = false,
   });
 
   @override
@@ -64,6 +68,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final ScrollController _scroll = ScrollController();
 
   bool _booting = true;
+  bool _autoRestartTried = false;
 
   /// 待发送的图片（发送后清空）
   PickedImage? _pendingImage;
@@ -171,6 +176,25 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         await _c.start(next);
       }
       if (!_c.ready) {
+        final err = _c.error;
+        if (!_autoRestartTried &&
+            (err.contains('Connection refused') ||
+                err.contains('SocketException') ||
+                err.contains('会话流断开'))) {
+          _autoRestartTried = true;
+          AppLog.info('检测到引擎疑似退出，尝试自动重启');
+          final ok = await EngineStateMachine.instance.restart();
+          if (!mounted) return;
+          if (ok) {
+            final u = EngineStateMachine.instance.url;
+            if (u.isNotEmpty) {
+              _c.clearError();
+              await _c.start(u);
+            }
+          }
+        }
+      }
+      if (!_c.ready) {
         AppLog.info('连接重试结束仍未就绪');
       } else {
         _c.clearError();
@@ -179,7 +203,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       }
       _c.startSubagentPolling();
       final want = widget.initialSessionId;
-      if (want.isEmpty && widget.cwd != null && widget.cwd!.isNotEmpty) {
+      if (widget.forceNew) {
+        await _c.newSession(cwd: widget.cwd);
+        if (!mounted) return;
+      } else if (want.isEmpty && widget.cwd != null && widget.cwd!.isNotEmpty) {
         await _c.newSession(cwd: widget.cwd);
         if (!mounted) return;
       } else if (want.isNotEmpty && want != _c.sessionId) {
@@ -220,6 +247,30 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     }
     final byModel = catalog.where((o) => o.model == want).toList();
     if (byModel.length == 1) await _c.selectModel(byModel.first);
+  }
+
+  /// 引擎进程没了：先停到干净状态再拉起，然后走一次完整 boot
+  Future<void> _restartEngine() async {
+    if (_startingEngine) return;
+    _startingEngine = true;
+    try {
+      setState(() => _booting = true);
+      ScaffoldMessenger.of(context)
+        ..removeCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('正在重启引擎…')));
+      final ok = await EngineStateMachine.instance.restart();
+      if (!mounted) return;
+      if (!ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('引擎重启失败，请到引擎参数重试')),
+        );
+        return;
+      }
+      await _boot();
+    } finally {
+      _startingEngine = false;
+      if (mounted) setState(() => _booting = false);
+    }
   }
 
   Future<void> _startEngine() async {
@@ -1967,6 +2018,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               ),
             ),
             TextButton(onPressed: _boot, child: const Text('重试')),
+            TextButton(
+              onPressed: _restartEngine,
+              child: const Text('重启引擎'),
+            ),
           ],
         ),
       );
@@ -2174,10 +2229,45 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   padding: const EdgeInsets.only(top: 8),
                   child: WorkspaceImage(path: p, fetch: _c.workspaceImage),
                 ),
+              if (!b.streaming && shownText.trim().isNotEmpty)
+                _messageActions(b),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// 消息底部常驻操作行：不靠长按也能发现
+  Widget _messageActions(ChatBubble b) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _miniAction(Icons.copy_all_outlined, '复制', () {
+            Clipboard.setData(ClipboardData(text: b.text));
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('已复制'), duration: Duration(seconds: 1)),
+            );
+          }),
+          _miniAction(Icons.ios_share, '分享', () => Share.text(b.text)),
+          _miniAction(Icons.volume_up_outlined, '朗读',
+              () => TtsService.instance.speak(b.text)),
+          _miniAction(Icons.more_horiz, '更多', () => _bubbleMenu(b)),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniAction(IconData icon, String tip, VoidCallback onTap) {
+    return IconButton(
+      tooltip: tip,
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      icon: Icon(icon, size: 16, color: WhaleColors.textGrey),
+      onPressed: onTap,
     );
   }
 
@@ -2352,7 +2442,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         _dockChip(
           Icons.flag_outlined,
           obj.length > 18 ? '${obj.substring(0, 18)}…' : obj,
-          null,
+          _showGoalSheet,
         ),
       );
     }
@@ -2416,13 +2506,23 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   WD.pagePadding,
                   WD.gap6,
                 ),
-                child: Text(
-                  '目标',
-                  style: TextStyle(
-                    fontSize: WD.fontStrong,
-                    fontWeight: FontWeight.w600,
-                    color: WhaleColors.textPrimary,
-                  ),
+                child: Row(
+                  children: [
+                    Text(
+                      '目标',
+                      style: TextStyle(
+                        fontSize: WD.fontStrong,
+                        fontWeight: FontWeight.w600,
+                        color: WhaleColors.textPrimary,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (_c.goalPhase.isNotEmpty)
+                      Text(
+                        _c.goalPhase == 'blocked' ? '已阻塞' : '进行中',
+                        style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
+                      ),
+                  ],
                 ),
               ),
               Padding(

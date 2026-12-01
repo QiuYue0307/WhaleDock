@@ -62,7 +62,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
             tabs: [
               Tab(text: '插件市场'),
               Tab(text: '已安装插件'),
-              Tab(text: '其他'),
+              Tab(text: '附加服务'),
             ],
           ),
         ),

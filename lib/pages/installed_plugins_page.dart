@@ -100,7 +100,10 @@ class _InstalledPluginsPageState extends State<InstalledPluginsPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text('共 ${_items.length} 个第三方插件',
+                Text(
+                    _items.isEmpty
+                        ? '还没有安装插件'
+                        : '共 ${_items.length} 个第三方插件',
                     style: TextStyle(fontSize: 12, color: WhaleColors.textGrey)),
                 const SizedBox(height: 8),
                 for (final it in _items)
@@ -137,9 +140,19 @@ class _InstalledPluginsPageState extends State<InstalledPluginsPage> {
                 if (_items.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: SelectableText(
-                      _log.isEmpty ? '（未读取到插件列表）' : _log,
-                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _log.isEmpty
+                              ? '去插件市场搜索并安装一个，装好后会出现在这里'
+                              : _log,
+                          style: TextStyle(
+                              fontSize: 11, color: WhaleColors.textGrey),
+                        ),
+                        if (_log.isNotEmpty)
+                          const SizedBox(height: 6),
+                      ],
                     ),
                   ),
               ],

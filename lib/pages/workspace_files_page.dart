@@ -202,7 +202,7 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage> {
     if (_entries.isEmpty) {
       return Center(
         child: Text(
-          '这里是空的',
+          _path == 'generated' ? '还没有产出文件' : '这里是空的',
           style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
         ),
       );

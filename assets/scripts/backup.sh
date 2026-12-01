@@ -112,6 +112,7 @@ create_backup() {
     return 0
   fi
   say "备份失败，目标目录可能不可写或空间不足"
+  rm -f "$BK_DIR/$name" 2>/dev/null || true
   rm -rf "$tmp"
   return 1
 }

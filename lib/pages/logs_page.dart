@@ -11,7 +11,7 @@ import '../util/mask.dart';
 /// 服务显示名：只显示装了的服务
 const Map<String, String> kLogServices = {
   'dsh': 'DSH 引擎',
-  'engine': 'DSH 引擎（旧）',
+  'engine': 'DSH 引擎',
   'deploy': '部署',
   'qq': 'QQ 协议端',
   'astrbot': 'AstrBot',
@@ -107,6 +107,8 @@ class _LogsPageState extends State<LogsPage> {
   List<String> get _serviceList {
     final out = <String>[];
     for (final s in kLogServiceOrderHint) {
+      // 旧 engine 名和 dsh 是同一服务的前后名字：有 dsh 时不再单列旧名
+      if (s == 'engine' && out.contains('dsh')) continue;
       if (s == 'dsh' || s == 'engine' || s == 'deploy') {
         if (_deployed || _all.any((e) => e.service == s)) out.add(s);
       } else if (_all.any((e) => e.service == s)) {

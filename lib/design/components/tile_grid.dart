@@ -87,6 +87,7 @@ class FeatureCard extends StatelessWidget {
   final String title;
   final String? subtitle;
   final VoidCallback? onTap;
+  final bool compact;
 
   static const padding = AppSpacing.tilePadding;
   static const glyph = AppSpacing.tileGlyph;
@@ -99,11 +100,65 @@ class FeatureCard extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.onTap,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final dark = WhaleTheme.isDark;
+    if (compact) {
+      return Semantics(
+        button: true,
+        child: Pressable(
+          child: Material(
+            color: WhaleColors.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+              side: BorderSide(color: WhaleColors.divider),
+            ),
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(padding, 10, 12, 10),
+                child: Row(
+                  children: [
+                    DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: WhaleColors.blue.withOpacity(dark ? 0.20 : 0.10),
+                        shape: const CircleBorder(),
+                      ),
+                      child: SizedBox.square(
+                        dimension: glyph,
+                        child: Icon(icon, size: glyphIcon, color: WhaleColors.blue),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: AppType.strong, fontWeight: FontWeight.w600, color: WhaleColors.textPrimary)),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 2),
+                            Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, height: 1.35, color: WhaleColors.textGrey)),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (onTap != null)
+                      Icon(Icons.chevron_right, size: 20, color: WhaleColors.textGrey),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final radius = BorderRadius.circular(AppRadius.tile);
     return Semantics(
       button: true,

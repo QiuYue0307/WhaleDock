@@ -79,11 +79,16 @@ class _SharePageState extends State<SharePage> {
         _busy = false;
       });
     } catch (e) {
-      final msg = e.toString();
+      final raw = e.toString().replaceFirst('Bad state: ', '');
+      final notEnabled = raw.contains('404') ||
+          raw.toLowerCase().contains('not found') ||
+          raw.contains('invocation-unavailable');
       setState(() {
         _busy = false;
-        _error = '生成失败：$msg';
-        _needEnable = msg.contains('not found') || msg.contains('404');
+        _error = notEnabled
+            ? '当前主机还没有启用分享服务'
+            : '生成失败：$raw';
+        _needEnable = notEnabled;
       });
     }
   }
@@ -96,7 +101,7 @@ class _SharePageState extends State<SharePage> {
       _enableLog = '';
     });
     final r = await ContainerRunner.instance.run(
-      'dsh plugin --profile web add @deepseek-ai/dsh-experimental-liveshare@0.2.2-rc.5',
+      'cd \$FILES_DIR/app-runtime && bash plugins.sh add @deepseek-ai/dsh-experimental-liveshare@0.2.2-rc.5',
       timeout: const Duration(minutes: 5),
     );
     if (!mounted) return;

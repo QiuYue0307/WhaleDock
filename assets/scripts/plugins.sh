@@ -22,6 +22,20 @@ done
 export PATH="$PREFIX/bin:${RT:+$RT/node_modules/.bin:}$PATH"
 CMD="${1:-list}"
 
+# 插件依赖由 pnpm 安装；运行环境可能只带了 node/npm，先补齐
+if ! command -v pnpm >/dev/null 2>&1; then
+  if [ -f "$FILES/app-runtime/pnpm_ensure.sh" ]; then
+    # shellcheck disable=SC1090
+    . "$FILES/app-runtime/pnpm_ensure.sh"
+    ensure_pnpm >/dev/null 2>&1 || true
+  fi
+fi
+if [ -f "$FILES/app-runtime/pnpm_ensure.sh" ]; then
+  # shellcheck disable=SC1090
+  . "$FILES/app-runtime/pnpm_ensure.sh"
+  ensure_pnpm_policy >/dev/null 2>&1 || true
+fi
+
 say() { printf '>>> %s\n' "$*" >&2; }
 
 pkg_json="$PROFILE/package.json"

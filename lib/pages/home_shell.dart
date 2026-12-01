@@ -46,6 +46,7 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0; // 0 = DSH，1 = 鲸坞
   String _sessionId = '';
   int _chatTick = 0;
+  bool _forceNewChat = false;
 
   String _balance = '';
   String _apiKey = '';
@@ -221,6 +222,7 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> _newChat() async {
     setState(() {
       _sessionId = '';
+      _forceNewChat = true;
       _tab = 0;
       _chatTick++;
     });
@@ -296,7 +298,10 @@ class _HomeShellState extends State<HomeShell> {
         key: _scaffoldKey,
         backgroundColor: WhaleColors.bg,
         drawer: _drawer(),
-        onDrawerChanged: (open) => PetHost.visible.value = !open,
+        onDrawerChanged: (open) {
+          PetHost.visible.value = !open;
+          if (open) _refreshBalance();
+        },
         body: AppBackground(
           child: SafeArea(
             child: Stack(
@@ -312,6 +317,7 @@ class _HomeShellState extends State<HomeShell> {
                             key: ValueKey('chat-$_sessionId-$_chatTick'),
                             embedded: true,
                             initialSessionId: _sessionId,
+                            forceNew: _forceNewChat,
                           ),
                           const HarborPage(),
                         ],
@@ -778,11 +784,18 @@ class _HomeShellState extends State<HomeShell> {
             ),
             child: Row(
               children: [
-                Icon(
-                  Icons.chat_bubble_outline,
-                  size: 14,
-                  color: active ? WhaleColors.blue : WhaleColors.textGrey,
-                ),
+                if (_pinned.contains(s.id))
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Icon(Icons.push_pin,
+                        size: 12, color: WhaleColors.blue),
+                  )
+                else
+                  Icon(
+                    Icons.chat_bubble_outline,
+                    size: 14,
+                    color: active ? WhaleColors.blue : WhaleColors.textGrey,
+                  ),
                 const SizedBox(width: WD.gap6),
                 Expanded(
                   child: Text(
@@ -1105,10 +1118,21 @@ class _HomeShellState extends State<HomeShell> {
     await _loadBalance();
     if (!mounted) return;
     final running = EngineStateMachine.instance.isReady;
+    if (pushed.ok && running) {
+      ScaffoldMessenger.of(context)
+        ..removeCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('API Key 已保存，正在重启引擎…')));
+      final restarted = await EngineStateMachine.instance.restart();
+      if (!mounted) return;
+      if (!restarted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('引擎重启失败，请到引擎参数重试')),
+        );
+      }
+      return;
+    }
     final text = pushed.ok
-        ? (running
-              ? 'API Key 已写入运行环境，正在运行的引擎需重启后生效'
-              : 'API Key 已写入运行环境')
+        ? 'API Key 已写入运行环境'
         : 'API Key 已保存，但写入运行环境失败：${_shortReason(pushed.output)}';
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()

@@ -16,6 +16,9 @@ FILES="${WHALE_FILES:-$(cd "$(dirname "$0")/.." && pwd)}"
 STATE_DIR="$HOME_DIR/.whaledock"
 LOG_DIR="$HOME_DIR/.dsh"
 mkdir -p "$STATE_DIR" "$LOG_DIR" "$HOME_DIR/tmp"
+# 附件存储（图片/文件上传）必须由当前 App uid 可写；旧版本目录可能残留错误权限
+mkdir -p "$LOG_DIR/attachments/v1/tmp" "$LOG_DIR/attachments/v1/objects"   "$LOG_DIR/attachments/v1/file-objects" "$LOG_DIR/attachments/v1/files"   "$HOME_DIR/.dsh/cache"
+chmod -R u+rwX "$LOG_DIR/attachments" 2>/dev/null || true
 
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 fail() { echo "[失败] $*"; exit 1; }

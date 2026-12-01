@@ -1192,6 +1192,21 @@ class ChatController extends ChangeNotifier {
       await _conn!.call('session/cancel', {
         'request': {'sessionId': sessionId},
       });
+      final live = _find(_liveId);
+      if (live != null) {
+        live.streaming = false;
+        if (live.text.trim().isEmpty) live.text = '已停止';
+      } else if (bubbles.isEmpty ||
+          bubbles.last.role != BubbleRole.assistant ||
+          bubbles.last.text.trim().isNotEmpty) {
+        bubbles.add(ChatBubble(
+          id: 'stopped-${DateTime.now().microsecondsSinceEpoch}',
+          role: BubbleRole.assistant,
+          text: '已停止',
+          summary: true,
+        ));
+      }
+      _liveId = '';
       _setStatus('已停止');
     } catch (e) {
       _setError('停止失败：$e');

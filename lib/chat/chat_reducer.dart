@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'chat_parse.dart';
 
 /// 事件 → 气泡的纯解析：不碰控制器状态，便于单测
@@ -28,12 +30,34 @@ UserEcho parseUserEcho(Map<String, dynamic> data) {
   final kind = source is Map ? (source['kind']?.toString() ?? '') : '';
   final rpc = source is Map ? (source['rpcId']?.toString() ?? '') : '';
   final content = data['content'];
-  final text = partsText(content);
+  var text = partsText(content);
   final hasImage =
       content is List &&
       content.any((p) => p is Map && p['type']?.toString() == 'image');
+
+  // 自动化/定时任务：只展示真正的用户指令，隐藏 SCHEDULE REMINDER 信封。
+  if (text.trimLeft().startsWith('[SCHEDULE REMINDER]')) {
+    final m = RegExp(r'reminder_prompt_json:\s*("(?:\\.|[^"\\])*")')
+        .firstMatch(text);
+    if (m != null) {
+      try {
+        final v = jsonDecode(m.group(1)!);
+        if (v is String) text = v;
+      } catch (_) {}
+    }
+  }
+
+  // 系统注入内容不是用户消息：system-reminder、goal_round、技能目录。
+  final trimmed = text.trimLeft();
+  final injected = trimmed.startsWith('<system-reminder>') ||
+      trimmed.startsWith('<goal_round>') ||
+      trimmed.contains('<available_skills>') ||
+      trimmed.startsWith('[SCHEDULE REMINDER]') && text.isEmpty;
+
   return UserEcho(
-    skipKind: kind == 'time-context' || kind == 'system' ? kind : '',
+    skipKind: kind == 'time-context' || kind == 'system'
+        ? kind
+        : (injected ? 'injected' : ''),
     rpcId: rpc,
     text: text,
     hasImage: hasImage,

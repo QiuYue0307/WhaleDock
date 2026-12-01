@@ -86,8 +86,7 @@ class _WhaleDockAppState extends State<WhaleDockApp>
   void _onTheme() {
     if (!mounted) return;
     setState(() {});
-    // 退回根路由，让二级页按新主题重建（在选项页里点主题，本来就在根路由，无副作用）
-    _navKey.currentState?.popUntil((r) => r.isFirst);
+    // 不退回根路由：主题 notifier 会重建整棵树，二级页保持原位
   }
 
   @override

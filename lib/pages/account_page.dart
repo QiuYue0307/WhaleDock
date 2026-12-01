@@ -8,6 +8,7 @@ import '../design/tokens/radius.dart';
 import '../design/tokens/spacing.dart';
 import '../runner.dart';
 import '../store.dart';
+import '../container/engine_state.dart';
 import '../theme.dart';
 import 'accounting_page.dart';
 import 'api_key_help_page.dart';
@@ -140,6 +141,15 @@ class _AccountPageState extends State<AccountPage> {
       _balance = null;
       _status = pushed.ok ? '已保存并写入运行环境' : '已保存；运行环境就绪后自动写入';
     });
+    // 运行中的引擎不会重读 Key：保存后直接重启，避免用户再遇到 no API key
+    if (pushed.ok &&
+        (EngineStateMachine.instance.status == EngineStatus.ready ||
+            EngineStateMachine.instance.status == EngineStatus.starting)) {
+      setState(() => _status = '已保存，正在重启引擎…');
+      final ok = await EngineStateMachine.instance.restart();
+      if (!mounted) return;
+      setState(() => _status = ok ? '已保存，引擎已重启' : '已保存，但引擎重启失败，请到引擎参数重试');
+    }
     if (value.isNotEmpty) await _refresh();
   }
 

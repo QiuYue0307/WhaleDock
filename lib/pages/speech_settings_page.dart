@@ -98,7 +98,7 @@ class _SpeechSettingsPageState extends State<SpeechSettingsPage> {
           _card([
             ListTile(
               dense: true,
-              title: const Text('语速', style: TextStyle(fontSize: 14)),
+              title: const Text('朗读快慢', style: TextStyle(fontSize: 14)),
               subtitle: Text(
                 '拖动调整朗读快慢',
                 style: TextStyle(fontSize: 11, color: WhaleColors.textGrey),
@@ -123,8 +123,20 @@ class _SpeechSettingsPageState extends State<SpeechSettingsPage> {
                 onChangeEnd: _loaded ? (v) => _commitRate(v) : null,
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('20% 慢',
+                      style: TextStyle(fontSize: 10, color: WhaleColors.textGrey)),
+                  Text('100% 快',
+                      style: TextStyle(fontSize: 10, color: WhaleColors.textGrey)),
+                ],
+              ),
+            ),
           ]),
-          _caption('默认 50%，拖到 100% 就是引擎支持的最快语速'),
+          _caption('20% 最慢，100% 是引擎支持的最快语速；默认 50%'),
           const SizedBox(height: 20),
           _title('试听'),
           _card([

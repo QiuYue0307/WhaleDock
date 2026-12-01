@@ -20,7 +20,6 @@ import 'models_page.dart';
 import 'onboarding_page.dart';
 import 'permission_page.dart';
 import 'pet_settings_page.dart';
-import 'qq_settings_page.dart';
 import 'speech_settings_page.dart';
 import 'storage_page.dart';
 import '../widgets/app_background.dart';
@@ -369,12 +368,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 onTap: () => _push(const SpeechSettingsPage()),
               ),
               FeatureCard(
-                icon: Icons.forum_outlined,
-                title: 'QQ 接入',
-                subtitle: '连接远程 OneBot',
-                onTap: () => _push(const QqSettingsPage()),
-              ),
-              FeatureCard(
                 icon: Icons.verified_user_outlined,
                 title: '系统权限',
                 subtitle: '各项功能用到的系统权限',
@@ -490,7 +483,7 @@ class _SettingsPageState extends State<SettingsPage> {
 /// 一组设置：组标题 + 两列等宽磁贴
 class _Section extends StatelessWidget {
   final String title;
-  final List<Widget> children;
+  final List<FeatureCard> children;
 
   const _Section({required this.title, required this.children});
 
@@ -501,9 +494,15 @@ class _Section extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         SectionTitle(title),
-        // 单条目分组用整行，多条目才用两列网格，避免半宽卡配空右栏
+        // 单条目分组用紧凑整行，多条目才用两列网格
         if (children.length == 1)
-          children.first
+          FeatureCard(
+            icon: children.first.icon,
+            title: children.first.title,
+            subtitle: children.first.subtitle,
+            onTap: children.first.onTap,
+            compact: true,
+          )
         else
           TileGrid(children: children),
       ],

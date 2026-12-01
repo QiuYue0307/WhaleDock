@@ -188,6 +188,20 @@ class _ModelsPageState extends State<ModelsPage> {
       ),
     );
     if (ok != true) return;
+    if (keyCtrl.text.trim().isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先填写 API Key')),
+      );
+      return;
+    }
+    if (urlCtrl.text.trim().isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先填写 API 地址')),
+      );
+      return;
+    }
     final list = await AccountStore.load();
     final acct = ProviderAccount(
       id: 'a${DateTime.now().millisecondsSinceEpoch}',

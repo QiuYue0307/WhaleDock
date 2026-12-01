@@ -117,7 +117,14 @@ class TerminalSessions {
       exe = '/system/bin/sh';
       env = {'TERM': 'xterm-256color', 'HOME': '/data/local/tmp'};
     }
-    final pty = Pty.start(exe, arguments: const [], environment: env);
+    // bash 是 Termux 包，编译时把 system bashrc 指到 com.termux 路径；
+    // 应用前缀里没有那个路径，会报 Permission denied。跳过系统 rc，
+    // 需要时由用户在自己的 shell 里 source。
+    final pty = Pty.start(
+      exe,
+      arguments: const ['--noprofile', '--norc', '-i'],
+      environment: env,
+    );
     s.pty = pty;
     s.terminal.write('\x1b[2J\x1b[H');
     s.outSub = pty.output.listen((data) {

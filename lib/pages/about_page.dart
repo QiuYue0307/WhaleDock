@@ -69,13 +69,6 @@ class AboutPage extends StatelessWidget {
                 subtitle: '常用操作、后台行为与常见情况',
               ),
             ),
-            _item(
-              icon: Icons.update,
-              title: '版本',
-              subtitle: kAppBuild > 0
-                  ? 'v$kAppVersion · build $kAppBuild'
-                  : 'v$kAppVersion',
-            ),
             const _UpdateTile(),
             _item(
               icon: Icons.code,
@@ -193,13 +186,13 @@ class _UpdateTileState extends State<_UpdateTile> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _hint = update == null ? '已是最新构建' : '发现新构建 ${update.tag}';
+      _hint = update == null ? '已是最新版本' : '发现新版本 ${update.tag}';
     });
     if (update == null) return;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('发现新构建'),
+        title: const Text('发现新版本'),
         content: SingleChildScrollView(
           child: Text(
             '${update.tag}（当前 ${kAppVersion.isEmpty ? '' : 'v$kAppVersion'}）\n\n'
@@ -241,7 +234,12 @@ class _UpdateTileState extends State<_UpdateTile> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('检查更新', style: TextStyle(fontSize: 14)),
+                  Text(
+                    kAppBuild > 0
+                        ? '版本 v$kAppVersion · build $kAppBuild'
+                        : '版本 v$kAppVersion',
+                    style: const TextStyle(fontSize: 14),
+                  ),
                   if (_hint.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),

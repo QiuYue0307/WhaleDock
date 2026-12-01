@@ -14,12 +14,12 @@ import '../theme.dart';
 import '../util/share.dart';
 import '../version.dart';
 import 'accounting_page.dart';
-import 'diagnose_page.dart';
 import 'help_page.dart';
 import 'jobs_page.dart';
 import 'logs_page.dart';
 import 'phone_control_page.dart';
 import 'pty_terminal_page.dart';
+import 'qq_settings_page.dart';
 import 'resources_page.dart';
 import 'schedules_page.dart';
 import 'share_page.dart';
@@ -229,6 +229,12 @@ class _HarborPageState extends State<HarborPage> {
               TileGrid(
                 children: [
                   FeatureCard(
+                    icon: Icons.forum_outlined,
+                    title: 'QQ 接入',
+                    subtitle: '连接远程 OneBot',
+                    onTap: () => _push(const QqSettingsPage()),
+                  ),
+                  FeatureCard(
                     icon: Icons.extension_outlined,
                     title: '资源与插件',
                     subtitle: '插件市场、已装插件、镜像',
@@ -319,12 +325,6 @@ class _HarborPageState extends State<HarborPage> {
                     title: '手机操控',
                     subtitle: '开启无障碍后由引擎读屏与操作',
                     onTap: () => _push(const PhoneControlPage()),
-                  ),
-                  FeatureCard(
-                    icon: Icons.health_and_safety_outlined,
-                    title: '诊断与日志',
-                    subtitle: '排查问题时看这里',
-                    onTap: () => _push(const DiagnosePage()),
                   ),
                   FeatureCard(
                     icon: Icons.menu_book_outlined,

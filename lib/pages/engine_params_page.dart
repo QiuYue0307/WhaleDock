@@ -202,7 +202,7 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
       contentPadding: EdgeInsets.zero,
       title: const Text('引擎自启动'),
       subtitle: Text(
-        '打开应用时自动启动引擎（默认关）',
+        '打开应用时自动启动引擎',
         style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
       ),
       value: _autoStart,

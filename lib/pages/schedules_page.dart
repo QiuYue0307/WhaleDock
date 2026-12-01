@@ -38,6 +38,7 @@ class _Task {
 class _SchedulesPageState extends State<SchedulesPage> {
   DshConnection? _conn;
   List<_Task> _tasks = [];
+  final Map<String, DateTime> _lastRun = {};
   bool _loading = true;
   String _error = '';
   String _busy = '';
@@ -120,9 +121,10 @@ class _SchedulesPageState extends State<SchedulesPage> {
         'request': {'id': t.id},
       });
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('已投递，稍后在新会话里执行')));
+      setState(() => _lastRun[t.id] = DateTime.now());
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已投递，稍后在新会话里执行；可在会话列表查看结果')),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -317,6 +319,7 @@ class _SchedulesPageState extends State<SchedulesPage> {
         final t = _tasks[i];
         return ListTile(
           dense: true,
+          onTap: () => _taskMenu(t),
           onLongPress: () => _taskMenu(t),
           leading: Icon(
             t.status == 'active' ? Icons.alarm_on : Icons.alarm,
@@ -327,7 +330,9 @@ class _SchedulesPageState extends State<SchedulesPage> {
           ),
           title: Text(t.title, style: TextStyle(fontSize: WD.fontBody)),
           subtitle: Text(
-            '${_kindLabel(t.kind)} · ${_when(t.scheduledAt)}${t.status.isEmpty ? '' : ' · ${t.status}'}',
+            '${_kindLabel(t.kind)} · ${_when(t.scheduledAt)}'
+            '${t.status.isEmpty ? '' : ' · ${t.status}'}'
+            '${_lastRun[t.id] == null ? '' : ' · 上次投递 ${_hm(_lastRun[t.id]!)}'}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
@@ -581,6 +586,9 @@ class _SchedulesPageState extends State<SchedulesPage> {
       ),
     );
   }
+
+  String _hm(DateTime t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   String _kindLabel(String kind) {
     return switch (kind) {
