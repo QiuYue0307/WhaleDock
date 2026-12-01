@@ -1,4 +1,4 @@
-package com.whaledock.whaledock
+package com.whaledock
 
 import android.content.BroadcastReceiver
 import android.content.Context
