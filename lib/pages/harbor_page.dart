@@ -210,10 +210,8 @@ class _HarborPageState extends State<HarborPage> {
                 ),
               ),
               const SizedBox(height: WD.gap8),
-              _card(
-                child: Column(
-                  children: [
-                    _row(
+              _featureGrid([
+                    _tile(
                       Icons.extension_outlined,
                       '资源与插件',
                       '插件市场、已装插件、镜像',
@@ -225,8 +223,7 @@ class _HarborPageState extends State<HarborPage> {
                         ),
                       ),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.terminal,
                       '终端',
                       '工作区里的 shell',
@@ -238,8 +235,7 @@ class _HarborPageState extends State<HarborPage> {
                         ),
                       ),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.receipt_long_outlined,
                       '账本',
                       '按余额观测的消费记录',
@@ -251,22 +247,19 @@ class _HarborPageState extends State<HarborPage> {
                         ),
                       ),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.pets_outlined,
                       '宠物',
                       '浮在首页的小鲸鲸',
                       () => _push(const PetSettingsPage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.record_voice_over_outlined,
                       '语音',
                       '朗读与语速',
                       () => _push(const SpeechSettingsPage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.forum_outlined,
                       'QQ 接入',
                       '连接远程 OneBot',
@@ -275,22 +268,19 @@ class _HarborPageState extends State<HarborPage> {
                         await _loadPrefs();
                       },
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.tune,
                       '引擎参数',
                       '子代理、循环与权限设置',
                       () => _push(const EngineParamsPage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.auto_awesome,
                       '技能',
                       '已安装的技能包与说明',
                       () => _push(const SkillsPage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.photo_library_outlined,
                       '产出的文件',
                       '生成目录里的图片与文档',
@@ -298,79 +288,68 @@ class _HarborPageState extends State<HarborPage> {
                         const WorkspaceFilesPage(initialPath: 'generated'),
                       ),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.ios_share,
                       '分享对话',
                       '把当前会话发布成只读链接',
                       () => _push(const SharePage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.qr_code_2,
                       '分享配置',
                       '把外观与行为设置导出为文本',
                       _shareConfig,
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.schedule_outlined,
                       '自动化任务',
                       '定时把指令送进新会话',
                       () => _push(const SchedulesPage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.work_outline,
                       '工作区',
                       '注册目录，并从这里新建会话',
                       () => _push(const WorkspacesPage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.folder_open_outlined,
                       '工作区文件',
                       '浏览当前会话工作区',
                       () => _push(const WorkspaceFilesPage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.task_alt_outlined,
                       '后台任务',
                       '当前会话里挂起的任务',
                       () => _push(const JobsPage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.accessible_forward,
                       '手机操控',
                       '开启无障碍后由引擎读屏与操作',
                       () => _push(const PhoneControlPage()),
                     ),
                     _divider(),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.subject_outlined,
                       '引擎日志',
                       'DSH 启动与运行输出',
                       () => _push(const LogsPage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.health_and_safety_outlined,
                       '诊断与日志',
                       '排查问题时看这里',
                       () => _push(const DiagnosePage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.menu_book_outlined,
                       '使用说明',
                       '常用操作与常见情况',
                       () => _push(const HelpPage()),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.auto_awesome_outlined,
                       '新手引导',
                       '重看权限与搭建说明',
@@ -380,16 +359,13 @@ class _HarborPageState extends State<HarborPage> {
                         ),
                       ),
                     ),
-                    _divider(),
-                    _row(
+                    _tile(
                       Icons.info_outline,
                       '关于',
                       '版本、许可与致谢',
                       () => _push(const AboutPage()),
                     ),
-                  ],
-                ),
-              ),
+                  ]),
             ],
           ),
         ),
@@ -533,6 +509,64 @@ class _HarborPageState extends State<HarborPage> {
           ),
         ],
       ),
+    );
+  }
+
+  /// 功能入口小卡
+  Widget _tile(IconData icon, String title, String subtitle, VoidCallback tap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: tap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 19, color: WhaleColors.blue),
+            const SizedBox(height: 8),
+            Text(title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: WhaleColors.textPrimary)),
+            const SizedBox(height: 2),
+            Text(subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10, color: WhaleColors.textGrey)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 两列功能卡网格：单张占整行、奇数末张占整行
+  Widget _featureGrid(List<Widget> tiles) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        final full = c.maxWidth;
+        final half = (full - 8) / 2;
+        final single = tiles.length == 1;
+        final odd = tiles.length.isOdd;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (var i = 0; i < tiles.length; i++)
+              SizedBox(
+                width: single || (odd && i == tiles.length - 1) ? full : half,
+                child: Material(
+                  color: WhaleColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: tiles[i],
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
