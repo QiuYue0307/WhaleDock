@@ -263,13 +263,17 @@ class PermissionSectionState extends State<PermissionSection>
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : granted
-          ? IconButton(
-              tooltip: '查看系统设置',
-              onPressed: onManage,
-              icon: Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: WhaleColors.textGrey,
+          ? Semantics(
+              label: '已允许，查看系统设置',
+              button: true,
+              child: IconButton(
+                tooltip: '查看系统设置',
+                onPressed: onManage,
+                icon: Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: WhaleColors.textGrey,
+                ),
               ),
             )
           : FilledButton.tonal(

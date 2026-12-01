@@ -25,7 +25,7 @@ void main() {
     expect(row.right, closeTo(400 - 16, 0.5));
 
     // 排序按钮与分类按钮都在这一行内，且整组贴着右边界
-    final sort = tester.getRect(find.text('排序'));
+    final sort = tester.getRect(find.byKey(const ValueKey('market-sort-button')));
     expect(sort.right, lessThanOrEqualTo(row.right));
     expect(sort.left, greaterThan(row.left));
 

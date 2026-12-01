@@ -441,6 +441,7 @@ class _MarketPageState extends State<MarketPage>
           ),
       ],
       child: Container(
+        key: const ValueKey('market-sort-button'),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: WhaleColors.surface,

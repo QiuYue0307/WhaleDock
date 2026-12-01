@@ -86,8 +86,9 @@ create_backup() {
     return 1
   fi
 
+  local tar_err="$tmp/tar.err"
   if ( cd "$HOME" && tar -czf "$BK_DIR/$name" --exclude='node_modules' --exclude='.cache' \
-        --exclude='__pycache__' -T "$manifest" ) 2>/dev/null; then
+        --exclude='__pycache__' -T "$manifest" ) 2>"$tar_err"; then
     # 状态文件追加进同一个压缩包（tar -rf 对 .tar.gz 不适用，故先解压再重打包）
     if [ -d "$tmp/.whaledock_backup_state" ] && [ -n "$(ls -A "$tmp/.whaledock_backup_state" 2>/dev/null)" ]; then
       local raw="$tmp/main.tar"
@@ -111,7 +112,7 @@ create_backup() {
     rm -rf "$tmp"
     return 0
   fi
-  say "备份失败，目标目录可能不可写或空间不足"
+  say "备份失败：$(tail -n 1 "$tar_err" 2>/dev/null | cut -c1-180)"
   rm -f "$BK_DIR/$name" 2>/dev/null || true
   rm -rf "$tmp"
   return 1
