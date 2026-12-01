@@ -26,11 +26,6 @@ class Store {
       (await _prefs()).setString('qq_engine', v);
 
   /// 工作台缩放比例（1.0 = 原始大小），默认 0.75
-  static Future<double> workbenchZoom() async {
-    final v = (await _prefs()).getDouble('wb_zoom');
-    if (v == null) return 0.75;
-    return v.clamp(0.5, 1.5);
-  }
 
   static Future<void> setWorkbenchZoom(double v) async =>
       (await _prefs()).setDouble('wb_zoom', v.clamp(0.5, 1.5));
@@ -42,18 +37,6 @@ class Store {
 
   static Future<void> setThemeMode(String v) async =>
       (await _prefs()).setString('theme_mode', v);
-
-  static Future<String> workbenchOrientation() async =>
-      (await _prefs()).getString('wb_orient') ?? 'auto';
-
-  static Future<void> setWorkbenchOrientation(String v) async =>
-      (await _prefs()).setString('wb_orient', v);
-
-  /// 引擎默认端口：start.sh 读取 .whaledock/port，被占用时自动顺延
-  static Future<int> defaultPort() async {
-    final v = (await _prefs()).getInt('default_port');
-    return (v == null || v < 1024 || v > 65535) ? 3081 : v;
-  }
 
   static Future<void> setDefaultPort(int v) async =>
       (await _prefs()).setInt('default_port', v.clamp(1024, 65535));

@@ -172,26 +172,8 @@ class _WaveCardState extends State<WaveCard>
                   bottom: 6,
                   child: RiceBowl(fill: widget.riceFill, size: 92),
                 ),
-              // 右下角鲸鱼形象：可在不需要的角色卡里关掉
-              if (widget.showCharacter)
-              Positioned(
-                right: 2,
-                bottom: 2,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onTapCharacter,
-                  child: Image.asset(
-                    'assets/whale.png',
-                    width: whaleSize,
-                    height: whaleSize,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-              ),
               Padding(
-                padding: widget.showCharacter
-                    ? const EdgeInsets.fromLTRB(16, 14, 14, 16)
-                    : const EdgeInsets.fromLTRB(16, 14, 104, 80),
+                padding: const EdgeInsets.fromLTRB(16, 14, 104, 80),
                 child: child,
               ),
             ],
