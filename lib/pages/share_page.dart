@@ -124,9 +124,9 @@ class _SharePageState extends State<SharePage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
               WD.pagePadding,
-              WD.gap16,
+              WD.gap12,
               WD.pagePadding,
-              WD.gap24,
+              WD.gap18,
             ),
             children: [
               Text(
@@ -137,13 +137,13 @@ class _SharePageState extends State<SharePage> {
                   color: WhaleColors.textGrey,
                 ),
               ),
-              const SizedBox(height: WD.gap16),
+              const SizedBox(height: WD.gap12),
               FilledButton(
                 onPressed: _busy ? null : _create,
                 child: Text(_busy ? '处理中' : '生成分享链接'),
               ),
               if (_link.isNotEmpty) ...[
-                const SizedBox(height: WD.gap16),
+                const SizedBox(height: WD.gap12),
                 SelectableText(
                   _link,
                   style: TextStyle(
@@ -151,7 +151,7 @@ class _SharePageState extends State<SharePage> {
                     color: WhaleColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: WD.gap8),
+                const SizedBox(height: WD.gap6),
                 Row(
                   children: [
                     TextButton.icon(
@@ -181,7 +181,7 @@ class _SharePageState extends State<SharePage> {
                 ),
               ],
               if (_error.isNotEmpty) ...[
-                const SizedBox(height: WD.gap12),
+                const SizedBox(height: WD.gap10),
                 Text(
                   _error,
                   style: TextStyle(
@@ -191,7 +191,7 @@ class _SharePageState extends State<SharePage> {
                 ),
               ],
               if (_needEnable) ...[
-                const SizedBox(height: WD.gap12),
+                const SizedBox(height: WD.gap10),
                 Text(
                   '当前主机没有启用分享服务，启用后会下载并重启引擎',
                   style: TextStyle(
@@ -199,14 +199,14 @@ class _SharePageState extends State<SharePage> {
                     color: WhaleColors.textGrey,
                   ),
                 ),
-                const SizedBox(height: WD.gap8),
+                const SizedBox(height: WD.gap6),
                 FilledButton.tonal(
                   onPressed: _busy ? null : _enablePlugin,
                   child: const Text('启用分享服务'),
                 ),
               ],
               if (_enableLog.isNotEmpty) ...[
-                const SizedBox(height: WD.gap12),
+                const SizedBox(height: WD.gap10),
                 SelectableText(
                   _enableLog,
                   style: TextStyle(

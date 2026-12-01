@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
+import '../../widgets/motion.dart';
 import '../tokens/radius.dart';
 import '../tokens/spacing.dart';
 
@@ -45,7 +46,8 @@ class OverviewCard extends StatelessWidget {
     final radius = BorderRadius.circular(AppRadius.tile);
     return Semantics(
       button: onTap != null,
-      child: Material(
+      child: Pressable(
+        child: Material(
         color: WhaleColors.surface,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
@@ -105,6 +107,7 @@ class OverviewCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

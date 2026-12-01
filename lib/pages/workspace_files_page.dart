@@ -194,7 +194,7 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage> {
             _error,
             style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
           ),
-          const SizedBox(height: WD.gap12),
+          const SizedBox(height: WD.gap10),
           FilledButton.tonal(onPressed: _open, child: const Text('重试')),
         ],
       );
@@ -210,9 +210,9 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap8,
+        WD.gap6,
         WD.pagePadding,
-        WD.gap24,
+        WD.gap18,
       ),
       itemCount: _entries.length,
       separatorBuilder: (_, __) =>
@@ -336,7 +336,7 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage> {
                   WD.pagePadding,
                   0,
                   WD.pagePadding,
-                  WD.gap24,
+                  WD.gap18,
                 ),
                 children: [
                   Text(
@@ -355,7 +355,7 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage> {
                       color: WhaleColors.textGrey,
                     ),
                   ),
-                  const SizedBox(height: WD.gap12),
+                  const SizedBox(height: WD.gap10),
                   SelectableText(
                     text.isEmpty ? '（空文件）' : text,
                     style: TextStyle(

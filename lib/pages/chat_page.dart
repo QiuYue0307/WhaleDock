@@ -31,6 +31,7 @@ import '../util/zip_writer.dart';
 import 'phone_control_page.dart';
 import 'logs_page.dart';
 import 'workspace_files_page.dart';
+import '../widgets/chat_motion.dart';
 
 /// 原生对话页：直接连本机 DSH 引擎，不再套 WebView
 ///
@@ -201,14 +202,24 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   Future<void> _applyDefaultModel() async {
     final prefs = await SharedPreferences.getInstance();
     final want = prefs.getString('default_model') ?? '';
+    final provider = prefs.getString('default_provider') ?? '';
     if (want.isEmpty || _c.sessionId.isEmpty) return;
     final catalog = await _c.loadModelCatalog();
-    for (final opt in catalog) {
-      if (opt.model == want) {
-        await _c.selectModel(opt);
-        return;
-      }
+    // 先按供应商匹配，避免两个渠道都有同名模型时选错；没有供应商时只接受唯一候选
+    final matches = catalog
+        .where((o) =>
+            o.model == want &&
+            (provider.isEmpty ||
+                o.provider == provider ||
+                o.provider.contains(provider) ||
+                provider.contains(o.provider)))
+        .toList();
+    if (matches.length == 1) {
+      await _c.selectModel(matches.first);
+      return;
     }
+    final byModel = catalog.where((o) => o.model == want).toList();
+    if (byModel.length == 1) await _c.selectModel(byModel.first);
   }
 
   Future<void> _startEngine() async {
@@ -389,7 +400,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   WD.pagePadding,
                   0,
                   WD.pagePadding,
-                  WD.gap8,
+                  WD.gap6,
                 ),
                 child: Text(
                   '排队消息',
@@ -863,7 +874,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   WD.pagePadding,
                   0,
                   WD.pagePadding,
-                  WD.gap8,
+                  WD.gap6,
                 ),
                 child: Text(
                   '选择模型',
@@ -933,7 +944,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 WD.pagePadding,
                 0,
                 WD.pagePadding,
-                WD.gap8,
+                WD.gap6,
               ),
               child: Text(
                 '思考档位',
@@ -986,7 +997,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             Divider(height: 1, color: WhaleColors.divider),
             if (list.isEmpty)
               Padding(
-                padding: const EdgeInsets.all(WD.gap16),
+                padding: const EdgeInsets.all(WD.gap12),
                 child: Text(
                   '还没有别的会话',
                   style: TextStyle(
@@ -1095,11 +1106,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     return Container(
       margin: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap12,
+        WD.gap10,
         WD.pagePadding,
-        WD.gap4,
+        WD.gap3,
       ),
-      padding: const EdgeInsets.all(WD.gap12),
+      padding: const EdgeInsets.all(WD.gap10),
       decoration: BoxDecoration(
         color: WhaleColors.surface,
         borderRadius: BorderRadius.circular(WD.cardRadius),
@@ -1111,7 +1122,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           Row(
             children: [
               Icon(Icons.shield_outlined, size: 18, color: WhaleColors.warn),
-              const SizedBox(width: WD.gap8),
+              const SizedBox(width: WD.gap6),
               Expanded(
                 child: Text(
                   '${p.toolName} 需要确认',
@@ -1125,7 +1136,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             ],
           ),
           if (p.reason.isNotEmpty) ...[
-            const SizedBox(height: WD.gap8),
+            const SizedBox(height: WD.gap6),
             Text(
               p.reason,
               style: TextStyle(
@@ -1135,7 +1146,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               ),
             ),
           ],
-          const SizedBox(height: WD.gap12),
+          const SizedBox(height: WD.gap10),
           Row(
             children: [
               Expanded(
@@ -1144,7 +1155,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   child: const Text('拒绝'),
                 ),
               ),
-              const SizedBox(width: WD.gap12),
+              const SizedBox(width: WD.gap10),
               Expanded(
                 child: FilledButton(
                   onPressed: () => _c.answerApproval(true),
@@ -1260,11 +1271,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             WD.pagePadding,
             0,
             WD.pagePadding,
-            WD.gap16,
+            WD.gap12,
           ),
           child: Wrap(
-            spacing: WD.gap12,
-            runSpacing: WD.gap12,
+            spacing: WD.gap10,
+            runSpacing: WD.gap10,
             children: [
               _plusTile(
                 ctx,
@@ -1727,7 +1738,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   Widget _embeddedHeader() {
     return Container(
       height: 44,
-      padding: const EdgeInsets.only(left: WD.pagePadding, right: WD.gap4),
+      padding: const EdgeInsets.only(left: WD.pagePadding, right: WD.gap3),
       child: Row(
         children: [
           Expanded(
@@ -1756,7 +1767,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(
           horizontal: WD.pagePadding,
-          vertical: WD.gap8,
+          vertical: WD.gap6,
         ),
         color: WhaleColors.surface,
         child: Row(
@@ -1781,7 +1792,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           WD.pagePadding,
-          WD.gap8,
+          WD.gap6,
           WD.pagePadding,
           0,
         ),
@@ -1887,11 +1898,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         width: double.infinity,
         margin: const EdgeInsets.fromLTRB(
           WD.pagePadding,
-          WD.gap8,
+          WD.gap6,
           WD.pagePadding,
           0,
         ),
-        padding: const EdgeInsets.all(WD.gap12),
+        padding: const EdgeInsets.all(WD.gap10),
         decoration: BoxDecoration(
           color: WhaleColors.surface,
           borderRadius: BorderRadius.circular(WD.buttonRadius),
@@ -1900,7 +1911,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(Icons.error_outline, size: 18, color: WhaleColors.danger),
-            const SizedBox(width: WD.gap8),
+            const SizedBox(width: WD.gap6),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1961,7 +1972,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       );
     }
     return Padding(
-      padding: const EdgeInsets.only(top: WD.gap8),
+      padding: const EdgeInsets.only(top: WD.gap6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -1973,7 +1984,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               color: WhaleColors.blue,
             ),
           ),
-          const SizedBox(width: WD.gap8),
+          const SizedBox(width: WD.gap6),
           Text(
             _c.status.isEmpty ? '正在连接引擎' : _c.status,
             style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
@@ -1996,7 +2007,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 size: 40,
                 color: WhaleColors.textGrey,
               ),
-              const SizedBox(height: WD.gap12),
+              const SizedBox(height: WD.gap10),
               Text(
                 'DSH 引擎还没运行',
                 style: TextStyle(
@@ -2004,7 +2015,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   color: WhaleColors.textPrimary,
                 ),
               ),
-              const SizedBox(height: WD.gap4),
+              const SizedBox(height: WD.gap3),
               Text(
                 '启动之后就能在这里直接对话',
                 style: TextStyle(
@@ -2012,7 +2023,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   color: WhaleColors.textGrey,
                 ),
               ),
-              const SizedBox(height: WD.gap16),
+              const SizedBox(height: WD.gap12),
               FilledButton(
                 onPressed: _startingEngine ? null : _startEngine,
                 child: Text(_startingEngine ? '正在启动' : '启动引擎'),
@@ -2030,7 +2041,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     }
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.symmetric(vertical: WD.gap8),
+      padding: const EdgeInsets.symmetric(vertical: WD.gap6),
       itemCount: _c.bubbles.length + extra,
       itemBuilder: (_, i) {
         if (i < _c.bubbles.length) return _bubble(_c.bubbles[i]);
@@ -2042,12 +2053,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   Widget _bubble(ChatBubble b) =>
-      _FadeIn(key: ValueKey(b.id), child: _bubbleBody(b));
+      ChatFadeIn(key: ValueKey(b.id), child: _bubbleBody(b));
 
   Widget _bubbleBody(ChatBubble b) {
     if (b.summary) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: WD.gap8),
+        padding: const EdgeInsets.symmetric(vertical: WD.gap6),
         child: Center(
           child: Text(
             b.text,
@@ -2069,9 +2080,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             constraints: BoxConstraints(maxWidth: maxWidth),
             margin: const EdgeInsets.fromLTRB(
               48,
-              WD.gap4,
+              WD.gap3,
               WD.pagePadding,
-              WD.gap4,
+              WD.gap3,
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
@@ -2122,9 +2133,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         constraints: BoxConstraints(maxWidth: maxWidth),
         margin: const EdgeInsets.fromLTRB(
           WD.pagePadding,
-          WD.gap8,
+          WD.gap6,
           WD.pagePadding,
-          WD.gap4,
+          WD.gap3,
         ),
         child: GestureDetector(
           onLongPress: () => _bubbleMenu(b),
@@ -2133,11 +2144,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (b.reasoning.isNotEmpty) ...[
-                _ReasoningBox(text: b.reasoning),
-                const SizedBox(height: WD.gap8),
+                ReasoningBox(text: b.reasoning),
+                const SizedBox(height: WD.gap6),
               ],
               if (b.streaming)
-                _PacedText(
+                PacedText(
                   text: shownText,
                   style: TextStyle(
                     fontSize: 14,
@@ -2190,7 +2201,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            const SizedBox(width: WD.gap8),
+            const SizedBox(width: WD.gap6),
             Expanded(
               child: Text(
                 b.text.isEmpty ? '运行 · ${b.tool}' : '${b.tool} · ${b.text}',
@@ -2232,7 +2243,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   color: WhaleColors.textPrimary,
                 ),
               ),
-              const SizedBox(height: WD.gap8),
+              const SizedBox(height: WD.gap6),
               Flexible(
                 child: SingleChildScrollView(
                   child: SelectableText(
@@ -2268,7 +2279,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               size: 28,
               color: WhaleColors.textGrey,
             ),
-            const SizedBox(height: WD.gap12),
+            const SizedBox(height: WD.gap10),
             Text(
               '输入消息开始对话',
               style: TextStyle(
@@ -2276,10 +2287,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 fontSize: WD.fontBody,
               ),
             ),
-            const SizedBox(height: WD.gap16),
+            const SizedBox(height: WD.gap12),
             Wrap(
-              spacing: WD.gap8,
-              runSpacing: WD.gap8,
+              spacing: WD.gap6,
+              runSpacing: WD.gap6,
               alignment: WrapAlignment.center,
               children: [
                 for (final it in items)
@@ -2347,13 +2358,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     }
     if (chips.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.only(bottom: WD.gap8),
+        padding: const EdgeInsets.only(bottom: WD.gap6),
         child: _dockChip(Icons.flag_outlined, '设置目标', _showGoalSheet),
       );
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: WD.gap8),
-      child: Wrap(spacing: WD.gap8, runSpacing: WD.gap4, children: chips),
+      padding: const EdgeInsets.only(bottom: WD.gap6),
+      child: Wrap(spacing: WD.gap6, runSpacing: WD.gap3, children: chips),
     );
   }
 
@@ -2403,7 +2414,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   WD.pagePadding,
                   0,
                   WD.pagePadding,
-                  WD.gap8,
+                  WD.gap6,
                 ),
                 child: Text(
                   '目标',
@@ -2425,7 +2436,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              const SizedBox(height: WD.gap8),
+              const SizedBox(height: WD.gap6),
               Row(
                 children: [
                   TextButton(
@@ -2537,9 +2548,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       child: Container(
         padding: const EdgeInsets.fromLTRB(
           WD.pagePadding,
-          WD.gap8,
+          WD.gap6,
           WD.pagePadding,
-          WD.gap8,
+          WD.gap6,
         ),
         color: WhaleColors.surface,
         child: Column(
@@ -2548,8 +2559,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           children: [
             if (_slash.isNotEmpty)
               Wrap(
-                spacing: WD.gap8,
-                runSpacing: WD.gap4,
+                spacing: WD.gap6,
+                runSpacing: WD.gap3,
                 children: [
                   for (final c in _slash)
                     ActionChip(
@@ -2573,7 +2584,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             _dockBar(),
             if (hasFile)
               Padding(
-                padding: const EdgeInsets.only(bottom: WD.gap8),
+                padding: const EdgeInsets.only(bottom: WD.gap6),
                 child: Row(
                   children: [
                     Icon(
@@ -2581,7 +2592,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                       size: 20,
                       color: WhaleColors.blue,
                     ),
-                    const SizedBox(width: WD.gap8),
+                    const SizedBox(width: WD.gap6),
                     Expanded(
                       child: Text(
                         '${_pendingFile!.name} · ${_pendingFile!.sizeLabel}',
@@ -2607,7 +2618,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               ),
             if (hasImage)
               Padding(
-                padding: const EdgeInsets.only(bottom: WD.gap8),
+                padding: const EdgeInsets.only(bottom: WD.gap6),
                 child: Row(
                   children: [
                     ClipRRect(
@@ -2622,7 +2633,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                             const SizedBox(width: 44, height: 44),
                       ),
                     ),
-                    const SizedBox(width: WD.gap8),
+                    const SizedBox(width: WD.gap6),
                     Text(
                       '待发送图片',
                       style: TextStyle(
@@ -2715,7 +2726,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                const SizedBox(width: WD.gap8),
+                const SizedBox(width: WD.gap6),
                 IconButton.filled(
                   onPressed: _dictating ? _stopDictation : onTap,
                   icon: Icon(_dictating ? Icons.stop : icon),
@@ -2761,11 +2772,11 @@ class _QuestionCardState extends State<_QuestionCard> {
     return Container(
       margin: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap12,
+        WD.gap10,
         WD.pagePadding,
-        WD.gap4,
+        WD.gap3,
       ),
-      padding: const EdgeInsets.all(WD.gap12),
+      padding: const EdgeInsets.all(WD.gap10),
       decoration: BoxDecoration(
         color: WhaleColors.surface,
         borderRadius: BorderRadius.circular(WD.cardRadius),
@@ -2781,7 +2792,7 @@ class _QuestionCardState extends State<_QuestionCard> {
               color: WhaleColors.textGrey,
             ),
           ),
-          const SizedBox(height: WD.gap8),
+          const SizedBox(height: WD.gap6),
           for (final q in widget.pending.questions) ...[
             if (q.header.isNotEmpty)
               Text(
@@ -2799,10 +2810,10 @@ class _QuestionCardState extends State<_QuestionCard> {
                 color: WhaleColors.textPrimary,
               ),
             ),
-            const SizedBox(height: WD.gap8),
+            const SizedBox(height: WD.gap6),
             Wrap(
-              spacing: WD.gap8,
-              runSpacing: WD.gap8,
+              spacing: WD.gap6,
+              runSpacing: WD.gap6,
               children: [
                 for (final opt in q.options)
                   FilterChip(
@@ -2822,7 +2833,7 @@ class _QuestionCardState extends State<_QuestionCard> {
                   ),
               ],
             ),
-            const SizedBox(height: WD.gap8),
+            const SizedBox(height: WD.gap6),
             TextField(
               onChanged: (v) => _custom[q.id] = v,
               decoration: InputDecoration(
@@ -2834,7 +2845,7 @@ class _QuestionCardState extends State<_QuestionCard> {
                 ),
               ),
             ),
-            const SizedBox(height: WD.gap12),
+            const SizedBox(height: WD.gap10),
           ],
           SizedBox(
             width: double.infinity,
@@ -2856,151 +2867,3 @@ class _QuestionCardState extends State<_QuestionCard> {
 ///
 /// 不用「▍」光标：按速率把字吐出来，长停顿只冒一个静点，
 /// 读起来比「整段突然出现 + 竖线闪烁」自然
-class _PacedText extends StatefulWidget {
-  final String text;
-  final TextStyle style;
-
-  const _PacedText({required this.text, required this.style});
-
-  @override
-  State<_PacedText> createState() => _PacedTextState();
-}
-
-class _PacedTextState extends State<_PacedText> {
-  String _shown = '';
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _start();
-  }
-
-  @override
-  void didUpdateWidget(covariant _PacedText oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text) _start();
-  }
-
-  void _start() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(milliseconds: 55), (t) {
-      if (!mounted) {
-        t.cancel();
-        return;
-      }
-      final target = widget.text.length;
-      if (_shown.length >= target) {
-        t.cancel();
-        return;
-      }
-      final remaining = target - _shown.length;
-      // 落后越多追得越快，但每帧至少 1 字（约 18 字/秒保底）
-      final step = (remaining / 6).ceil().clamp(1, 14);
-      final next = _shown.length + step;
-      setState(() {
-        _shown = widget.text.substring(0, next > target ? target : next);
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final waiting = widget.text.isEmpty;
-    return Text(waiting ? '…' : _shown, style: widget.style);
-  }
-}
-
-/// 新气泡淡入 + 上移 8，动效令牌里的标准时长
-class _FadeIn extends StatelessWidget {
-  final Widget child;
-
-  const _FadeIn({super.key, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: WD.stdMs,
-      curve: WD.switchCurve,
-      builder: (context, v, c) => Opacity(
-        opacity: v,
-        child: Transform.translate(offset: Offset(0, 8 * (1 - v)), child: c),
-      ),
-      child: child,
-    );
-  }
-}
-
-/// 思考过程：默认收起成一行，点开看全文
-class _ReasoningBox extends StatefulWidget {
-  final String text;
-
-  const _ReasoningBox({required this.text});
-
-  @override
-  State<_ReasoningBox> createState() => _ReasoningBoxState();
-}
-
-class _ReasoningBoxState extends State<_ReasoningBox> {
-  bool _open = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        InkWell(
-          onTap: () => setState(() => _open = !_open),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.psychology_outlined,
-                size: 14,
-                color: WhaleColors.textGrey,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '思考过程',
-                style: TextStyle(
-                  fontSize: WD.fontAux,
-                  color: WhaleColors.textGrey,
-                ),
-              ),
-              Icon(
-                _open ? Icons.expand_less : Icons.expand_more,
-                size: 16,
-                color: WhaleColors.textGrey,
-              ),
-            ],
-          ),
-        ),
-        AnimatedSize(
-          duration: WD.foldMs,
-          curve: WD.switchCurve,
-          alignment: Alignment.topLeft,
-          child: _open
-              ? Padding(
-                  padding: const EdgeInsets.only(top: WD.gap4),
-                  child: Text(
-                    widget.text,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.6,
-                      color: WhaleColors.textGrey,
-                    ),
-                  ),
-                )
-              : const SizedBox(width: double.infinity),
-        ),
-      ],
-    );
-  }
-}

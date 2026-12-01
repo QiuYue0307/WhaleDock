@@ -67,10 +67,11 @@ class _ModelsPageState extends State<ModelsPage> {
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('default_route', a.name);
+    await prefs.setString('default_provider', a.provider);
     await prefs.setString('default_model', model);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('默认模型：$model（重启引擎后生效）')),
+      SnackBar(content: Text('默认模型：$model（新会话生效）')),
     );
   }
 
@@ -99,6 +100,13 @@ class _ModelsPageState extends State<ModelsPage> {
     final list = await AccountStore.load();
     list.removeWhere((x) => x.id == a.id);
     await AccountStore.save(list);
+    // 默认模型指向已移除渠道时，不能留下一条看不见的默认行
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString('default_route') == a.name) {
+      await prefs.remove('default_route');
+      await prefs.remove('default_provider');
+      await prefs.remove('default_model');
+    }
     if (!mounted) return;
     setState(() {
       _accounts.removeWhere((x) => x.id == a.id);

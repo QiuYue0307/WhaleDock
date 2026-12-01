@@ -20,16 +20,16 @@ class PermissionPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           WD.pagePadding,
-          WD.gap12,
+          WD.gap10,
           WD.pagePadding,
-          WD.gap24,
+          WD.gap18,
         ),
         children: [
           Text(
             '各项功能用到的系统权限；点按某一项时才会向系统申请',
             style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
           ),
-          const SizedBox(height: WD.gap12),
+          const SizedBox(height: WD.gap10),
           FilledButton.tonal(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -39,9 +39,9 @@ class PermissionPage extends StatelessWidget {
             ),
             child: const Text('逐项设置权限'),
           ),
-          const SizedBox(height: WD.gap12),
+          const SizedBox(height: WD.gap10),
           const PermissionSection(),
-          const SizedBox(height: WD.gap16),
+          const SizedBox(height: WD.gap12),
           Text(
             '为什么会用到',
             style: TextStyle(
@@ -50,7 +50,7 @@ class PermissionPage extends StatelessWidget {
               color: WhaleColors.textPrimary,
             ),
           ),
-          const SizedBox(height: WD.gap8),
+          const SizedBox(height: WD.gap6),
           Text(
             '前台服务：引擎在界面之外继续运行时，系统要求有一条可见通知，'
             '这是 Android 的硬性规定\n'

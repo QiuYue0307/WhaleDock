@@ -159,7 +159,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.work_outline, size: 28, color: WhaleColors.textGrey),
-            const SizedBox(height: WD.gap8),
+            const SizedBox(height: WD.gap6),
             Text(
               '还没有工作区，点右上角添加目录',
               style: TextStyle(
@@ -174,9 +174,9 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap8,
+        WD.gap6,
         WD.pagePadding,
-        WD.gap24,
+        WD.gap18,
       ),
       itemCount: _items.length,
       separatorBuilder: (_, __) =>

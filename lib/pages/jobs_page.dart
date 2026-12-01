@@ -171,7 +171,7 @@ class _JobsPageState extends State<JobsPage> {
                       WD.pagePadding,
                       0,
                       WD.pagePadding,
-                      WD.gap8,
+                      WD.gap6,
                     ),
                     child: Text(
                       job.label,
@@ -210,7 +210,7 @@ class _JobsPageState extends State<JobsPage> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: WD.gap8),
+                  const SizedBox(height: WD.gap6),
                 ],
               ),
             ),
@@ -272,7 +272,7 @@ class _JobsPageState extends State<JobsPage> {
             _error,
             style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
           ),
-          const SizedBox(height: WD.gap12),
+          const SizedBox(height: WD.gap10),
           FilledButton.tonal(onPressed: _open, child: const Text('重试')),
         ],
       );
@@ -287,7 +287,7 @@ class _JobsPageState extends State<JobsPage> {
               size: 28,
               color: WhaleColors.textGrey,
             ),
-            const SizedBox(height: WD.gap8),
+            const SizedBox(height: WD.gap6),
             Text(
               '没有后台任务',
               style: TextStyle(
@@ -302,14 +302,14 @@ class _JobsPageState extends State<JobsPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap8,
+        WD.gap6,
         WD.pagePadding,
-        WD.gap24,
+        WD.gap18,
       ),
       children: [
         for (final j in _jobs)
           Container(
-            margin: const EdgeInsets.only(bottom: WD.gap8),
+            margin: const EdgeInsets.only(bottom: WD.gap6),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: whaleCardDecoration(radius: WD.cardRadius),
             child: InkWell(
@@ -324,7 +324,7 @@ class _JobsPageState extends State<JobsPage> {
                     size: 18,
                     color: j.running ? WhaleColors.blue : WhaleColors.textGrey,
                   ),
-                  const SizedBox(width: WD.gap12),
+                  const SizedBox(width: WD.gap10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

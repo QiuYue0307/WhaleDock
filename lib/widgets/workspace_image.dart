@@ -123,7 +123,7 @@ class _WorkspaceImageState extends State<WorkspaceImage> {
     if (_loading) {
       return Container(
         height: widget.height,
-        margin: const EdgeInsets.only(bottom: WD.gap8),
+        margin: const EdgeInsets.only(bottom: WD.gap6),
         decoration: BoxDecoration(
           color: WhaleColors.bg,
           borderRadius: BorderRadius.circular(WD.bubbleRadius),
@@ -140,7 +140,7 @@ class _WorkspaceImageState extends State<WorkspaceImage> {
     if (bytes == null) {
       return Container(
         height: 80,
-        margin: const EdgeInsets.only(bottom: WD.gap8),
+        margin: const EdgeInsets.only(bottom: WD.gap6),
         decoration: BoxDecoration(
           color: WhaleColors.bg,
           borderRadius: BorderRadius.circular(WD.bubbleRadius),

@@ -211,36 +211,6 @@ class WhalePageTransitions extends PageTransitionsBuilder {
   }
 }
 
-/// 全局按压反馈：所有按钮按下时轻微缩小，松开弹回
-///
-/// 统一在主题层做，页面里不用逐处加；幅度很小（0.97），只给"按到了"的手感
-class WhalePressScale extends StatefulWidget {
-  final Widget child;
-  const WhalePressScale({super.key, required this.child});
-
-  @override
-  State<WhalePressScale> createState() => _WhalePressScaleState();
-}
-
-class _WhalePressScaleState extends State<WhalePressScale> {
-  bool _down = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Listener(
-      onPointerDown: (_) => setState(() => _down = true),
-      onPointerUp: (_) => setState(() => _down = false),
-      onPointerCancel: (_) => setState(() => _down = false),
-      child: AnimatedScale(
-        scale: _down ? 0.97 : 1.0,
-        duration: const Duration(milliseconds: 90),
-        curve: Curves.easeOut,
-        child: widget.child,
-      ),
-    );
-  }
-}
-
 ThemeData buildTheme([bool dark = false]) {
   final seed = dark
       ? ColorScheme.fromSeed(

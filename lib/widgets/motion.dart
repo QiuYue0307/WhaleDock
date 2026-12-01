@@ -28,7 +28,7 @@ class _AppearOnceState extends State<AppearOnce> {
   @override
   void initState() {
     super.initState();
-    final delay = Duration(milliseconds: (widget.index.clamp(0, 12)) * 24);
+    final delay = Duration(milliseconds: (widget.index.clamp(0, 8)) * 32);
     _timer = Timer(delay, () {
       if (mounted) setState(() => _shown = true);
     });

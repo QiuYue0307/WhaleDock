@@ -161,9 +161,9 @@ class _SkillsPageState extends State<SkillsPage> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap8,
+        WD.gap6,
         WD.pagePadding,
-        WD.gap24,
+        WD.gap18,
       ),
       itemCount: _items.length,
       separatorBuilder: (_, __) =>
@@ -213,7 +213,7 @@ class _SkillsPageState extends State<SkillsPage> {
               WD.pagePadding,
               0,
               WD.pagePadding,
-              WD.gap24,
+              WD.gap18,
             ),
             children: [
               Text(
@@ -224,7 +224,7 @@ class _SkillsPageState extends State<SkillsPage> {
                   color: WhaleColors.textPrimary,
                 ),
               ),
-              const SizedBox(height: WD.gap12),
+              const SizedBox(height: WD.gap10),
               SelectableText(
                 text.isEmpty ? '没有 SKILL.md' : text,
                 style: TextStyle(

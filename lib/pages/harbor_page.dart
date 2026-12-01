@@ -59,6 +59,8 @@ class _HarborPageState extends State<HarborPage> {
   }
 
   Future<void> _loadPrefs() async {
+    // 先确保服务清单初始化：直接进鲸坞页时 manifests 可能还是空的
+    await ServiceManager.instance.init();
     final ws = await Store.qqWs();
     final visible = <ServiceManifest>[];
     for (final m in ServiceManager.instance.manifests) {

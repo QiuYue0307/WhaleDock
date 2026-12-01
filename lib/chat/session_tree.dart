@@ -98,9 +98,18 @@ class SessionTreeController extends ChangeNotifier {
       if (outline is List) {
         for (final t in outline) {
           if (t is! Map) continue;
-          b.writeln('## 第 ${t['turn']} 轮\n');
-          b.writeln('${t['prompt'] ?? ''}\n');
-          b.writeln('${t['response'] ?? ''}\n');
+          // 投影字段在不同 DSH 版本里命名不一致，按常见别名取，缺了就跳过
+          final prompt =
+              t['prompt'] ?? t['user'] ?? t['input'] ?? t['question'] ?? '';
+          final response = t['response'] ??
+              t['assistant'] ??
+              t['output'] ??
+              t['answer'] ??
+              t['text'] ??
+              '';
+          b.writeln('## 第 ${t['turn'] ?? t['index'] ?? '?'} 轮\n');
+          b.writeln('$prompt\n');
+          b.writeln('$response\n');
         }
       }
       return b.toString();

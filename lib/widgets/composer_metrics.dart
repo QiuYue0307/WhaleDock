@@ -7,7 +7,7 @@ double plusTileWidth(
   double screenWidth, {
   int perRow = 4,
   double padding = WD.pagePadding,
-  double gap = WD.gap12,
+  double gap = WD.gap10,
 }) {
   final usable = screenWidth - padding * 2 - gap * (perRow - 1);
   return usable / perRow;

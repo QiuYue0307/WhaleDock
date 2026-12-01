@@ -208,21 +208,21 @@ class _AccessWalkPageState extends State<AccessWalkPage>
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap16,
+        WD.gap12,
         WD.pagePadding,
-        WD.gap24,
+        WD.gap18,
       ),
       children: [
         Text(
           '各项功能用到的系统权限',
           style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
         ),
-        const SizedBox(height: WD.gap12),
+        const SizedBox(height: WD.gap10),
         Text(
           '第 ${_step + 1} / ${_items.length} 项',
           style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
         ),
-        const SizedBox(height: WD.gap8),
+        const SizedBox(height: WD.gap6),
         Row(
           children: [
             for (var i = 0; i < _items.length; i++)
@@ -238,7 +238,7 @@ class _AccessWalkPageState extends State<AccessWalkPage>
               ),
           ],
         ),
-        const SizedBox(height: WD.gap24),
+        const SizedBox(height: WD.gap18),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -249,7 +249,7 @@ class _AccessWalkPageState extends State<AccessWalkPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(it.icon, size: 26, color: WhaleColors.blue),
-              const SizedBox(height: WD.gap12),
+              const SizedBox(height: WD.gap10),
               Text(
                 it.title,
                 style: TextStyle(
@@ -258,7 +258,7 @@ class _AccessWalkPageState extends State<AccessWalkPage>
                   color: WhaleColors.textPrimary,
                 ),
               ),
-              const SizedBox(height: WD.gap8),
+              const SizedBox(height: WD.gap6),
               Text(
                 it.why,
                 style: TextStyle(
@@ -267,7 +267,7 @@ class _AccessWalkPageState extends State<AccessWalkPage>
                   color: WhaleColors.textGrey,
                 ),
               ),
-              const SizedBox(height: WD.gap16),
+              const SizedBox(height: WD.gap12),
               Row(
                 children: [
                   Icon(
@@ -288,12 +288,12 @@ class _AccessWalkPageState extends State<AccessWalkPage>
             ],
           ),
         ),
-        const SizedBox(height: WD.gap24),
+        const SizedBox(height: WD.gap18),
         FilledButton(
           onPressed: () => _ask(it),
           child: Text(granted ? '查看系统设置' : '去开启'),
         ),
-        const SizedBox(height: WD.gap8),
+        const SizedBox(height: WD.gap6),
         Row(
           children: [
             TextButton(onPressed: _skip, child: const Text('跳过这项')),
@@ -312,16 +312,16 @@ class _AccessWalkPageState extends State<AccessWalkPage>
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap16,
+        WD.gap12,
         WD.pagePadding,
-        WD.gap24,
+        WD.gap18,
       ),
       children: [
         Text(
           '这些设置随时可以在「权限与后台」里改',
           style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
         ),
-        const SizedBox(height: WD.gap12),
+        const SizedBox(height: WD.gap10),
         Container(
           decoration: BoxDecoration(
             color: WhaleColors.surface,
@@ -362,7 +362,7 @@ class _AccessWalkPageState extends State<AccessWalkPage>
             ],
           ),
         ),
-        const SizedBox(height: WD.gap24),
+        const SizedBox(height: WD.gap18),
         FilledButton(onPressed: widget.onDone, child: const Text('完成')),
       ],
     );

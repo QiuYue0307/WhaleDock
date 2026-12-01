@@ -228,15 +228,15 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
       return ListView(
         padding: const EdgeInsets.fromLTRB(
           WD.pagePadding,
-          WD.gap8,
+          WD.gap6,
           WD.pagePadding,
-          WD.gap24,
+          WD.gap18,
         ),
         children: [
           _autoStartTile(),
           Divider(height: 1, color: WhaleColors.divider),
           Padding(
-            padding: const EdgeInsets.only(top: WD.gap12),
+            padding: const EdgeInsets.only(top: WD.gap10),
             child: Text(
               '主机参数读取失败：$_error',
               style: TextStyle(
@@ -259,9 +259,9 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap8,
+        WD.gap6,
         WD.pagePadding,
-        WD.gap24,
+        WD.gap18,
       ),
       itemCount: _items.length + 1,
       separatorBuilder: (_, __) =>

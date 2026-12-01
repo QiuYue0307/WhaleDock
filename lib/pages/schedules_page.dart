@@ -290,7 +290,7 @@ class _SchedulesPageState extends State<SchedulesPage> {
             _error,
             style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
           ),
-          const SizedBox(height: WD.gap12),
+          const SizedBox(height: WD.gap10),
           FilledButton.tonal(onPressed: _load, child: const Text('重试')),
         ],
       );
@@ -306,9 +306,9 @@ class _SchedulesPageState extends State<SchedulesPage> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap8,
+        WD.gap6,
         WD.pagePadding,
-        WD.gap24 + 56,
+        WD.gap18 + 56,
       ),
       itemCount: _tasks.length,
       separatorBuilder: (_, __) =>
@@ -516,7 +516,7 @@ class _SchedulesPageState extends State<SchedulesPage> {
                 WD.pagePadding,
                 0,
                 WD.pagePadding,
-                WD.gap8,
+                WD.gap6,
               ),
               child: Text(
                 '运行历史',

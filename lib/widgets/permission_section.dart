@@ -280,7 +280,7 @@ class PermissionSectionState extends State<PermissionSection>
   }
 
   Widget _divider() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: WD.gap12),
+    padding: const EdgeInsets.symmetric(horizontal: WD.gap10),
     child: Divider(height: 1, color: WhaleColors.divider),
   );
 }

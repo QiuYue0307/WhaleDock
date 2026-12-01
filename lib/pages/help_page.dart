@@ -20,9 +20,9 @@ class HelpPage extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
               WD.pagePadding,
-              WD.gap12,
+              WD.gap10,
               WD.pagePadding,
-              WD.gap24,
+              WD.gap18,
             ),
             children: const [
               _HelpSection(
@@ -110,7 +110,7 @@ class _HelpSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: WD.gap16),
+      padding: const EdgeInsets.only(bottom: WD.gap12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -122,7 +122,7 @@ class _HelpSection extends StatelessWidget {
               color: WhaleColors.textPrimary,
             ),
           ),
-          const SizedBox(height: WD.gap8),
+          const SizedBox(height: WD.gap6),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
@@ -146,7 +146,7 @@ class _HelpSection extends StatelessWidget {
                             color: WhaleColors.textGrey,
                           ),
                         ),
-                        const SizedBox(width: WD.gap8),
+                        const SizedBox(width: WD.gap6),
                         Expanded(
                           child: Text(
                             it,

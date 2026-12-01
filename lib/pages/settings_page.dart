@@ -191,7 +191,8 @@ class _SettingsPageState extends State<SettingsPage> {
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Padding(
@@ -301,6 +302,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 14),
           ],
+          ),
         ),
       ),
     );
@@ -499,7 +501,11 @@ class _Section extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         SectionTitle(title),
-        TileGrid(children: children),
+        // 单条目分组用整行，多条目才用两列网格，避免半宽卡配空右栏
+        if (children.length == 1)
+          children.first
+        else
+          TileGrid(children: children),
       ],
     );
   }

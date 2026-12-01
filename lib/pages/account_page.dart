@@ -167,12 +167,14 @@ class _AccountPageState extends State<AccountPage> {
     );
     if (ok != true || !mounted) return;
     await Store.setApiKey('');
-    await RealRunner.pushApiKey();
+    final cleared = await RealRunner.clearApiKey();
     if (!mounted) return;
     setState(() {
       _key = '';
       _balance = null;
-      _status = '';
+      _status = cleared.ok
+          ? '已清除本机与运行环境里的密钥；运行中的引擎重启后完全生效'
+          : '本机密钥已清除；运行环境清理失败：${cleared.output.split('\n').firstOrNull ?? '未知原因'}';
     });
   }
 

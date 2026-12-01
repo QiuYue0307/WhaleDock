@@ -10,7 +10,6 @@ import '../container/dsh_service.dart';
 import '../container/engine_state.dart';
 import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
-import '../runner.dart';
 import '../service/manager.dart';
 import '../store.dart';
 import '../util/overlay_pet.dart';
@@ -20,7 +19,8 @@ import '../theme.dart';
 import '../theme/tokens.dart';
 import '../theme/motion.dart';
 import '../widgets/app_background.dart';
-import '../widgets/account_section.dart';
+import '../widgets/whale_icon.dart';
+import '../widgets/peak_price_line.dart';
 import '../widgets/motion.dart';
 import 'chat_page.dart';
 import 'harbor_page.dart';
@@ -49,7 +49,6 @@ class _HomeShellState extends State<HomeShell> {
 
   String _balance = '';
   String _apiKey = '';
-  String _currency = 'CNY';
   List<ProviderAccount> _accounts = [];
   int _acct = 0;
   bool _refreshing = false;
@@ -60,7 +59,6 @@ class _HomeShellState extends State<HomeShell> {
 
   /// 会话搜索词（只在本地过滤）
   String _sessionQuery = '';
-  final GlobalKey _riceKey = GlobalKey();
   Set<String> _pinned = {};
   Set<String> _archived = {};
   Set<String> _hidden = {};
@@ -127,7 +125,6 @@ class _HomeShellState extends State<HomeShell> {
       _apiKey = key;
       if (_acct >= accounts.length) _acct = 0;
       _balance = cached?.total ?? '';
-      _currency = cached?.currency ?? 'CNY';
     });
   }
 
@@ -154,7 +151,6 @@ class _HomeShellState extends State<HomeShell> {
       setState(() {
         _refreshing = false;
         _balance = b.total;
-        _currency = b.currency;
       });
       await Store.cacheBalance(b.total, b.currency);
       return;
@@ -177,7 +173,6 @@ class _HomeShellState extends State<HomeShell> {
       setState(() {
         _refreshing = false;
         _balance = b.total;
-        _currency = b.currency;
         _balanceNote = '';
       });
       if (acct.provider.toLowerCase().contains('deepseek')) {
@@ -335,14 +330,14 @@ class _HomeShellState extends State<HomeShell> {
   Widget _topBar() {
     return Container(
       height: 46,
-      padding: const EdgeInsets.symmetric(horizontal: WD.gap8),
+      padding: const EdgeInsets.symmetric(horizontal: WD.gap6),
       child: Row(
         children: [
           IconButton(
             onPressed: _openDrawer,
             icon: Icon(Icons.menu, color: WhaleColors.textPrimary),
           ),
-          const SizedBox(width: WD.gap4),
+          const SizedBox(width: WD.gap3),
           _segmented(),
           const Spacer(),
           InkWell(
@@ -449,7 +444,7 @@ class _HomeShellState extends State<HomeShell> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   WD.pagePadding,
-                  WD.gap8,
+                  WD.gap6,
                   WD.pagePadding,
                   0,
                 ),
@@ -476,9 +471,9 @@ class _HomeShellState extends State<HomeShell> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   WD.pagePadding,
-                  WD.gap12,
-                  WD.gap8,
-                  WD.gap4,
+                  WD.gap10,
+                  WD.gap6,
+                  WD.gap3,
                 ),
                 child: Row(
                   children: [
@@ -514,7 +509,7 @@ class _HomeShellState extends State<HomeShell> {
               Divider(height: 1, color: WhaleColors.divider),
               _drawerCards(),
               Padding(
-                padding: const EdgeInsets.only(left: WD.pagePadding, bottom: WD.gap8),
+                padding: const EdgeInsets.only(left: WD.pagePadding, bottom: WD.gap6),
                 child: Row(
                   children: [
                     Container(
@@ -536,7 +531,7 @@ class _HomeShellState extends State<HomeShell> {
                   ],
                 ),
               ),
-              const SizedBox(height: WD.gap8),
+              const SizedBox(height: WD.gap6),
             ],
         ),
       ),
@@ -544,59 +539,117 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Widget _balanceCard() {
-    final hasAcct = _accounts.isNotEmpty;
-    final acct = hasAcct ? _accounts[_acct] : null;
-    final amt = double.tryParse(_balance.replaceAll(',', ''));
+    final hasKey = _apiKey.isNotEmpty || _accounts.isNotEmpty;
+    final acct = _accounts.isNotEmpty ? _accounts[_acct] : null;
+    final amount = _poked
+        ? '¥0.00'
+        : (_balance.isEmpty ? '—' : '¥$_balance');
+    final note = _balanceNote.isNotEmpty
+        ? _balanceNote
+        : (hasKey ? (acct?.name ?? 'DSH 账户') : '未登录 DSH');
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap8,
+        WD.gap6,
         WD.pagePadding,
-        WD.gap4,
+        WD.gap3,
       ),
-      child: LayoutBuilder(
-        builder: (context, c) => FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: 420,
-            child: AccountSection(
-        riceFill: _riceFill(),
-        apiKey: (acct?.apiKey.isNotEmpty ?? false) ? acct!.apiKey : _apiKey,
-        balance: _balance.isEmpty
-            ? null
-            : Balance(
-                available: true,
-                currency: _currency,
-                total: _balance,
-                granted: '0',
-                toppedUp: '0',
-              ),
-        loading: _refreshing,
-        queried: _balance.isNotEmpty,
-        failed: _balanceNote.startsWith('刷新失败'),
-        rollFrom: amt,
-        rollTo: amt,
-        zeroed: _poked,
-        riceKey: _riceKey,
-        onPoke: (ax, ay) => setState(() => _poked = true),
-        bubbleText: null,
-        onTapCharacter: () {},
-        onOpenAccounting: _openAccounting,
-        onEditKey: _editApiKey,
-        onEggQuery: () {
-          setState(() => _poked = false);
-          _refreshBalance();
-        },
-        flashOk: false,
-        onOpenPlatform: _openTopUp,
-        onTopUp: _openTopUp,
-      ),
-          ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 12, 8, 10),
+        decoration: BoxDecoration(
+          color: WhaleColors.surface,
+          borderRadius: BorderRadius.circular(WD.cardRadius),
+          border: Border.all(color: WhaleColors.divider),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                RiceBowl(fill: _riceFill(), size: 44),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        amount,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          color: WhaleColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        note,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_refreshing)
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  IconButton(
+                    tooltip: '刷新余额',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: hasKey ? _refreshBalance : _editApiKey,
+                    icon: Icon(Icons.refresh,
+                        size: 18, color: WhaleColors.blue),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const PeakPriceLine(),
+            const SizedBox(height: 2),
+            Wrap(
+              spacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: _openAccounting,
+                  style: _miniAction,
+                  child: const Text('小鲸鱼账本', style: TextStyle(fontSize: 11)),
+                ),
+                TextButton(
+                  onPressed: _openTopUp,
+                  style: _miniAction,
+                  child: const Text('给鲸鲸买饭', style: TextStyle(fontSize: 11)),
+                ),
+                TextButton(
+                  onPressed: hasKey ? _editApiKey : _editApiKey,
+                  style: _miniAction,
+                  child: Text(
+                    hasKey ? '更改 API Key' : '登录 DSH',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
+
+  static final ButtonStyle _miniAction = TextButton.styleFrom(
+    visualDensity: VisualDensity.compact,
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    minimumSize: const Size(0, 28),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
 
   /// 饭量与余额挂钩：钱多饭就满一点，最少留一点底
   double _riceFill() {
@@ -614,12 +667,12 @@ class _HomeShellState extends State<HomeShell> {
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: WD.pagePadding,
-          vertical: WD.gap8,
+          vertical: WD.gap6,
         ),
         child: Row(
           children: [
             Icon(Icons.add_comment_outlined, size: 18, color: WhaleColors.blue),
-            const SizedBox(width: WD.gap8),
+            const SizedBox(width: WD.gap6),
             Text(
               '新对话',
               style: TextStyle(fontSize: WD.fontBody, color: WhaleColors.blue),
@@ -688,7 +741,7 @@ class _HomeShellState extends State<HomeShell> {
           Padding(
             padding: const EdgeInsets.fromLTRB(
               WD.pagePadding,
-              WD.gap8,
+              WD.gap6,
               WD.pagePadding,
               2,
             ),
@@ -710,11 +763,11 @@ class _HomeShellState extends State<HomeShell> {
           onLongPress: () => _sessionActions(s),
           child: Container(
             margin: const EdgeInsets.symmetric(
-              horizontal: WD.gap8,
+              horizontal: WD.gap6,
               vertical: 1,
             ),
             padding: const EdgeInsets.symmetric(
-              horizontal: WD.gap8,
+              horizontal: WD.gap6,
               vertical: 8,
             ),
             decoration: BoxDecoration(
@@ -730,7 +783,7 @@ class _HomeShellState extends State<HomeShell> {
                   size: 14,
                   color: active ? WhaleColors.blue : WhaleColors.textGrey,
                 ),
-                const SizedBox(width: WD.gap8),
+                const SizedBox(width: WD.gap6),
                 Expanded(
                   child: Text(
                     SessionTitles.instance.titleOf(s.id) ?? s.title,
@@ -964,7 +1017,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget _drawerCards() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-          WD.pagePadding, WD.gap8, WD.pagePadding, WD.gap8),
+          WD.pagePadding, WD.gap6, WD.pagePadding, WD.gap6),
       child: Pressable(
         onTap: _openSettings,
         child: Material(
@@ -978,7 +1031,7 @@ class _HomeShellState extends State<HomeShell> {
               child: Row(
                 children: [
                   Icon(Icons.settings_outlined, size: 18, color: WhaleColors.blue),
-                  const SizedBox(width: WD.gap8),
+                  const SizedBox(width: WD.gap6),
                   Text('选项',
                       style: TextStyle(
                           fontSize: 12,

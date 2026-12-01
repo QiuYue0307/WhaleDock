@@ -26,8 +26,9 @@ CHECKS = [
         ("absent", r"第 ?[0-9N] ?页|每页 ?50|已扫描|正在取第一页|没加载出来", "lib"),
         ("present", r"正在加载|无法加载插件列表"),
     ]),
-    (4, "余额未自动同步提示", [
-        ("present", r"余额未自动同步"),
+    (4, "抽屉余额卡（原生宽度）", [
+        ("present", r"小鲸鱼账本", "lib/pages/home_shell.dart"),
+        ("present", r"登录 DSH", "lib/pages/home_shell.dart"),
     ]),
     (5, "开屏检测与两类弹窗", [
         ("present", r"正在检测运行环境"),
@@ -76,9 +77,10 @@ CHECKS = [
     (19, "去掉日志服务白名单", [
         ("absent", r"kLogServiceOrder ="),
     ]),
-    (20, "设置页五段", [
-        ("present", r"账户与余额"),
-        ("present", r"服务"),
+    (20, "设置页分组", [
+        ("present", r"登录 DSH", "lib/pages/settings_page.dart"),
+        ("present", r"AI 与模型", "lib/pages/settings_page.dart"),
+        ("present", r"数据", "lib/pages/settings_page.dart"),
     ]),
     (21, "终端对齐 Termux", [
         ("present", r"字号", "lib/pages/pty_terminal_page.dart"),

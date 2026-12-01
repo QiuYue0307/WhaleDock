@@ -62,7 +62,7 @@ class _LogsPageState extends State<LogsPage> {
   bool _loading = true;
   bool _deployed = false;
   List<LogEntry> _all = const [];
-  String _service = 'engine';
+  String _service = '';
 
   @override
   void initState() {
@@ -86,7 +86,16 @@ class _LogsPageState extends State<LogsPage> {
     });
     final services = _serviceList;
     if (services.isNotEmpty && !services.contains(_service)) {
-      _service = services.first;
+      // 默认落在「真的有内容」的服务：引擎日志优先，其次系统/应用日志
+      String? pick;
+      for (final preferred in const ['dsh', 'engine', 'deploy', 'system']) {
+        if (services.contains(preferred) &&
+            _all.any((e) => e.service == preferred)) {
+          pick = preferred;
+          break;
+        }
+      }
+      _service = pick ?? services.first;
       if (mounted) setState(() {});
     }
   }

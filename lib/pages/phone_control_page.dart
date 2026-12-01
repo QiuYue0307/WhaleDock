@@ -96,13 +96,13 @@ class _PhoneControlPageState extends State<PhoneControlPage>
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
               WD.pagePadding,
-              WD.gap16,
+              WD.gap12,
               WD.pagePadding,
-              WD.gap24,
+              WD.gap18,
             ),
             children: [
               _statusCard(),
-              const SizedBox(height: WD.gap12),
+              const SizedBox(height: WD.gap10),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -136,7 +136,7 @@ class _PhoneControlPageState extends State<PhoneControlPage>
                   ),
                 ),
               ),
-              const SizedBox(height: WD.gap16),
+              const SizedBox(height: WD.gap12),
               Text(
                 '能做什么',
                 style: TextStyle(
@@ -145,7 +145,7 @@ class _PhoneControlPageState extends State<PhoneControlPage>
                   color: WhaleColors.textPrimary,
                 ),
               ),
-              const SizedBox(height: WD.gap8),
+              const SizedBox(height: WD.gap6),
               Text(
                 '开启后，引擎可以读取当前屏幕的文字与控件位置，并按指令点按、滑动、返回或输入。'
                 '读取和动作只在指令执行时发生；随时可以在系统设置里关闭，关闭后立即失效。'
@@ -157,13 +157,13 @@ class _PhoneControlPageState extends State<PhoneControlPage>
                 ),
               ),
               if (_ready) ...[
-                const SizedBox(height: WD.gap16),
+                const SizedBox(height: WD.gap12),
                 FilledButton.tonal(
                   onPressed: _busy ? null : _readScreen,
                   child: Text(_busy ? '读取中' : '读取当前屏幕（自检）'),
                 ),
                 if (_screen.isNotEmpty) ...[
-                  const SizedBox(height: WD.gap12),
+                  const SizedBox(height: WD.gap10),
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -205,7 +205,7 @@ class _PhoneControlPageState extends State<PhoneControlPage>
                 size: 20,
                 color: _ready ? WhaleColors.ok : WhaleColors.blue,
               ),
-              const SizedBox(width: WD.gap12),
+              const SizedBox(width: WD.gap10),
               Expanded(
                 child: Text(
                   _ready ? '无障碍服务已开启' : '无障碍服务未开启',
@@ -226,7 +226,7 @@ class _PhoneControlPageState extends State<PhoneControlPage>
             ],
           ),
           if (!_ready) ...[
-            const SizedBox(height: WD.gap8),
+            const SizedBox(height: WD.gap6),
             Text(
               '在系统设置里找到「鲸坞」并开启无障碍服务；开启后回到本页会自动刷新状态',
               style: TextStyle(

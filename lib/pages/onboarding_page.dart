@@ -178,9 +178,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap16,
+        WD.gap12,
         WD.pagePadding,
-        WD.gap8,
+        WD.gap6,
       ),
       child: Column(
         children: [
@@ -192,7 +192,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               filterQuality: FilterQuality.medium,
             ),
           ),
-          const SizedBox(height: WD.gap12),
+          const SizedBox(height: WD.gap10),
           Text(
             '欢迎来到鲸坞',
             style: TextStyle(
@@ -202,7 +202,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               color: WhaleColors.textPrimary,
             ),
           ),
-          const SizedBox(height: WD.gap16),
+          const SizedBox(height: WD.gap12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -259,9 +259,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(
             WD.pagePadding,
-            WD.gap8,
+            WD.gap6,
             WD.pagePadding,
-            WD.gap16,
+            WD.gap12,
           ),
           children: [
             Text(
@@ -271,7 +271,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 color: WhaleColors.textGrey,
               ),
             ),
-            const SizedBox(height: WD.gap12),
+            const SizedBox(height: WD.gap10),
             _card(
               title: '权限',
               children: const [PermissionSection(card: false)],
@@ -282,9 +282,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(
             WD.pagePadding,
-            WD.gap8,
+            WD.gap6,
             WD.pagePadding,
-            WD.gap16,
+            WD.gap12,
           ),
           children: [
             _card(title: '运行环境', children: [_envBlock(canEnter)]),
@@ -294,9 +294,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(
             WD.pagePadding,
-            WD.gap8,
+            WD.gap6,
             WD.pagePadding,
-            WD.gap16,
+            WD.gap12,
           ),
           children: [
             _card(
@@ -308,7 +308,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _readyRow('运行环境', _ready ? '已就绪' : '未搭建'),
-                      const SizedBox(height: WD.gap8),
+                      const SizedBox(height: WD.gap6),
                       Text(
                         _ready
                             ? '可以进入了。进入后引擎会自动启动；引擎没就绪时，可在对话页点「启动引擎」重试。'
@@ -333,7 +333,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     return Row(
       children: [
         Icon(Icons.check_circle_outline, size: 18, color: WhaleColors.ok),
-        const SizedBox(width: WD.gap8),
+        const SizedBox(width: WD.gap6),
         Text(
           '$label：$value',
           style: TextStyle(
@@ -361,7 +361,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 size: 20,
                 color: canEnter ? WhaleColors.ok : WhaleColors.blue,
               ),
-              const SizedBox(width: WD.gap8),
+              const SizedBox(width: WD.gap6),
               Expanded(
                 child: Text(
                   canEnter
@@ -378,7 +378,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ],
           ),
           if (_busy) ...[
-            const SizedBox(height: WD.gap12),
+            const SizedBox(height: WD.gap10),
             ClipRRect(
               borderRadius: BorderRadius.circular(WD.buttonRadius),
               child: LinearProgressIndicator(
@@ -387,7 +387,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 color: WhaleColors.blue,
               ),
             ),
-            const SizedBox(height: WD.gap8),
+            const SizedBox(height: WD.gap6),
             Text(
               '搭建期间可继续浏览其他页面',
               style: TextStyle(
@@ -397,7 +397,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
           ],
           if (_error.isNotEmpty) ...[
-            const SizedBox(height: WD.gap8),
+            const SizedBox(height: WD.gap6),
             Text(
               '搭建没成功：$_error',
               maxLines: 4,
@@ -431,9 +431,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         WD.pagePadding,
-        WD.gap8,
+        WD.gap6,
         WD.pagePadding,
-        WD.gap16,
+        WD.gap12,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

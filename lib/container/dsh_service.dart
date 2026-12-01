@@ -81,6 +81,23 @@ class RealRunner implements Runner {
     return '已完成';
   }
 
+  /// 清掉运行环境里的 Key：只删 Key 文件与凭证里的 DEEPSEEK_API_KEY 行
+  ///
+  /// 之前界面清 Key 只清 SharedPreferences，引擎里的 api_key 还在，
+  /// 表现为「界面未登录、引擎仍能对话」。运行中的引擎还要重启才会丢掉环境变量。
+  static Future<({bool ok, String output})> clearApiKey() async {
+    if (!await RuntimeEnv.instance.ready()) {
+      return (ok: false, output: '运行环境尚未就绪');
+    }
+    final r = await ContainerRunner.instance.run(
+      "rm -f \"\$HOME/.whaledock/api_key\" && "
+      "if [ -f \"\$HOME/.dsh/.credentials.yaml\" ]; then "
+      "sed -i '/DEEPSEEK_API_KEY/d' \"\$HOME/.dsh/.credentials.yaml\"; fi && "
+      "echo KEY_CLEARED",
+    );
+    return (ok: r.ok, output: r.output);
+  }
+
   /// 将选项中保存的 API Key 写入容器
   ///
   /// 此前应用从未把 Key 交给容器，deploy.sh 的「API Key 已写入」一步实际写入为空值，

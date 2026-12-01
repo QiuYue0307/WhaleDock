@@ -213,6 +213,17 @@ class EngineService {
     }
     await ServiceManager.instance.reconcile();
     _syncPhase();
+    if (phase.value != EnginePhase.running || url.isEmpty) {
+      // 标记 running 但端口/进程校验不过：不要向上报成功
+      AppLog.info('引擎启动后校验失败 phase=${phase.value} url=${url.isEmpty ? '空' : '有'}');
+      try {
+        await EngineDaemon.stop();
+      } catch (_) {}
+      return const EngineResult(
+        ok: false,
+        error: '引擎进程未就绪（端口探测失败），请到日志页查看启动输出',
+      );
+    }
     await _ensureDaemonLogPath();
     // 热启动/接管：兼容层是上一次启动验过的，不再重复读大日志
     final problem = warm ? '' : await _verifyLinkGuard(since: startedAt);

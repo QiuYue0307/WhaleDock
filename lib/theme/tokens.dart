@@ -1,5 +1,7 @@
 import 'package:flutter/animation.dart';
 
+import 'motion.dart';
+
 /// 版式令牌：间距、圆角、动效时长集中在这里
 ///
 /// 页面里散写数字会让密度逐渐失控（首页卡片越堆越密就是这么来的）。
@@ -8,11 +10,12 @@ class WD {
   const WD._();
 
   // 间距
-  static const double gap4 = 3;
-  static const double gap8 = 6;
-  static const double gap12 = 10;
-  static const double gap16 = 12;
-  static const double gap24 = 18;
+  // 名字与值必须一致：历史页面按这套密度排版，量值时不会再猜错
+  static const double gap3 = 3;
+  static const double gap6 = 6;
+  static const double gap10 = 10;
+  static const double gap12 = 12;
+  static const double gap18 = 18;
 
   /// 卡片之间的间距：比服务列表更松，避免一眼看着像挤在一起
   static const double cardGap = 10;
@@ -24,15 +27,15 @@ class WD {
   static const double bubbleRadius = 12;
 
   // 动效：按压 90 / 快 160 / 标准 240 / 折叠 280 / 胶囊 340，统一 easeOutCubic
-  static const Duration pressMs = Duration(milliseconds: 90);
-  static const Duration fastMs = Duration(milliseconds: 160);
-  static const Duration switchMs = Duration(milliseconds: 220);
-  static const Duration stdMs = Duration(milliseconds: 240);
-  static const Duration expandMs = Duration(milliseconds: 260);
-  static const Duration foldMs = Duration(milliseconds: 280);
-  static const Duration capsuleMs = Duration(milliseconds: 340);
-  static const Duration bubbleMs = Duration(milliseconds: 200);
-  static const Curve switchCurve = Curves.easeOutCubic;
+  static const Duration pressMs = AppMotion.press;
+  static const Duration fastMs = AppMotion.fast;
+  static const Duration switchMs = AppMotion.standard;
+  static const Duration stdMs = AppMotion.standard;
+  static const Duration expandMs = AppMotion.standard;
+  static const Duration foldMs = AppMotion.fold;
+  static const Duration capsuleMs = AppMotion.capsule;
+  static const Duration bubbleMs = AppMotion.fast;
+  static const Curve switchCurve = AppMotion.enter;
 
   // 字号
   static const double fontAux = 11;

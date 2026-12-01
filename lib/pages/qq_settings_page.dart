@@ -150,7 +150,7 @@ class _QqSettingsPageState extends State<QqSettingsPage> {
                     color: WhaleColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: WD.gap8),
+                const SizedBox(height: WD.gap6),
                 Text(
                   '在电脑或服务器上跑 NapCat / LLBot 之类的 OneBot 实现，'
                   '把它的 WebSocket 地址填在这里。手机端不再跑 Linux QQ，'
@@ -161,7 +161,7 @@ class _QqSettingsPageState extends State<QqSettingsPage> {
                     color: WhaleColors.textGrey,
                   ),
                 ),
-                const SizedBox(height: WD.gap24),
+                const SizedBox(height: WD.gap18),
                 Text(
                   'WebSocket 地址',
                   style: TextStyle(
@@ -169,13 +169,13 @@ class _QqSettingsPageState extends State<QqSettingsPage> {
                     color: WhaleColors.textGrey,
                   ),
                 ),
-                const SizedBox(height: WD.gap8),
+                const SizedBox(height: WD.gap6),
                 TextField(
                   controller: _ws,
                   keyboardType: TextInputType.url,
                   decoration: _dec('ws://192.168.1.10:3001'),
                 ),
-                const SizedBox(height: WD.gap16),
+                const SizedBox(height: WD.gap12),
                 Text(
                   '访问令牌（可选）',
                   style: TextStyle(
@@ -183,25 +183,25 @@ class _QqSettingsPageState extends State<QqSettingsPage> {
                     color: WhaleColors.textGrey,
                   ),
                 ),
-                const SizedBox(height: WD.gap8),
+                const SizedBox(height: WD.gap6),
                 TextField(
                   controller: _token,
                   obscureText: true,
                   decoration: _dec('对方配置的 token'),
                 ),
-                const SizedBox(height: WD.gap16),
+                const SizedBox(height: WD.gap12),
                 Row(
                   children: [
                     OutlinedButton(
                       onPressed: _testing ? null : _test,
                       child: Text(_testing ? '测试中' : '测试连接'),
                     ),
-                    const SizedBox(width: WD.gap12),
+                    const SizedBox(width: WD.gap10),
                     FilledButton(onPressed: _save, child: const Text('保存')),
                   ],
                 ),
                 if (_testResult.isNotEmpty) ...[
-                  const SizedBox(height: WD.gap12),
+                  const SizedBox(height: WD.gap10),
                   Row(
                     children: [
                       Icon(
@@ -226,7 +226,7 @@ class _QqSettingsPageState extends State<QqSettingsPage> {
                     ],
                   ),
                 ],
-                const SizedBox(height: WD.gap24),
+                const SizedBox(height: WD.gap18),
                 Text(
                   '本机跑协议端：需要 Linux QQ 与 glibc 环境，Termux 前缀跑不了，'
                   '计划放到后续的可选运行环境。',
