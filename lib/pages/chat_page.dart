@@ -92,6 +92,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   /// 语音识别进行中：按钮换成实心麦克风并禁用
 
   String _savedSession = '';
+  String _modelAppliedSession = '';
   DateTime? _turnStarted;
   int _turnTokensAtStart = 0;
   bool _lastSending = false;
@@ -238,6 +239,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final want = prefs.getString('default_model') ?? '';
     final provider = prefs.getString('default_provider') ?? '';
     if (_c.sessionId.isEmpty) return;
+    if (_c.currentModel == want && want.isNotEmpty) return;
     final catalog = await _c.loadModelCatalog();
     if (catalog.isEmpty) return;
     if (want.isEmpty) {
@@ -386,6 +388,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _draftSession = _c.sessionId;
       _input.text = _drafts[_draftSession] ?? '';
       _stickToBottom = true;
+    }
+    if (_c.sessionId.isNotEmpty &&
+        _c.sessionId != _modelAppliedSession &&
+        _c.currentModel.isEmpty) {
+      _modelAppliedSession = _c.sessionId;
+      unawaited(_applyDefaultModel());
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients || !_stickToBottom) return;
@@ -1838,12 +1846,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         ]),
         WdActionGroup(title: '会话', actions: [
           WdAction(
-            icon: Icons.tune,
-            label: '切换模型',
-            description: '当前对话的模型与推理强度',
-            onTap: _showModelPicker,
-          ),
-          WdAction(
             icon: Icons.queue,
             label: '排队消息',
             description: '查看、撤回或立即发送',
@@ -2595,6 +2597,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           _showGoalSheet,
         ),
       );
+    } else {
+      chips.add(_dockChip(Icons.flag_outlined, '设置目标', _showGoalSheet));
     }
     if (chips.isEmpty) {
       return Padding(

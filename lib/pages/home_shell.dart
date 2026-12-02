@@ -891,7 +891,7 @@ class _HomeShellState extends State<HomeShell> {
             ListTile(
               leading: Icon(Icons.delete_outline, color: WhaleColors.danger),
               title: Text('删除', style: TextStyle(color: WhaleColors.danger)),
-              subtitle: const Text('只从本机列表移除，引擎数据不删'),
+              subtitle: const Text('永久删除，不可恢复'),
               onTap: () => Navigator.of(ctx).pop('delete'),
             ),
           ],
@@ -971,18 +971,38 @@ class _HomeShellState extends State<HomeShell> {
             archived = true;
           }
         } catch (_) {}
-        // 2) 删会话目录与投影缓存（运行时脚本只接受安全 id）
+        // 2) 删会话目录与投影缓存：内联执行，不依赖运行时脚本是否已更新。
+        //    旧运行环境没有 session_delete.sh 时，之前会提示已归档但文件没删。
         var deleted = false;
         final safeId = RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(s.id);
         try {
           if (!safeId) throw const FormatException('session id');
-
+          final id = s.id;
+          final cmd = r'''
+ID="__ID__"
+for base in "$HOME"/.dsh/sessions/*; do
+  [ -d "$base" ] || continue
+  for d in "$base"/*; do
+    [ -d "$d" ] || continue
+    n="$(basename "$d")"
+    if [ "$n" = "$ID" ] || [ "$n" = "session-$ID" ]; then rm -rf -- "$d"; fi
+  done
+done
+for f in "$HOME"/.dsh/storages/session_projcache/sessions/*.json; do
+  [ -f "$f" ] || continue
+  n="$(basename "$f" .json)"
+  if [ "$n" = "$ID" ] || [ "$n" = "session-$ID" ]; then rm -f -- "$f"; fi
+done
+echo deleted
+'''.replaceFirst('__ID__', id);
           final r = await ContainerRunner.instance.run(
-            'bash "\$FILES_DIR/app-runtime/session_delete.sh" "${s.id}"',
+            cmd,
             timeout: const Duration(seconds: 30),
           );
           deleted = r.ok && r.output.contains('deleted');
         } catch (_) {}
+        SessionTitles.instance.remove(s.id);
+        await _tree.refresh();
         if (!mounted) return;
         setState(() {
           _hidden.remove(s.id);

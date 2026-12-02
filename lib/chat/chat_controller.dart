@@ -1045,6 +1045,31 @@ class ChatController extends ChangeNotifier {
     final text = echo.text;
     final reasoning = echo.reasoning;
     if (text.isEmpty && reasoning.isEmpty) return;
+    // 流式 chunk 已经建了 live 气泡；assistant echo 再插一条就会出现
+    // 两个思考块/两份正文。这里合并到 live，不新增重复气泡。
+    ChatBubble? live = _find(_liveId);
+    if (live == null) {
+      for (var i = bubbles.length - 1; i >= 0; i--) {
+        final b = bubbles[i];
+        if (b.role != BubbleRole.assistant) continue;
+        if (b.streaming ||
+            (b.text.trim() == text.trim() &&
+                b.reasoning.trim() == reasoning.trim())) {
+          live = b;
+        }
+        break;
+      }
+    }
+    if (live != null) {
+      if (text.isNotEmpty && live.text.trim().isEmpty) live.text = text;
+      if (reasoning.isNotEmpty && live.reasoning.trim().isEmpty) {
+        live.reasoning = reasoning;
+      }
+      live.streaming = false;
+      if (_liveId == live.id) _liveId = '';
+      _notify();
+      return;
+    }
     bubbles.add(
       ChatBubble(
         id: 'a-${bubbles.length}',
@@ -1093,6 +1118,18 @@ class ChatController extends ChangeNotifier {
     PetMoodBus.send(PetSignal.turnEnd);
     _setStatus('');
     _sending = false;
+    final toolsThisTurn = _toolsThisTurn;
+    // 简单回复不展示思考：本轮没有工具、正文不长时，思考只是噪声。
+    if (toolsThisTurn == 0) {
+      for (var i = _turnStartIndex; i < bubbles.length; i++) {
+        final b = bubbles[i];
+        if (b.role == BubbleRole.assistant &&
+            !b.summary &&
+            b.text.trim().length < 300) {
+          b.reasoning = '';
+        }
+      }
+    }
     // 轮末把本轮的过程（工具行、只有思考没有正文的气泡）收成一个可展开组；
     // 最终回复保留在原位。生成中仍然逐条实时显示。
     if (_turnStartIndex <= bubbles.length) {

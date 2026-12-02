@@ -24,6 +24,11 @@ class SessionTitles extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 删除会话后清掉本地标题缓存
+  void remove(String id) {
+    if (_titles.remove(id) != null) notifyListeners();
+  }
+
   /// 引擎只返回空标题时不要覆盖已有标题
   void keep(String id, String title) => set(id, title);
 }

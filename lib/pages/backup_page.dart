@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../container/container_runner.dart';
+import '../util/log_archive.dart';
 import '../theme.dart';
 
 /// 备份：导出 / 导入配置
@@ -68,9 +69,22 @@ class _BackupPageState extends State<BackupPage> {
       'cd \$FILES_DIR/app-runtime && $cmd',
       timeout: const Duration(minutes: 3),
     );
+    if (r.output.isNotEmpty) {
+      await LogArchive.save('backup', 'run', r.output);
+    }
     if (!mounted) return;
     setState(() => _busy = false);
-    _toast(r.ok ? okMsg : failMsg);
+    if (r.ok) {
+      _toast(okMsg);
+    } else {
+      final lines = r.output
+          .split('\n')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      final tail = lines.isEmpty ? '' : lines.last;
+      _toast(tail.isEmpty ? failMsg : '$failMsg：$tail');
+    }
     _load();
   }
 

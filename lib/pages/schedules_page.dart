@@ -231,7 +231,7 @@ class _SchedulesPageState extends State<SchedulesPage> {
     if (conn == null) return;
     setState(() => _busy = 'create');
     try {
-      await conn.call('schedule/create', {
+      final created = await conn.call('schedule/create', {
         'request': {
           'title': t,
           'prompt': p,
@@ -239,8 +239,20 @@ class _SchedulesPageState extends State<SchedulesPage> {
           'target': {'kind': 'new_once'},
         },
       });
+      final createdId = created['id']?.toString() ?? '';
+      if (createdId.isEmpty) {
+        throw StateError('主机没有返回任务 id');
+      }
       if (!mounted) return;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
       await _load();
+      if (mounted && _tasks.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('任务已创建，但列表没有刷新；请点右上角刷新重试'),
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
