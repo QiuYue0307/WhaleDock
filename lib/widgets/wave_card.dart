@@ -25,6 +25,12 @@ class WaveCard extends StatefulWidget {
   /// 右侧饭团 key：彩蛋粒子从这里飞出
   final GlobalKey? riceKey;
 
+  /// 右侧饭团占位；窄卡片可收窄
+  final double rightInset;
+
+  /// 饭团尺寸
+  final double riceSize;
+
   /// 鲸鱼形象在卡片内占用的方块边长，气泡与内容都要按它让位
   static const double whaleSize = 96;
 
@@ -44,6 +50,8 @@ class WaveCard extends StatefulWidget {
     this.onShake,
     this.bubbleText,
     this.riceKey,
+    this.rightInset = 104,
+    this.riceSize = 92,
   });
 
   @override
@@ -179,11 +187,11 @@ class _WaveCardState extends State<WaveCard>
                     duration: const Duration(milliseconds: 900),
                     curve: Curves.easeOutCubic,
                     builder: (_, v, __) =>
-                        RiceBowl(key: widget.riceKey, fill: v, size: 92),
+                        RiceBowl(key: widget.riceKey, fill: v, size: widget.riceSize),
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 104, 80),
+                padding: EdgeInsets.fromLTRB(16, 14, widget.rightInset, 80),
                 child: child,
               ),
             ],

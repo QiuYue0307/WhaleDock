@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../chat/dsh_connection.dart';
 import '../chat/session_tree.dart';
 import '../chat/session_titles.dart';
+import '../container/container_runner.dart';
 import '../container/dsh_service.dart';
 import '../container/engine_state.dart';
 import '../container/runtime_env.dart';
@@ -626,50 +627,44 @@ class _HomeShellState extends State<HomeShell> {
         WD.gap3,
       ),
       child: LayoutBuilder(
-        builder: (context, c) => FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: 420,
-            child: AccountSection(
-              riceFill: _riceFill(),
-              apiKey: (acct?.apiKey.isNotEmpty ?? false) ? acct!.apiKey : _apiKey,
-              balance: _balance.isEmpty
-                  ? null
-                  : Balance(
-                      available: true,
-                      currency: _currency,
-                      total: _balance,
-                      granted: '0',
-                      toppedUp: '0',
-                    ),
-              loading: _refreshing,
-              queried: _balance.isNotEmpty,
-              failed: _balanceNote.startsWith('刷新失败'),
-              rollFrom: _poked ? 0 : _rollFrom,
-              rollTo: _poked ? 0 : amt,
-              zeroed: _poked,
-              riceKey: _riceKey,
-              onPoke: _poke,
-              bubbleText: _bubble,
-              onTapCharacter: () {},
-              onOpenAccounting: _openAccounting,
-              onEditKey: _editApiKey,
-              onEggQuery: () {
-                _bubbleTimer?.cancel();
-                setState(() {
-                  _poked = false;
-                  _bubble = null;
-                  _bursting = false;
-                });
-                _stopEggGravity();
-                _refreshBalance();
-              },
-              flashOk: false,
-              onOpenPlatform: _openTopUp,
-              onTopUp: _openTopUp,
-            ),
-          ),
+        builder: (context, c) => AccountSection(
+          compact: c.maxWidth < 380,
+          riceFill: _riceFill(),
+          apiKey: (acct?.apiKey.isNotEmpty ?? false) ? acct!.apiKey : _apiKey,
+          balance: _balance.isEmpty
+              ? null
+              : Balance(
+                  available: true,
+                  currency: _currency,
+                  total: _balance,
+                  granted: '0',
+                  toppedUp: '0',
+                ),
+          loading: _refreshing,
+          queried: _balance.isNotEmpty,
+          failed: _balanceNote.startsWith('刷新失败'),
+          rollFrom: _poked ? 0 : _rollFrom,
+          rollTo: _poked ? 0 : amt,
+          zeroed: _poked,
+          riceKey: _riceKey,
+          onPoke: _poke,
+          bubbleText: _bubble,
+          onTapCharacter: () {},
+          onOpenAccounting: _openAccounting,
+          onEditKey: _editApiKey,
+          onEggQuery: () {
+            _bubbleTimer?.cancel();
+            setState(() {
+              _poked = false;
+              _bubble = null;
+              _bursting = false;
+            });
+            _stopEggGravity();
+            _refreshBalance();
+          },
+          flashOk: false,
+          onOpenPlatform: _openTopUp,
+          onTopUp: _openTopUp,
         ),
       ),
     );
@@ -956,7 +951,8 @@ class _HomeShellState extends State<HomeShell> {
           builder: (ctx) => AlertDialog(
             title: const Text('删除对话'),
             content: const Text(
-              '会从列表移除，并在引擎里归档这个会话；归档后不会再出现在会话列表。',
+              '永久删除这个会话和它的子会话，不能恢复。'
+              '如果只想暂时隐藏，请用「归档」。',
             ),
             actions: [
               TextButton(
@@ -964,14 +960,17 @@ class _HomeShellState extends State<HomeShell> {
                 child: const Text('取消'),
               ),
               FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: WhaleColors.danger,
+                ),
                 onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('删除'),
+                child: const Text('永久删除'),
               ),
             ],
           ),
         );
         if (ok != true) return;
-        // 先在引擎侧归档：只藏本机列表的话，换设备/重建索引会原样回来
+        // 1) 先停/归档，保证引擎不再写这个会话
         var archived = false;
         try {
           final url = ServiceManager.instance.urlOf('dsh');
@@ -984,14 +983,40 @@ class _HomeShellState extends State<HomeShell> {
             archived = true;
           }
         } catch (_) {}
+        // 2) 删会话目录与投影缓存（运行时脚本只接受安全 id）
+        var deleted = false;
+        try {
+          final r = await ContainerRunner.instance.run(
+            'bash "\$FILES_DIR/app-runtime/session_delete.sh" "${s.id}"',
+            timeout: const Duration(seconds: 30),
+          );
+          deleted = r.ok && r.output.contains('deleted');
+        } catch (_) {}
         if (!mounted) return;
-        setState(() => _hidden.add(s.id));
+        setState(() {
+          _hidden.remove(s.id);
+          _archived.remove(s.id);
+          _pinned.remove(s.id);
+          if (_sessionId == s.id) {
+            _sessionId = '';
+            _forceNewChat = true;
+            _chatTick++;
+          }
+        });
         await Store.setHiddenSessions(_hidden);
+        await Store.setArchivedSessions(_archived);
+        await Store.setPinnedSessions(_pinned);
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(archived ? '已删除并从引擎归档' : '已从本机列表移除（引擎归档失败）'),
-            duration: const Duration(seconds: 2),
+            content: Text(
+              deleted
+                  ? '已永久删除'
+                  : archived
+                      ? '引擎已归档，但本机会话文件未删除（运行环境可能未更新）'
+                      : '删除失败，请查看日志',
+            ),
+            duration: const Duration(seconds: 3),
           ),
         );
       case 'export':

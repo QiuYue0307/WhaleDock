@@ -19,6 +19,9 @@ class AccountSection extends StatelessWidget {
   /// 彩蛋生效时：余额显示为零
   final bool zeroed;
 
+  /// 窄抽屉：收窄右侧饭团占位，避免整卡缩放
+  final bool compact;
+
   /// 余额滚动：第一帧显示上次缓存值，查到新值后从旧值滚到新值
   final double? rollFrom;
   final double? rollTo;
@@ -45,6 +48,7 @@ class AccountSection extends StatelessWidget {
     required this.rollFrom,
     required this.rollTo,
     required this.zeroed,
+    this.compact = false,
     required this.riceKey,
     required this.onPoke,
     required this.bubbleText,
@@ -174,6 +178,8 @@ class AccountSection extends StatelessWidget {
                 onShake: onPoke,
                 bubbleText: bubbleText,
                 riceKey: riceKey,
+                rightInset: compact ? 84 : 104,
+                riceSize: compact ? 72 : 92,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -253,8 +259,8 @@ class AccountSection extends StatelessWidget {
                     Transform.translate(
                       offset: const Offset(0, 6),
                       child: Padding(
-                        padding: const EdgeInsets.only(
-                          right: WaveCard.whaleSize - 4,
+                        padding: EdgeInsets.only(
+                          right: compact ? 78 : WaveCard.whaleSize - 4,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

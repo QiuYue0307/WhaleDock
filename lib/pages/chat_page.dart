@@ -10,6 +10,7 @@ import '../chat/chat_controller.dart';
 import '../chat/error_kind.dart';
 import '../chat/session_titles.dart';
 import '../widgets/action_sheet.dart';
+import '../widgets/model_picker_sheet.dart';
 import '../widgets/workspace_image.dart';
 import '../chat/protocol_parse.dart';
 import '../container/engine_service.dart';
@@ -236,8 +237,27 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final prefs = await SharedPreferences.getInstance();
     final want = prefs.getString('default_model') ?? '';
     final provider = prefs.getString('default_provider') ?? '';
-    if (want.isEmpty || _c.sessionId.isEmpty) return;
+    if (_c.sessionId.isEmpty) return;
     final catalog = await _c.loadModelCatalog();
+    if (catalog.isEmpty) return;
+    if (want.isEmpty) {
+      // 没有显式默认：如果引擎也没给当前模型，选第一个并落成默认，
+      // 首页/选择器都有确定选中项，不出现“两个都未选中”
+      if (_c.currentModel.isEmpty) {
+        final first = catalog.first;
+        final ok = await _c.selectModel(
+          first,
+          effort: first.defaultEffort.isNotEmpty
+              ? first.defaultEffort
+              : (first.efforts.isNotEmpty ? first.efforts.first.id : ''),
+        );
+        if (ok) {
+          await prefs.setString('default_provider', first.provider);
+          await prefs.setString('default_model', first.model);
+        }
+      }
+      return;
+    }
     // 先按供应商匹配，避免两个渠道都有同名模型时选错；没有供应商时只接受唯一候选
     final matches = catalog
         .where((o) =>
@@ -920,7 +940,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
-  /// 模型选择：按供应商分组，模型用卡片；选完再挑思考档位
+  /// 模型选择：默认模型/当前模型决定首次选中；模型与推理强度同面板
   Future<void> _showModelPicker() async {
     final models = await _c.loadModelCatalog();
     if (!mounted) return;
@@ -930,130 +950,37 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       ).showSnackBar(const SnackBar(content: Text('没有可用的模型，请先在设置里接入模型')));
       return;
     }
-    final picked = await showModalBottomSheet<ModelOption>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(ctx).size.height * 0.75,
-          ),
-          child: _modelPicker(ctx, models),
-        ),
-      ),
-    );
-    if (picked == null || !mounted) return;
-    var effort = picked.defaultEffort;
-    if (picked.efforts.length > 1) {
-      effort = await _pickEffort(picked) ?? '';
+    final prefs = await SharedPreferences.getInstance();
+    var provider = _c.currentProvider;
+    var model = _c.currentModel;
+    if (model.isEmpty) {
+      provider = prefs.getString('default_provider') ?? '';
+      model = prefs.getString('default_model') ?? '';
+    }
+    if (model.isEmpty) {
+      // 没有任何当前/默认值：第一个可用模型就是实际默认，面板里必须显示为选中
+      provider = models.first.provider;
+      model = models.first.model;
     }
     if (!mounted) return;
-    final ok = await _c.selectModel(picked, effort: effort);
+    final picked = await showModelPickerSheet(
+      context,
+      models: models,
+      currentProvider: provider,
+      currentModel: model,
+    );
+    if (picked == null || !mounted) return;
+    final ok = await _c.selectModel(picked.option, effort: picked.effort);
+    if (!mounted) return;
+    if (ok) {
+      await prefs.setString('default_provider', picked.option.provider);
+      await prefs.setString('default_model', picked.option.model);
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(ok ? '已切换到 ${picked.name}' : '切换模型失败'),
+        content: Text(ok ? '已切换到 ${picked.option.name}' : '切换模型失败'),
         duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  Widget _modelPicker(BuildContext ctx, List<ModelOption> models) {
-    final groups = <String, List<ModelOption>>{};
-    for (final m in models) {
-      groups.putIfAbsent(m.providerName, () => []).add(m);
-    }
-    return ListView(
-      shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(WD.pagePadding, 0, WD.pagePadding, 12),
-      children: [
-        Text('选择模型', style: TextStyle(fontSize: WD.fontStrong, fontWeight: FontWeight.w600, color: WhaleColors.textPrimary)),
-        const SizedBox(height: 8),
-        for (final entry in groups.entries) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 6),
-            child: Text(entry.key, style: TextStyle(fontSize: WD.fontAux, fontWeight: FontWeight.w600, color: WhaleColors.textGrey)),
-          ),
-          for (final m in entry.value)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Material(
-                color: WhaleColors.surface,
-                borderRadius: BorderRadius.circular(14),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => Navigator.of(ctx).pop(m),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(m.name, style: TextStyle(fontSize: WD.fontBody, fontWeight: FontWeight.w600, color: WhaleColors.textPrimary)),
-                              if (m.description.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(m.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey)),
-                              ],
-                            ],
-                          ),
-                        ),
-                        if (m.provider == _c.currentProvider && m.model == _c.currentModel)
-                          Icon(Icons.check_circle, size: 20, color: WhaleColors.ok)
-                        else
-                          Icon(Icons.chevron_right, size: 18, color: WhaleColors.textGrey),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ],
-    );
-  }
-
-  Future<String?> _pickEffort(ModelOption option) async {
-    return showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                WD.pagePadding,
-                0,
-                WD.pagePadding,
-                WD.gap6,
-              ),
-              child: Text(
-                '思考档位',
-                style: TextStyle(
-                  fontSize: WD.fontStrong,
-                  fontWeight: FontWeight.w600,
-                  color: WhaleColors.textPrimary,
-                ),
-              ),
-            ),
-            for (final e in option.efforts)
-              ListTile(
-                title: Text(e.name, style: TextStyle(fontSize: WD.fontBody)),
-                trailing:
-                    e.id ==
-                        (_c.currentEffort.isEmpty
-                            ? option.defaultEffort
-                            : _c.currentEffort)
-                    ? Icon(Icons.check, size: 18, color: WhaleColors.ok)
-                    : null,
-                onTap: () => Navigator.of(ctx).pop(e.id),
-              ),
-          ],
-        ),
       ),
     );
   }
@@ -2619,7 +2546,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   Widget _dockBar() {
-    final chips = <Widget>[];
+    final chips = <Widget>[
+      _dockChip(
+        Icons.tune,
+        _c.currentModelLabel.isEmpty
+            ? '选择模型'
+            : '${_c.currentModelLabel}${_c.currentEffortLabel.isEmpty ? '' : ' · ${_c.currentEffortLabel}'}',
+        _showModelPicker,
+      ),
+    ];
     final usedTokens = _c.inputTokens + _c.outputTokens;
     if (usedTokens > 60000) {
       chips.add(

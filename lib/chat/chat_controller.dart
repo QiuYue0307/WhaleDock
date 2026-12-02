@@ -212,6 +212,17 @@ class ChatController extends ChangeNotifier {
     return opt?.name ?? currentModel;
   }
 
+  String get currentEffortLabel {
+    if (currentEffort.isEmpty) return '';
+    final opt = _modelCache[currentProvider + '/' + currentModel];
+    if (opt != null) {
+      for (final e in opt.efforts) {
+        if (e.id == currentEffort) return e.name;
+      }
+    }
+    return currentEffort;
+  }
+
   final Map<String, ModelOption> _modelCache = {};
 
   /// 输入框上方的状态：计划模式、待办、目标

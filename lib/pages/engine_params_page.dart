@@ -31,6 +31,7 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
   bool _loading = true;
   String _error = '';
   bool _saving = false;
+  bool _advanced = false;
   bool _autoStart = false;
 
   static const _show = {
@@ -201,7 +202,7 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
     return Scaffold(
       backgroundColor: WhaleColors.bg,
       appBar: AppBar(
-        title: const Text('引擎参数'),
+        title: const Text('高级设置'),
         actions: [
           IconButton(
             tooltip: '重启引擎',
@@ -278,6 +279,30 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
         ],
       );
     }
+    if (!_advanced) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(
+          WD.pagePadding,
+          WD.gap6,
+          WD.pagePadding,
+          WD.gap18,
+        ),
+        children: [
+          _autoStartTile(),
+          Divider(height: 1, color: WhaleColors.divider),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('显示高级引擎参数'),
+            subtitle: Text(
+              '给排查问题用；不熟悉的项保持默认',
+              style: TextStyle(fontSize: WD.fontAux, color: WhaleColors.textGrey),
+            ),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => setState(() => _advanced = true),
+          ),
+        ],
+      );
+    }
     if (_items.isEmpty) {
       return Center(
         child: Text(
@@ -293,14 +318,22 @@ class _EngineParamsPageState extends State<EngineParamsPage> {
         WD.pagePadding,
         WD.gap18,
       ),
-      itemCount: _items.length + 1,
+      itemCount: _items.length + 2,
       separatorBuilder: (_, __) =>
           Divider(height: 1, color: WhaleColors.divider),
       itemBuilder: (_, i) {
         if (i == 0) {
           return _autoStartTile();
         }
-        final ns = _items[i - 1];
+        if (i == 1) {
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('隐藏高级引擎参数'),
+            trailing: const Icon(Icons.expand_less, size: 18),
+            onTap: () => setState(() => _advanced = false),
+          );
+        }
+        final ns = _items[i - 2];
         final leaves = _leaves(ns.value);
         return ExpansionTile(
           title: Text(ns.ns, style: TextStyle(fontSize: WD.fontBody)),
