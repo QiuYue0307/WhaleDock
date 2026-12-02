@@ -67,8 +67,6 @@ class _HomeShellState extends State<HomeShell> {
 
   // 余额卡彩蛋：摇晃/倒置把饭撒了，余额显示归零，点余额查一下才恢复
   bool _poked = false;
-  String? _bubble;
-  Timer? _bubbleTimer;
   int _eggSeq = 0;
   bool _bursting = false;
   StreamSubscription<dynamic>? _eggSensors;
@@ -246,17 +244,12 @@ class _HomeShellState extends State<HomeShell> {
     final line = WhaleQuips.pickEgg();
     setState(() {
       _poked = true;
-      _bubble = line;
       _eggGravity.value = Offset(ax, ay);
       _eggSeq++;
       _bursting = true;
     });
     PetHost.showBubble(line);
     _listenEggGravity();
-    _bubbleTimer?.cancel();
-    _bubbleTimer = Timer(const Duration(seconds: 5), () {
-      if (mounted) setState(() => _bubble = null);
-    });
   }
 
   void _listenEggGravity() {
@@ -339,7 +332,6 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
-    _bubbleTimer?.cancel();
     _eggSensors?.cancel();
     _eggGravity.dispose();
     SessionTitles.instance.removeListener(_onTree);
@@ -658,10 +650,8 @@ class _HomeShellState extends State<HomeShell> {
           onOpenAccounting: _openAccounting,
           onEditKey: _editApiKey,
           onEggQuery: () {
-            _bubbleTimer?.cancel();
             setState(() {
               _poked = false;
-              _bubble = null;
               _bursting = false;
             });
             _stopEggGravity();
