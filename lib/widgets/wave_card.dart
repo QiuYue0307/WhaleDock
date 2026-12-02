@@ -31,6 +31,9 @@ class WaveCard extends StatefulWidget {
   /// 饭团尺寸
   final double riceSize;
 
+  /// 底部为内容预留的空白；窄卡片由 child 自己控制
+  final double bottomInset;
+
   /// 鲸鱼形象在卡片内占用的方块边长，气泡与内容都要按它让位
   static const double whaleSize = 96;
 
@@ -52,6 +55,7 @@ class WaveCard extends StatefulWidget {
     this.riceKey,
     this.rightInset = 104,
     this.riceSize = 92,
+    this.bottomInset = 80,
   });
 
   @override
@@ -191,7 +195,7 @@ class _WaveCardState extends State<WaveCard>
                   ),
                 ),
               Padding(
-                padding: EdgeInsets.fromLTRB(16, 14, widget.rightInset, 80),
+                padding: EdgeInsets.fromLTRB(16, 14, widget.rightInset, widget.bottomInset),
                 child: child,
               ),
             ],

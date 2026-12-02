@@ -134,6 +134,10 @@ class AccountSection extends StatelessWidget {
       );
     }
 
+    if (compact) {
+      return _compactCard(balance);
+    }
+
     // 配置完成后：左上为余额图标、右下为鲸鱼形象；
     // 时段提示与三个操作统一落在左下角，右侧整列留给鲸鱼与气泡
     final currency = balance?.currency ?? 'CNY';
@@ -301,6 +305,99 @@ class AccountSection extends StatelessWidget {
       ],
     );
   }
+  Widget _compactCard(Balance? balance) {
+    final currency = balance?.currency ?? 'CNY';
+    final failedNow = failed && !loading && rollTo == null;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(apiKey),
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, 8 * (1 - t)), child: child),
+      ),
+      child: SizedBox(
+        height: 176,
+        child: WaveCard(
+          showCharacter: false,
+          riceFill: zeroed ? 0 : riceFill,
+          onTapCharacter: onTapCharacter,
+          onShake: onPoke,
+          bubbleText: bubbleText,
+          riceKey: riceKey,
+          rightInset: 78,
+          riceSize: 64,
+          bottomInset: 8,
+          radius: 18,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '余额',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: WhaleColors.textGrey,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        _BalanceValue(
+                          from: zeroed ? 0 : rollFrom,
+                          to: zeroed ? 0 : rollTo,
+                          currency: currency,
+                          loading: loading,
+                          failed: failedNow,
+                          flashOk: flashOk,
+                          compact: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  SizedBox(
+                    height: 30,
+                    child: FilledButton.icon(
+                      onPressed: onEggQuery,
+                      icon: const Icon(Icons.search, size: 14),
+                      label: const Text('查询', style: TextStyle(fontSize: 12)),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: WhaleColors.blue.withOpacity(0.90),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        elevation: 0,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              PeakPriceLine(),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  Expanded(child: _CompactAction('账本', onOpenAccounting)),
+                  Expanded(child: _CompactAction('买饭', onTopUp)),
+                  Expanded(child: _CompactAction('改 Key', onEditKey)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 余额卡片左下角的文字操作
@@ -327,6 +424,36 @@ class _CardAction extends StatelessWidget {
   }
 }
 
+/// 窄卡片上的紧凑文字操作
+class _CompactAction extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _CompactAction(this.label, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(0, 24),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11),
+        ),
+      ),
+    );
+  }
+
+}
+
+
 /// 余额数值：第一帧显示上次缓存值，查到新值后从旧值滚动到新值；
 /// 同时右上角冒出变化数字（花掉红 -x / 充值绿 +x），随滚动淡出右上飘走
 
@@ -337,6 +464,7 @@ class _BalanceValue extends StatelessWidget {
   final bool loading;
   final bool failed;
   final bool flashOk;
+  final bool compact;
 
   const _BalanceValue({
     required this.from,
@@ -345,6 +473,7 @@ class _BalanceValue extends StatelessWidget {
     required this.loading,
     required this.failed,
     this.flashOk = false,
+    this.compact = false,
   });
 
   @override
@@ -352,7 +481,7 @@ class _BalanceValue extends StatelessWidget {
     // 三种状态统一字号，避免状态切换时卡片高度跳动
     // 常态就是深色：显式写死，不能靠继承（继承到的是海洋底那套白色）
     final big = TextStyle(
-      fontSize: 28,
+      fontSize: compact ? 23 : 28,
       fontWeight: FontWeight.w700,
       color: WhaleColors.textPrimary,
     );
@@ -398,7 +527,13 @@ class _BalanceValue extends StatelessWidget {
             child: AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 260),
               style: big.copyWith(color: flashOk ? WhaleColors.blue : null),
-              child: Text('${val.toStringAsFixed(2)} $currency'),
+              child: Text(
+                compact
+                    ? '${val.toStringAsFixed(2)} $currency'
+                    : '${val.toStringAsFixed(2)} $currency',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
         ),

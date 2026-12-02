@@ -314,6 +314,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     // 引擎重启后（端口/token 变化）旧连接已不可用：重新连一次并恢复当前会话。
     // _booting 期间由 _boot 自己连，_reconnecting 防止事件抖动时重复触发。
     final url = machine.url;
+    // 保存 Key/重启引擎期间，旧连接的 follow 会先报连接拒绝；
+    // 这是受控重启的中间态，不能当错误弹给用户。等 ready 后 _reconnect。
+    if (machine.status == EngineStatus.starting ||
+        machine.status == EngineStatus.stopping ||
+        machine.status == EngineStatus.stopped) {
+      if (_c.error.isNotEmpty) _c.clearError();
+    }
     if (!_booting &&
         !_reconnecting &&
         machine.status == EngineStatus.ready &&
