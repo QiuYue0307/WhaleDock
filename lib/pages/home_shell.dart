@@ -18,6 +18,7 @@ import '../service/manager.dart';
 import '../store.dart';
 import '../runner.dart';
 import '../util/overlay_pet.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/rice_burst.dart';
 import '../widgets/whale_quips.dart';
 import '../util/phone_bridge.dart';
@@ -948,30 +949,15 @@ class _HomeShellState extends State<HomeShell> {
         setState(() => _archived.add(s.id));
         await Store.setArchivedSessions(_archived);
       case 'delete':
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('删除对话'),
-            content: const Text(
-              '永久删除这个会话和它的子会话，不能恢复。'
+        final ok = await showWdConfirm(
+          context,
+          title: '删除对话',
+          message: '永久删除这个会话和它的子会话，不能恢复。'
               '如果只想暂时隐藏，请用「归档」。',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: WhaleColors.danger,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('永久删除'),
-              ),
-            ],
-          ),
+          confirmLabel: '永久删除',
+          danger: true,
         );
-        if (ok != true) return;
+        if (!ok) return;
         // 1) 先停/归档，保证引擎不再写这个会话
         var archived = false;
         try {
