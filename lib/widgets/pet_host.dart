@@ -280,22 +280,20 @@ class _PetHostState extends State<PetHost> {
             ),
           ),
         ),
-        if (_bubble != null)
-          buildPartnerBubble(
-            context: context,
-            text: _bubble!,
-            kind: _bubbleKind,
-            anchor: Rect.fromLTWH(pos.dx, pos.dy, _size, _size),
-            safe: Rect.fromLTRB(
-              12,
-              mq.padding.top + 8,
-              mq.size.width - 12,
-              mq.size.height -
-                  mq.padding.bottom -
-                  (_avoidKeyboard ? _keyboard : 0) -
-                  8,
-            ),
+        PartnerBubbleOverlay(
+          text: _bubble,
+          kind: _bubbleKind,
+          anchor: Rect.fromLTWH(pos.dx, pos.dy, _size, _size),
+          safe: Rect.fromLTRB(
+            12,
+            mq.padding.top + 8,
+            mq.size.width - 12,
+            mq.size.height -
+                mq.padding.bottom -
+                (_avoidKeyboard ? _keyboard : 0) -
+                8,
           ),
+        ),
       ],
     );
   }
