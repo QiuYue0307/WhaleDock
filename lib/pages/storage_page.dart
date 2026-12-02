@@ -420,13 +420,23 @@ class _StoragePageState extends State<StoragePage> {
   Widget _catRow(Map<String, String> c, int maxBytes) {
     final key = c['key'] ?? '';
     final bytes = int.tryParse(c['bytes'] ?? '0') ?? 0;
-    final ratio = (bytes / maxBytes).clamp(0.0, 1.0);
+    final ratio = (bytes / maxBytes).clamp(0.0, 1.0).toDouble();
     final canClean = _cleanable.containsKey(key);
+    final label = c['label'] ?? key;
+    final path = c['path'] ?? '';
+    final icon = switch (key) {
+      'runtime' => Icons.memory,
+      'logs' => Icons.description_outlined,
+      'cache' => Icons.cleaning_services_outlined,
+      'workspace' => Icons.folder_outlined,
+      'backups' => Icons.backup_outlined,
+      _ => Icons.folder_open_outlined,
+    };
     return InkWell(
       onTap: () => Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => _CategoryDetailPage(
-          label: c['label'] ?? key,
-          path: c['path'] ?? '',
+          label: label,
+          path: path,
           bytesText: _fmt(c['bytes']),
           bytes: bytes,
           note: _cleanHint[key] ?? '',
@@ -435,61 +445,82 @@ class _StoragePageState extends State<StoragePage> {
         ),
       )),
       child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(c['label'] ?? key,
-                    style: const TextStyle(fontSize: 13)),
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: WhaleColors.blue.withOpacity(0.10),
+                borderRadius: BorderRadius.circular(10),
               ),
-              Text(_fmt(c['bytes']),
-                  style: TextStyle(
-                      fontSize: 12, color: WhaleColors.textGrey)),
-              const SizedBox(width: 8),
-            ],
-          ),
-          const SizedBox(height: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: ratio,
-              minHeight: 4,
-              backgroundColor: WhaleColors.blue.withOpacity(0.10),
-              color: WhaleColors.blue.withOpacity(0.55),
+              child: Icon(icon, size: 18, color: WhaleColors.blue),
             ),
-          ),
-          Row(
-            children: [
-              if ((c['path'] ?? '').isNotEmpty)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: Text(c['path']!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      Text(
+                        _fmt(c['bytes']),
                         style: TextStyle(
-                            fontSize: 10, color: WhaleColors.textGrey)),
+                          fontSize: 12,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
+                    ],
                   ),
-                )
-              else
-                const Spacer(),
-              if (canClean)
-                TextButton(
-                  onPressed: () => _clean(key),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    minimumSize: const Size(0, 26),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  if (path.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      path,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: WhaleColors.textGrey,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: ratio,
+                      minHeight: 4,
+                      backgroundColor: WhaleColors.blue.withOpacity(0.10),
+                      color: WhaleColors.blue.withOpacity(0.55),
+                    ),
                   ),
-                  child: const Text('清理', style: TextStyle(fontSize: 11)),
+                ],
+              ),
+            ),
+            if (canClean)
+              IconButton(
+                tooltip: '清理',
+                onPressed: () => _clean(key),
+                icon: Icon(
+                  Icons.delete_outline,
+                  size: 18,
+                  color: WhaleColors.textGrey,
                 ),
-            ],
-          ),
-        ],
-      ),
+              )
+            else
+              const SizedBox(width: 8),
+          ],
+        ),
       ),
     );
   }
