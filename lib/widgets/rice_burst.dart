@@ -37,7 +37,7 @@ class RiceBurst extends StatefulWidget {
 class _RiceBurstState extends State<RiceBurst>
     with SingleTickerProviderStateMixin {
   static const _duration = 3.2;
-  static const _gravityScale = 50.0;
+  static const _gravityScale = 35.0;
 
   late final AnimationController _c = AnimationController(
     vsync: this,
@@ -82,7 +82,7 @@ class _RiceBurstState extends State<RiceBurst>
     final uy = dir.dy / m;
     final rnd = math.Random();
     for (var c = 0; c < 8; c++) {
-      final speed = 130 + rnd.nextDouble() * 170;
+      final speed = (130 + rnd.nextDouble() * 170) * 0.7;
       final jx = (rnd.nextDouble() - 0.5) * 60;
       final jy = (rnd.nextDouble() - 0.5) * 60;
       final cx = (rnd.nextDouble() - 0.5) * 16;

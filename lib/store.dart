@@ -202,6 +202,13 @@ class Store {
   }
 
   /// 鲸鲸对用户的称呼
+  /// 伙伴的默认名字：用户可改，默认 deepseek
+  static Future<String> partnerName() async =>
+      (await _prefs()).getString('partner_name') ?? 'deepseek';
+  static Future<void> setPartnerName(String v) async =>
+      (await _prefs()).setString(
+          'partner_name', v.trim().isEmpty ? 'deepseek' : v.trim());
+
   static Future<String> userAlias() async =>
       (await _prefs()).getString('user_alias') ?? '老大';
   static Future<void> setUserAlias(String v) async =>

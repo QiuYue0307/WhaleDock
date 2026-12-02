@@ -27,7 +27,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
   bool _quiet = false;
   bool _outside = false;
   String _alias = '老大';
-  bool _snap = true;
+  String _name = 'deepseek';
   bool _avoidKb = true;
   bool _loaded = false;
 
@@ -43,7 +43,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
     final quiet = await Store.petQuiet();
     final outside = await Store.petOverlay();
     final alias = await Store.userAlias();
-    final snap = await Store.petSnap();
+    final name = await Store.partnerName();
     final avoidKb = await Store.petAvoidKeyboard();
     if (!mounted) return;
     setState(() {
@@ -53,7 +53,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
       _quiet = quiet;
       _outside = outside;
       _alias = alias;
-      _snap = snap;
+      _name = name;
       _avoidKb = avoidKb;
       _loaded = true;
     });
@@ -92,6 +92,35 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
     await Store.setUserAlias(v);
     final saved = await Store.userAlias();
     if (mounted) setState(() => _alias = saved);
+  }
+
+  Future<void> _editName() async {
+    final ctrl = TextEditingController(text: _name);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('伙伴名字'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '默认 deepseek'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (v == null || !mounted) return;
+    await Store.setPartnerName(v);
+    final saved = await Store.partnerName();
+    if (mounted) setState(() => _name = saved);
   }
 
   Future<void> _setOutside(bool v) async {
@@ -137,13 +166,13 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: WhaleColors.bg,
-      appBar: AppBar(title: const Text('宠物', style: TextStyle(fontSize: 18))),
+      appBar: AppBar(title: const Text('伙伴', style: TextStyle(fontSize: 18))),
       body: _loaded
           ? ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 _PetSection(
-                  title: '宠物',
+                  title: '伙伴',
                   children: [
                     SwitchListTile(
                       value: _enabled,
@@ -154,9 +183,9 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
                         size: 20,
                         color: WhaleColors.blue,
                       ),
-                      title: const Text('显示宠物', style: TextStyle(fontSize: 14)),
+                      title: const Text('显示伙伴', style: TextStyle(fontSize: 14)),
                       subtitle: Text(
-                        '关掉后首页右下角不再出现鲸鲸',
+                        '关掉后首页右下角不再出现伙伴',
                         style: TextStyle(
                           fontSize: 11,
                           color: WhaleColors.textGrey,
@@ -178,12 +207,33 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
                         style: TextStyle(fontSize: 14),
                       ),
                       subtitle: Text(
-                        '在桌面也看得到鲸鲸；需要悬浮窗权限',
+                        '在桌面也看得到伙伴；需要悬浮窗权限',
                         style: TextStyle(
                           fontSize: 11,
                           color: WhaleColors.textGrey,
                         ),
                       ),
+                    ),
+                    ListTile(
+                      contentPadding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+                      leading: Icon(
+                        Icons.badge_outlined,
+                        size: 20,
+                        color: WhaleColors.blue,
+                      ),
+                      title: const Text('伙伴名字', style: TextStyle(fontSize: 14)),
+                      subtitle: Text(
+                        '气泡、通知和台词里怎么称呼她',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: WhaleColors.textGrey,
+                        ),
+                      ),
+                      trailing: Text(
+                        _name,
+                        style: TextStyle(fontSize: 13, color: WhaleColors.blue),
+                      ),
+                      onTap: _editName,
                     ),
                     ListTile(
                       contentPadding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
@@ -208,31 +258,6 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
                         style: TextStyle(fontSize: 13, color: WhaleColors.blue),
                       ),
                       onTap: _editAlias,
-                    ),
-                    SwitchListTile(
-                      value: _snap,
-                      onChanged: (v) async {
-                        setState(() => _snap = v);
-                        await Store.setPetSnap(v);
-                        PetHost.reload.value++;
-                      },
-                      contentPadding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
-                      secondary: Icon(
-                        Icons.vertical_align_center,
-                        size: 20,
-                        color: WhaleColors.blue,
-                      ),
-                      title: const Text(
-                        '吸附屏幕边缘',
-                        style: TextStyle(fontSize: 14),
-                      ),
-                      subtitle: Text(
-                        '拖动松手后自动贴到左右两侧；关闭后停在松手的位置',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: WhaleColors.textGrey,
-                        ),
-                      ),
                     ),
                     SwitchListTile(
                       value: _avoidKb,

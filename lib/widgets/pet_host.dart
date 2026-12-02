@@ -44,7 +44,6 @@ class _PetHostState extends State<PetHost> {
   static const _petCh = MethodChannel('whaledock/pet_overlay');
   bool _on = true;
   bool _quiet = false;
-  bool _snap = true;
   bool _avoidKeyboard = true;
   double _size = 72;
   bool _resting = false;
@@ -107,7 +106,6 @@ class _PetHostState extends State<PetHost> {
     final on = await Store.petEnabled();
     final size = await Store.petSize();
     final quiet = await Store.petQuiet();
-    final snap = await Store.petSnap();
     final avoid = await Store.petAvoidKeyboard();
     final pos = await Store.petPosition();
     if (!mounted) return;
@@ -115,7 +113,6 @@ class _PetHostState extends State<PetHost> {
       _on = on;
       _size = size.clamp(56.0, 120.0);
       _quiet = quiet;
-      _snap = snap;
       _avoidKeyboard = avoid;
       final mq = MediaQuery.of(context);
       _pos = pos == null
@@ -245,62 +242,99 @@ class _PetHostState extends State<PetHost> {
               setState(() => _pos = next);
             },
             onPanEnd: (_) async {
-              final cur = _pos ?? pos;
-              var settled = cur;
-              if (_snap) {
-                final leftX = 12.0;
-                settled = Offset(
-                  cur.dx + _size / 2 < mq.size.width / 2 ? leftX : maxX,
-                  cur.dy,
-                );
-              }
-              setState(() {
-
-                _pos = settled;
-              });
+              // 不做吸附：松手位置就是当前位置。
+              final settled = _pos ?? pos;
+              setState(() => _pos = settled);
               await _savePos(settled);
             },
             child: PetOverlay(size: _size, quiet: _quiet, onLongPress: _menu),
           ),
         ),
         if (_bubble != null)
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: _keyboard + 12,
-            child: IgnorePointer(
-              child: Align(
-                alignment: Alignment.bottomRight,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: WhaleColors.surface,
-                    borderRadius: BorderRadius.circular(WD.buttonRadius + 2),
-                    border: Border.all(color: WhaleColors.divider),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x1A000000),
-                        blurRadius: 10,
-                        offset: Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: Text(
-                    _bubble!,
-                    style: TextStyle(
-                      fontSize: WD.fontAux,
-                      height: 1.4,
-                      color: WhaleColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          _bubbleLayer(context, mq, pos),
       ],
     );
   }
+  /// 气泡放在伙伴周围有空间的一侧：先上、再右、再左、再下，全部越界时选最大可用区域。
+  Widget _bubbleLayer(BuildContext context, MediaQueryData mq, Offset pos) {
+    final safeTop = mq.padding.top + 8;
+    final safeBottom =
+        mq.size.height - mq.padding.bottom - (_avoidKeyboard ? _keyboard : 0) - 8;
+    const gap = 8.0;
+    const bh = 64.0;
+    final bw = math.min(220.0, mq.size.width - 24);
+    double leftFor(double centerX) =>
+        (centerX - bw / 2).clamp(12.0, mq.size.width - bw - 12);
+    final top = pos.dy - gap - bh;
+    double left;
+    double topPos;
+    Alignment origin;
+    if (top >= safeTop) {
+      left = leftFor(pos.dx + _size / 2);
+      topPos = top;
+      origin = Alignment.bottomCenter;
+    } else if (pos.dx + _size + gap + bw <= mq.size.width - 12) {
+      left = pos.dx + _size + gap;
+      topPos = (pos.dy + _size / 2 - bh / 2).clamp(safeTop, safeBottom - bh);
+      origin = Alignment.centerLeft;
+    } else if (pos.dx - gap - bw >= 12) {
+      left = pos.dx - gap - bw;
+      topPos = (pos.dy + _size / 2 - bh / 2).clamp(safeTop, safeBottom - bh);
+      origin = Alignment.centerRight;
+    } else if (pos.dy + _size + gap + bh <= safeBottom) {
+      left = leftFor(pos.dx + _size / 2);
+      topPos = pos.dy + _size + gap;
+      origin = Alignment.topCenter;
+    } else {
+      left = leftFor(pos.dx + _size / 2);
+      topPos = top.clamp(safeTop, safeBottom - bh);
+      origin = Alignment.bottomCenter;
+    }
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final dot = TweenAnimationBuilder<double>(
+      key: ValueKey(_bubble),
+      tween: Tween<double>(begin: reduceMotion ? 1 : 0, end: 1),
+      duration: Duration(milliseconds: reduceMotion ? 0 : 180),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.scale(
+          scale: reduceMotion ? 1 : 0.94 + 0.06 * t,
+          alignment: origin,
+          child: child,
+        ),
+      ),
+      child: Container(
+        constraints: BoxConstraints(maxWidth: bw),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: WhaleColors.surface,
+          borderRadius: BorderRadius.circular(WD.buttonRadius + 2),
+          border: Border.all(color: WhaleColors.divider),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x1A000000),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Text(
+          _bubble!,
+          style: TextStyle(
+            fontSize: 12,
+            height: 1.4,
+            fontWeight: FontWeight.w400,
+            color: WhaleColors.textPrimary,
+          ),
+        ),
+      ),
+    );
+    return Positioned(
+      left: left,
+      top: topPos,
+      child: IgnorePointer(child: dot),
+    );
+  }
+
 }
