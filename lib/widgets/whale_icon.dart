@@ -181,27 +181,57 @@ class OceanWavesPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    // 底色：浅色是淡蓝到白，深色是深海蓝到近黑
+    final rect = Rect.fromLTWH(0, 0, w, h);
+    // 三层底色：上浅下深，水面有体积；深色模式保持深海到近黑
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, w, h),
+      rect,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
+          stops: const [0, 0.55, 1],
           colors: dark
-              ? const [Color(0xFF13233A), Color(0xFF0C1622)]
-              : const [Color(0xFFD8E8FF), Color(0xFFEFF6FF)],
-        ).createShader(Rect.fromLTWH(0, 0, w, h)),
+              ? const [Color(0xFF162943), Color(0xFF0E1C30), Color(0xFF08111D)]
+              : const [Color(0xFFF2F7FF), Color(0xFFDCEBFF), Color(0xFFC5DDFF)],
+        ).createShader(rect),
     );
 
-    // 两层波浪
-    void wave(double baseY, double amp, Color color) {
+    // 右上柔光：让浅色不糊成一块，也给数字一点“水面上方”的纵深
+    canvas.drawCircle(
+      Offset(w * 0.82, h * 0.16),
+      w * 0.72,
+      Paint()
+        ..shader = RadialGradient(
+          colors: dark
+              ? const [Color(0x332E5D93), Color(0x00000000)]
+              : const [Color(0x99FFFFFF), Color(0x00FFFFFF)],
+        ).createShader(Rect.fromCircle(
+          center: Offset(w * 0.82, h * 0.16),
+          radius: w * 0.72,
+        )),
+    );
+
+    // 底部压暗：浪花下沿更深，卡片不会像一张平白纸
+    canvas.drawRect(
+      Rect.fromLTWH(0, h * 0.52, w, h * 0.48),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: dark
+              ? const [Color(0x00000000), Color(0x4D000000)]
+              : const [Color(0x00000000), Color(0x14204A8A)],
+        ).createShader(Rect.fromLTWH(0, h * 0.52, w, h * 0.48)),
+    );
+
+    // 三层波浪：后层淡、前层深，浪头更有层次
+    void wave(double baseY, double amp, double cycles, Color color) {
       final p = Path()..moveTo(0, baseY);
       for (var x = 0.0; x <= w; x += w / 40) {
         p.lineTo(
             x,
             baseY +
-                math.sin((x / w) * math.pi * 3 + phase) *
+                math.sin((x / w) * math.pi * cycles + phase) *
                     amp *
                     (1 + surge * 0.8));
       }
@@ -211,10 +241,12 @@ class OceanWavesPainter extends CustomPainter {
       canvas.drawPath(p, Paint()..color = color);
     }
 
-    wave(h * 0.58, h * 0.035,
-        dark ? const Color(0x334D8BFE) : const Color(0x264D6BFE));
-    wave(h * 0.74, h * 0.028,
-        dark ? const Color(0x264D8BFE) : const Color(0x1A4D6BFE));
+    wave(h * 0.50, h * 0.030, 2.4,
+        dark ? const Color(0x224D8BFE) : const Color(0x1F6E8FFF));
+    wave(h * 0.62, h * 0.035, 3.0,
+        dark ? const Color(0x334D8BFE) : const Color(0x2E4D6BFE));
+    wave(h * 0.78, h * 0.026, 3.6,
+        dark ? const Color(0x264D8BFE) : const Color(0x1F4D6BFE));
   }
 
   @override

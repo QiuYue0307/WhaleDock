@@ -308,6 +308,24 @@ class AccountSection extends StatelessWidget {
   Widget _compactCard(Balance? balance) {
     final currency = balance?.currency ?? 'CNY';
     final failedNow = failed && !loading && rollTo == null;
+    final refresh = SizedBox(
+      height: 30,
+      child: FilledButton.icon(
+        onPressed: onEggQuery,
+        icon: const Icon(Icons.refresh, size: 15),
+        label: const Text('刷新', style: TextStyle(fontSize: 12)),
+        style: FilledButton.styleFrom(
+          backgroundColor: WhaleColors.blue.withOpacity(0.90),
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+          elevation: 0,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+      ),
+    );
     return TweenAnimationBuilder<double>(
       key: ValueKey(apiKey),
       tween: Tween<double>(begin: 0, end: 1),
@@ -319,25 +337,24 @@ class AccountSection extends StatelessWidget {
       ),
       child: SizedBox(
         height: 176,
-        child: WaveCard(
-          showCharacter: false,
-          riceFill: zeroed ? 0 : riceFill,
-          onTapCharacter: onTapCharacter,
-          onShake: onPoke,
-          bubbleText: bubbleText,
-          riceKey: riceKey,
-          rightInset: 78,
-          riceSize: 64,
-          bottomInset: 8,
-          radius: 18,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: WaveCard(
+                showCharacter: false,
+                riceFill: zeroed ? 0 : riceFill,
+                onTapCharacter: onTapCharacter,
+                onShake: onPoke,
+                bubbleText: bubbleText,
+                riceKey: riceKey,
+                rightInset: 78,
+                riceSize: 64,
+                bottomInset: 8,
+                radius: 18,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -360,40 +377,23 @@ class AccountSection extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  SizedBox(
-                    height: 30,
-                    child: FilledButton.icon(
-                      onPressed: onEggQuery,
-                      icon: const Icon(Icons.refresh, size: 15),
-                      label: const Text('刷新', style: TextStyle(fontSize: 12)),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: WhaleColors.blue.withOpacity(0.90),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        elevation: 0,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
+                    const Spacer(),
+                    PeakPriceLine(),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Expanded(child: _CompactAction('小鲸鱼账本', onOpenAccounting)),
+                        Expanded(child: _CompactAction('给鲸鲸买饭', onTopUp)),
+                        Expanded(child: _CompactAction('更改 API Key', onEditKey)),
+                      ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const Spacer(),
-              PeakPriceLine(),
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Expanded(child: _CompactAction('小鲸鱼账本', onOpenAccounting)),
-                  Expanded(child: _CompactAction('给鲸鲸买饭', onTopUp)),
-                  Expanded(child: _CompactAction('更改 API Key', onEditKey)),
-                ],
-              ),
-            ],
-          ),
+            ),
+            // 刷新必须在卡片自己的右上角，不被内容缩进带到里面
+            Positioned(top: 10, right: 10, child: refresh),
+          ],
         ),
       ),
     );

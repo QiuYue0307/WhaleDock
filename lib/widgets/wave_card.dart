@@ -76,10 +76,10 @@ class _WaveCardState extends State<WaveCard>
 
   /// 原生传感器事件流（MainActivity 的 EventChannel）：陀螺仪与加速度计
   StreamSubscription<dynamic>? _sensors;
-  DateTime _lastShake = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// 倒置持续计时：竖屏倒置（y 轴重力）或屏幕朝下（z 轴重力）满 0.9 秒触发一次
-  Timer? _invertTimer;
+  /// 双甩彩蛋：两次强甩间隔 110–700ms 才算一次动作；触发后 10 秒冷却
+  DateTime _lastStrongShake = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastEggAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -111,33 +111,17 @@ class _WaveCardState extends State<WaveCard>
           SensorHub.instance.surge.value = _surge.value;
         } else if (type == 'accel') {
           final now = DateTime.now();
-          // 摇晃过度：合加速度远超重力（约 9.8），超过 24 触发
+          // 只认双甩：单次晃动/倒置都不触发。阈值 26 比日常走动明显高。
           final mag = math.sqrt(x * x + y * y + z * z);
-          final shaking = mag > 24;
-          // 屏幕倒置：竖屏看 y 轴，横屏看 x 轴；屏幕朝下看 z 轴
-          // 横屏时重力压在 x 上，|x| 明显大于 |y| 且超过阈值即视为横屏倒置
-          final landscapeInverted = x.abs() > 7.0 && x.abs() > y.abs();
-          final inverted = y < -7.0 || z < -7.0 || landscapeInverted;
-          // 触发判据只认「一次动作」：摇晃是瞬时事件，倒置是持续姿态。
-          // 关键修改：解锁之后（_lastShake 时间已过）持续倒置必须能**再次**触发，
-          // 所以倒置计时器在冷却到期后重新武装，而不是只在状态跳变时启动
-          if (shaking) {
-            if (now.difference(_lastShake).inMilliseconds > 600) {
-              _lastShake = now;
+          if (mag > 26) {
+            final gap = now.difference(_lastStrongShake).inMilliseconds;
+            _lastStrongShake = now;
+            if (gap >= 110 &&
+                gap <= 700 &&
+                now.difference(_lastEggAt).inMilliseconds >= 10000) {
+              _lastEggAt = now;
               widget.onShake?.call(x, y);
             }
-          } else if (inverted) {
-            // 倒置就触发，不再要"稳定 0.9 秒"，也不再有触发后的冷却：
-            // 唯一的锁在设置页（查询之前不能重复触发），这里不许再加门槛
-            if (_invertTimer == null) {
-              _invertTimer = Timer(const Duration(milliseconds: 250), () {
-                _invertTimer = null;
-                widget.onShake?.call(x, y);
-              });
-            }
-          } else {
-            _invertTimer?.cancel();
-            _invertTimer = null;
           }
         }
       }, onError: (_) {});
@@ -149,7 +133,6 @@ class _WaveCardState extends State<WaveCard>
   @override
   void dispose() {
     _sensors?.cancel();
-    _invertTimer?.cancel();
     _tilt.dispose();
     _surge.dispose();
     _wave.dispose();

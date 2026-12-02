@@ -354,7 +354,7 @@ class _HomeShellState extends State<HomeShell> {
         backgroundColor: WhaleColors.bg,
         drawer: _drawer(),
         onDrawerChanged: (open) {
-          PetHost.visible.value = !open;
+          // 抽屉不再隐藏伙伴：默认全局显示，只有黑名单才隐藏。
           if (open) _refreshBalance();
         },
         body: AppBackground(
