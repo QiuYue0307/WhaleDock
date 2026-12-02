@@ -56,7 +56,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(EngineParamsPage), findsOneWidget);
-    expect(find.textContaining('引擎未运行'), findsOneWidget);
+    expect(find.text('本机引擎'), findsOneWidget);
+    expect(find.textContaining('自动启动'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
