@@ -231,6 +231,8 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> _openSession(String id) async {
     setState(() {
       _sessionId = id;
+      // 打开已有会话必须消费掉“新建”标记，否则 ChatPage 会再次 session/create
+      _forceNewChat = false;
       _tab = 0;
       _chatTick++;
     });
@@ -985,7 +987,10 @@ class _HomeShellState extends State<HomeShell> {
         } catch (_) {}
         // 2) 删会话目录与投影缓存（运行时脚本只接受安全 id）
         var deleted = false;
+        final safeId = RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(s.id);
         try {
+          if (!safeId) throw const FormatException('session id');
+
           final r = await ContainerRunner.instance.run(
             'bash "\$FILES_DIR/app-runtime/session_delete.sh" "${s.id}"',
             timeout: const Duration(seconds: 30),
