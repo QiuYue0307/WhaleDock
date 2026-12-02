@@ -22,6 +22,9 @@ class WaveCard extends StatefulWidget {
   /// 非空时在鲸鱼上方显示对话气泡
   final String? bubbleText;
 
+  /// 右侧饭团 key：彩蛋粒子从这里飞出
+  final GlobalKey? riceKey;
+
   /// 鲸鱼形象在卡片内占用的方块边长，气泡与内容都要按它让位
   static const double whaleSize = 96;
 
@@ -40,6 +43,7 @@ class WaveCard extends StatefulWidget {
     this.onTapCharacter,
     this.onShake,
     this.bubbleText,
+    this.riceKey,
   });
 
   @override
@@ -174,7 +178,8 @@ class _WaveCardState extends State<WaveCard>
                     tween: Tween<double>(begin: 0, end: widget.riceFill),
                     duration: const Duration(milliseconds: 900),
                     curve: Curves.easeOutCubic,
-                    builder: (_, v, __) => RiceBowl(fill: v, size: 92),
+                    builder: (_, v, __) =>
+                        RiceBowl(key: widget.riceKey, fill: v, size: 92),
                   ),
                 ),
               Padding(

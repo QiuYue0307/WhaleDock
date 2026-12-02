@@ -173,6 +173,7 @@ class AccountSection extends StatelessWidget {
                 onTapCharacter: onTapCharacter,
                 onShake: onPoke,
                 bubbleText: bubbleText,
+                riceKey: riceKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

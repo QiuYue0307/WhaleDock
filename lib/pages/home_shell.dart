@@ -10,12 +10,15 @@ import '../chat/session_titles.dart';
 import '../container/dsh_service.dart';
 import '../container/engine_state.dart';
 import '../container/runtime_env.dart';
+import '../container/sensor_hub.dart';
 import '../model/provider_account.dart';
 import '../model/provider_balance.dart';
 import '../service/manager.dart';
 import '../store.dart';
 import '../runner.dart';
 import '../util/overlay_pet.dart';
+import '../widgets/rice_burst.dart';
+import '../widgets/whale_quips.dart';
 import '../util/phone_bridge.dart';
 import '../util/share.dart';
 import '../theme.dart';
@@ -62,6 +65,13 @@ class _HomeShellState extends State<HomeShell> {
 
   // 余额卡彩蛋：摇晃/倒置把饭撒了，余额显示归零，点余额查一下才恢复
   bool _poked = false;
+  String? _bubble;
+  Timer? _bubbleTimer;
+  int _eggSeq = 0;
+  bool _bursting = false;
+  StreamSubscription<dynamic>? _eggSensors;
+  final ValueNotifier<Offset> _eggGravity =
+      ValueNotifier<Offset>(const Offset(0, 9.8));
 
   /// 会话搜索词（只在本地过滤）
   String _sessionQuery = '';
@@ -226,6 +236,43 @@ class _HomeShellState extends State<HomeShell> {
     Navigator.of(context).maybePop();
   }
 
+  /// 彩蛋触发：倒置或剧烈摇晃 → 掉饭 + 一句气泡 + 上锁
+  void _poke(double ax, double ay) {
+    if (_poked) return;
+    setState(() {
+      _poked = true;
+      _bubble = WhaleQuips.pickEgg();
+      _eggGravity.value = Offset(ax, ay);
+      _eggSeq++;
+      _bursting = true;
+    });
+    _listenEggGravity();
+    _bubbleTimer?.cancel();
+    _bubbleTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _bubble = null);
+    });
+  }
+
+  void _listenEggGravity() {
+    _eggSensors?.cancel();
+    try {
+      SensorHub.instance.start();
+      _eggSensors = SensorHub.instance.raw.listen((dynamic event) {
+        final map = event is Map ? event : null;
+        if (map == null || map['type']?.toString() != 'accel') return;
+        final x = (map['x'] as num?)?.toDouble() ?? 0;
+        final y = (map['y'] as num?)?.toDouble() ?? 0;
+        if (x.abs() + y.abs() < 0.5) return;
+        _eggGravity.value = Offset(x, y);
+      }, onError: (_) {});
+    } catch (_) {}
+  }
+
+  void _stopEggGravity() {
+    _eggSensors?.cancel();
+    _eggSensors = null;
+  }
+
   Future<void> _newChat() async {
     setState(() {
       _sessionId = '';
@@ -286,6 +333,9 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    _bubbleTimer?.cancel();
+    _eggSensors?.cancel();
+    _eggGravity.dispose();
     SessionTitles.instance.removeListener(_onTree);
     _tree.removeListener(_onTree);
     ServiceManager.instance.tick.removeListener(_onServiceTick);
@@ -451,7 +501,9 @@ class _HomeShellState extends State<HomeShell> {
       width: width,
       backgroundColor: WhaleColors.bg,
       child: SafeArea(
-        child: Column(
+        child: Stack(
+          children: [
+            Column(
             children: [
               _balanceCard(),
               Divider(height: 1, color: WhaleColors.divider),
@@ -547,6 +599,22 @@ class _HomeShellState extends State<HomeShell> {
               ),
               const SizedBox(height: WD.gap6),
             ],
+            ),
+            if (_bursting)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RiceBurst(
+                    key: ValueKey(_eggSeq),
+                    bowlKey: _riceKey,
+                    gravity: _eggGravity,
+                    onDone: () {
+                      _stopEggGravity();
+                      if (mounted) setState(() => _bursting = false);
+                    },
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -584,17 +652,23 @@ class _HomeShellState extends State<HomeShell> {
               loading: _refreshing,
               queried: _balance.isNotEmpty,
               failed: _balanceNote.startsWith('刷新失败'),
-              rollFrom: _rollFrom,
-              rollTo: amt,
+              rollFrom: _poked ? 0 : _rollFrom,
+              rollTo: _poked ? 0 : amt,
               zeroed: _poked,
               riceKey: _riceKey,
-              onPoke: (ax, ay) => setState(() => _poked = true),
-              bubbleText: null,
+              onPoke: _poke,
+              bubbleText: _bubble,
               onTapCharacter: () {},
               onOpenAccounting: _openAccounting,
               onEditKey: _editApiKey,
               onEggQuery: () {
-                setState(() => _poked = false);
+                _bubbleTimer?.cancel();
+                setState(() {
+                  _poked = false;
+                  _bubble = null;
+                  _bursting = false;
+                });
+                _stopEggGravity();
                 _refreshBalance();
               },
               flashOk: false,
