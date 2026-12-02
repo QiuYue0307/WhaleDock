@@ -365,7 +365,7 @@ class _PetSettingsPageState extends State<PetSettingsPage> {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              '宠物在首页右下角浮动，点按会说话，长按可暂时隐藏',
+              '伙伴在界面里浮动，点按会说话，长按可暂时隐藏',
               style: TextStyle(
                 fontSize: 12,
                 height: 1.4,

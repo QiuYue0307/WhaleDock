@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import '../widgets/whale_quips.dart';
 import 'pet_sound.dart';
 import 'pet_sprite.dart';
 
@@ -27,11 +28,19 @@ class PetOverlay extends StatefulWidget {
   /// 长按回调（父级用来弹菜单/隐藏）
   final VoidCallback? onLongPress;
 
+  /// 点击说话交给宿主统一气泡；为空时保留组件内气泡（独立预览用）
+  final void Function(String text)? onTalk;
+
+  /// 宿主统一气泡时，组件不再自己监听播报/显示普通气泡
+  final bool externalBubbles;
+
   const PetOverlay({
     super.key,
     required this.size,
     this.quiet = false,
     this.onLongPress,
+    this.onTalk,
+    this.externalBubbles = false,
   });
 
   @override
@@ -86,7 +95,7 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    PetOverlay.broadcast.addListener(_onBroadcast);
+    if (!widget.externalBubbles) PetOverlay.broadcast.addListener(_onBroadcast);
     _breath = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -152,7 +161,7 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    PetOverlay.broadcast.removeListener(_onBroadcast);
+    if (!widget.externalBubbles) PetOverlay.broadcast.removeListener(_onBroadcast);
     _hideTimer?.cancel();
     _ruaTimer?.cancel();
     _breath.dispose();
@@ -174,6 +183,10 @@ class _PetOverlayState extends State<PetOverlay> with TickerProviderStateMixin {
       return;
     }
     if (widget.quiet) return;
+    if (widget.onTalk != null) {
+      widget.onTalk!(WhaleQuips.pick());
+      return;
+    }
     final geometry = _measureBubble();
     _hideTimer?.cancel();
     _ruaTimer?.cancel();

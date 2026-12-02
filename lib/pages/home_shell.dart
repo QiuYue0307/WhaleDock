@@ -19,6 +19,7 @@ import '../store.dart';
 import '../runner.dart';
 import '../util/overlay_pet.dart';
 import '../widgets/confirm_dialog.dart';
+import '../pet/partner_bubble.dart';
 import '../widgets/rice_burst.dart';
 import '../widgets/whale_quips.dart';
 import '../util/phone_bridge.dart';
@@ -248,7 +249,7 @@ class _HomeShellState extends State<HomeShell> {
       _eggSeq++;
       _bursting = true;
     });
-    PetHost.showBubble(line);
+    PetHost.showBubble(line, kind: PartnerBubbleKind.egg);
     _listenEggGravity();
   }
 

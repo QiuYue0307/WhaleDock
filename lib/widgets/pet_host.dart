@@ -7,10 +7,9 @@ import 'package:flutter/services.dart';
 import '../pages/pet_settings_page.dart';
 import '../pet/pet_broadcast.dart';
 import '../pet/pet_mood.dart';
+import '../pet/partner_bubble.dart';
 import '../pet/pet_view.dart';
 import '../store.dart';
-import '../theme.dart';
-import '../theme/tokens.dart';
 
 /// 全局挂件宿主：把鲸鲸浮在整个应用之上，可拖动、可避让键盘
 ///
@@ -27,8 +26,12 @@ class PetHost extends StatefulWidget {
   static _PetHostState? _active;
 
   /// 让现在的鲸鲸冒一句气泡（彩蛋台词交给挂件，不再画在余额卡上）
-  static void showBubble(String text, {Duration duration = const Duration(seconds: 5)}) {
-    _active?._showBubble(text, duration);
+  static void showBubble(
+    String text, {
+    PartnerBubbleKind kind = PartnerBubbleKind.broadcast,
+    Duration duration = const Duration(seconds: 5),
+  }) {
+    _active?._showBubble(text, duration, kind);
   }
 
   final Widget child;
@@ -52,6 +55,7 @@ class _PetHostState extends State<PetHost> {
   Offset? _pos;
   double _keyboard = 0;
   String? _bubble;
+  PartnerBubbleKind _bubbleKind = PartnerBubbleKind.click;
   Timer? _bubbleTimer;
   Timer? _restTimer;
   bool _kbEggShown = false;
@@ -62,11 +66,19 @@ class _PetHostState extends State<PetHost> {
     PetHost._active = this;
     PetHost.reload.addListener(_onReload);
     PetMoodBus.tick.addListener(_pushMood);
+    PetOverlay.broadcast.addListener(_onExternalBroadcast);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     _pushMood();
   }
 
   void _onReload() => _load();
+
+  void _onExternalBroadcast() {
+    final text = PetOverlay.broadcast.value;
+    if (text == null || text.isEmpty) return;
+    PetOverlay.broadcast.value = null;
+    _showBubble(text, const Duration(seconds: 5), PartnerBubbleKind.broadcast);
+  }
 
   /// 把当前宠物状态推给应用外悬浮窗（若在运行）
   void _pushMood() {
@@ -96,6 +108,7 @@ class _PetHostState extends State<PetHost> {
   void dispose() {
     if (identical(PetHost._active, this)) PetHost._active = null;
     PetMoodBus.tick.removeListener(_pushMood);
+    PetOverlay.broadcast.removeListener(_onExternalBroadcast);
     PetHost.reload.removeListener(_onReload);
     _bubbleTimer?.cancel();
     _restTimer?.cancel();
@@ -152,15 +165,19 @@ class _PetHostState extends State<PetHost> {
     final keyboardTop = mq.size.height - _keyboard;
     if (petBottom < keyboardTop) return;
     _kbEggShown = true;
-    _bubble = PetBroadcast.keyboardBlockedText();
-    _bubbleTimer?.cancel();
-    _bubbleTimer = Timer(const Duration(seconds: 4), _hideBubble);
-    setState(() {});
+    _showBubble(
+      PetBroadcast.keyboardBlockedText(),
+      const Duration(seconds: 4),
+      PartnerBubbleKind.keyboard,
+    );
   }
 
-  void _showBubble(String text, Duration duration) {
+  void _showBubble(String text, Duration duration, PartnerBubbleKind kind) {
     if (!mounted || text.trim().isEmpty) return;
-    setState(() => _bubble = text);
+    setState(() {
+      _bubble = text;
+      _bubbleKind = kind;
+    });
     _bubbleTimer?.cancel();
     _bubbleTimer = Timer(duration, _hideBubble);
   }
@@ -235,9 +252,12 @@ class _PetHostState extends State<PetHost> {
           child: GestureDetector(
             onPanStart: (_) {},
             onPanUpdate: (d) {
+              // 用当前实际位置累加 delta，不能用 build 时捕获的 pos，
+              // 否则每次 rebuild 都会从旧位置算起，手指和伙伴就会错位。
+              final cur = _pos ?? pos;
               final next = Offset(
-                (pos.dx + d.delta.dx).clamp(12.0, maxX),
-                (pos.dy + d.delta.dy).clamp(8.0, maxY),
+                (cur.dx + d.delta.dx).clamp(12.0, maxX),
+                (cur.dy + d.delta.dy).clamp(8.0, maxY),
               );
               setState(() => _pos = next);
             },
@@ -247,93 +267,36 @@ class _PetHostState extends State<PetHost> {
               setState(() => _pos = settled);
               await _savePos(settled);
             },
-            child: PetOverlay(size: _size, quiet: _quiet, onLongPress: _menu),
+            child: PetOverlay(
+              size: _size,
+              quiet: _quiet,
+              onLongPress: _menu,
+              externalBubbles: true,
+              onTalk: (text) => _showBubble(
+                text,
+                const Duration(seconds: 4),
+                PartnerBubbleKind.click,
+              ),
+            ),
           ),
         ),
         if (_bubble != null)
-          _bubbleLayer(context, mq, pos),
-      ],
-    );
-  }
-  /// 气泡放在伙伴周围有空间的一侧：先上、再右、再左、再下，全部越界时选最大可用区域。
-  Widget _bubbleLayer(BuildContext context, MediaQueryData mq, Offset pos) {
-    final safeTop = mq.padding.top + 8;
-    final safeBottom =
-        mq.size.height - mq.padding.bottom - (_avoidKeyboard ? _keyboard : 0) - 8;
-    const gap = 8.0;
-    const bh = 64.0;
-    final bw = math.min(220.0, mq.size.width - 24);
-    double leftFor(double centerX) =>
-        (centerX - bw / 2).clamp(12.0, mq.size.width - bw - 12);
-    final top = pos.dy - gap - bh;
-    double left;
-    double topPos;
-    Alignment origin;
-    if (top >= safeTop) {
-      left = leftFor(pos.dx + _size / 2);
-      topPos = top;
-      origin = Alignment.bottomCenter;
-    } else if (pos.dx + _size + gap + bw <= mq.size.width - 12) {
-      left = pos.dx + _size + gap;
-      topPos = (pos.dy + _size / 2 - bh / 2).clamp(safeTop, safeBottom - bh);
-      origin = Alignment.centerLeft;
-    } else if (pos.dx - gap - bw >= 12) {
-      left = pos.dx - gap - bw;
-      topPos = (pos.dy + _size / 2 - bh / 2).clamp(safeTop, safeBottom - bh);
-      origin = Alignment.centerRight;
-    } else if (pos.dy + _size + gap + bh <= safeBottom) {
-      left = leftFor(pos.dx + _size / 2);
-      topPos = pos.dy + _size + gap;
-      origin = Alignment.topCenter;
-    } else {
-      left = leftFor(pos.dx + _size / 2);
-      topPos = top.clamp(safeTop, safeBottom - bh);
-      origin = Alignment.bottomCenter;
-    }
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final dot = TweenAnimationBuilder<double>(
-      key: ValueKey(_bubble),
-      tween: Tween<double>(begin: reduceMotion ? 1 : 0, end: 1),
-      duration: Duration(milliseconds: reduceMotion ? 0 : 180),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) => Opacity(
-        opacity: t.clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: reduceMotion ? 1 : 0.94 + 0.06 * t,
-          alignment: origin,
-          child: child,
-        ),
-      ),
-      child: Container(
-        constraints: BoxConstraints(maxWidth: bw),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: WhaleColors.surface,
-          borderRadius: BorderRadius.circular(WD.buttonRadius + 2),
-          border: Border.all(color: WhaleColors.divider),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x1A000000),
-              blurRadius: 10,
-              offset: Offset(0, 3),
+          buildPartnerBubble(
+            context: context,
+            text: _bubble!,
+            kind: _bubbleKind,
+            anchor: Rect.fromLTWH(pos.dx, pos.dy, _size, _size),
+            safe: Rect.fromLTRB(
+              12,
+              mq.padding.top + 8,
+              mq.size.width - 12,
+              mq.size.height -
+                  mq.padding.bottom -
+                  (_avoidKeyboard ? _keyboard : 0) -
+                  8,
             ),
-          ],
-        ),
-        child: Text(
-          _bubble!,
-          style: TextStyle(
-            fontSize: 12,
-            height: 1.4,
-            fontWeight: FontWeight.w400,
-            color: WhaleColors.textPrimary,
           ),
-        ),
-      ),
-    );
-    return Positioned(
-      left: left,
-      top: topPos,
-      child: IgnorePointer(child: dot),
+      ],
     );
   }
 
