@@ -13,7 +13,6 @@ import '../version.dart';
 import 'account_page.dart';
 import 'about_page.dart';
 import 'backup_page.dart';
-import 'diagnose_page.dart';
 import 'engine_params_page.dart';
 import 'logs_page.dart';
 import 'models_page.dart';
@@ -413,12 +412,6 @@ class _SettingsPageState extends State<SettingsPage> {
           _Section(
             title: '数据',
             children: [
-              FeatureCard(
-                icon: Icons.health_and_safety_outlined,
-                title: '诊断',
-                subtitle: '环境检查',
-                onTap: () => _push(const DiagnosePage()),
-              ),
               FeatureCard(
                 icon: Icons.backup_outlined,
                 title: '备份恢复',

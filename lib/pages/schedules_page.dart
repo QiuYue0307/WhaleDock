@@ -343,9 +343,19 @@ class _SchedulesPageState extends State<SchedulesPage> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : TextButton(
-                  onPressed: () => _runNow(t),
-                  child: const Text('运行一次'),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      onPressed: () => _runNow(t),
+                      child: const Text('运行一次'),
+                    ),
+                    IconButton(
+                      tooltip: '编辑、历史、删除',
+                      onPressed: () => _taskMenu(t),
+                      icon: const Icon(Icons.more_vert, size: 18),
+                    ),
+                  ],
                 ),
         );
       },

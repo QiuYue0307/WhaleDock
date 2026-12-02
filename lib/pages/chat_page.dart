@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../chat/chat_controller.dart';
 import '../chat/error_kind.dart';
 import '../chat/session_titles.dart';
+import '../widgets/action_sheet.dart';
 import '../widgets/workspace_image.dart';
 import '../chat/protocol_parse.dart';
 import '../container/engine_service.dart';
@@ -1866,33 +1867,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   List<Widget> _headerActions() => [
-    PopupMenuButton<String>(
+    IconButton(
       tooltip: '更多',
+      onPressed: _showMoreActions,
       icon: const Icon(Icons.more_horiz),
-      onSelected: (v) {
-        switch (v) {
-          case 'queue':
-            _showQueue();
-          case 'detail':
-            _showChatDetails();
-          case 'export':
-            _exportMenu();
-          case 'sessions':
-            _showSessions();
-          case 'model':
-            _showModelPicker();
-          case 'rename':
-            _renameSession(_c.sessionId, _c.title);
-        }
-      },
-      itemBuilder: (_) => const [
-        PopupMenuItem(value: 'model', child: Text('切换模型')),
-        PopupMenuItem(value: 'rename', child: Text('重命名对话')),
-        PopupMenuItem(value: 'queue', child: Text('排队消息')),
-        PopupMenuItem(value: 'detail', child: Text('对话详情')),
-        PopupMenuItem(value: 'export', child: Text('导出对话')),
-        PopupMenuItem(value: 'sessions', child: Text('切换会话')),
-      ],
     ),
     if (_c.sending)
       IconButton(
@@ -1901,6 +1879,51 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         icon: const Icon(Icons.stop_circle_outlined),
       ),
   ];
+
+  Future<void> _showMoreActions() {
+    return showWdActionSheet(
+      context,
+      title: '对话操作',
+      groups: [
+        WdActionGroup(actions: [
+          WdAction(
+            icon: Icons.edit_outlined,
+            label: '重命名对话',
+            onTap: () => _renameSession(_c.sessionId, _c.title),
+          ),
+          WdAction(
+            icon: Icons.ios_share,
+            label: '导出对话',
+            onTap: _exportMenu,
+          ),
+          WdAction(
+            icon: Icons.info_outline,
+            label: '对话详情',
+            onTap: _showChatDetails,
+          ),
+        ]),
+        WdActionGroup(title: '会话', actions: [
+          WdAction(
+            icon: Icons.tune,
+            label: '切换模型',
+            description: '当前对话的模型与推理强度',
+            onTap: _showModelPicker,
+          ),
+          WdAction(
+            icon: Icons.queue,
+            label: '排队消息',
+            description: '查看、撤回或立即发送',
+            onTap: _showQueue,
+          ),
+          WdAction(
+            icon: Icons.swap_horiz,
+            label: '切换会话',
+            onTap: _showSessions,
+          ),
+        ]),
+      ],
+    );
+  }
 
   Widget _content() {
     final engineRunning = EngineStateMachine.instance.isReady;

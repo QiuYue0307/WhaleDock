@@ -405,13 +405,7 @@ class _HomeShellState extends State<HomeShell> {
           const Spacer(),
           InkWell(
             borderRadius: BorderRadius.circular(10),
-            onTap: () {
-              setState(() {
-                _sessionId = '';
-                _tab = 0;
-                _chatTick++;
-              });
-            },
+            onTap: _newChat,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(

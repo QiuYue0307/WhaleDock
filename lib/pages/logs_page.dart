@@ -109,9 +109,7 @@ class _LogsPageState extends State<LogsPage> {
     for (final s in kLogServiceOrderHint) {
       // 旧 engine 名和 dsh 是同一服务的前后名字：有 dsh 时不再单列旧名
       if (s == 'engine' && out.contains('dsh')) continue;
-      if (s == 'dsh' || s == 'engine' || s == 'deploy') {
-        if (_deployed || _all.any((e) => e.service == s)) out.add(s);
-      } else if (_all.any((e) => e.service == s)) {
+      if (_all.any((e) => e.service == s)) {
         out.add(s);
       }
     }

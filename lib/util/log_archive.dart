@@ -135,6 +135,13 @@ class LogArchive {
           final name = f.path.split('/').last;
           final duty = name.split('-').first;
           final st = await f.stat();
+          // 空文件是失败/中断留下的假条目：清掉，不列出来
+          if (st.size == 0) {
+            try {
+              await f.delete();
+            } catch (_) {}
+            continue;
+          }
           out.add(LogEntry(
             service: service,
             action: duty,

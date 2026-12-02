@@ -41,30 +41,6 @@ class PermissionPage extends StatelessWidget {
           ),
           const SizedBox(height: WD.gap10),
           const PermissionSection(),
-          const SizedBox(height: WD.gap12),
-          Text(
-            '为什么会用到',
-            style: TextStyle(
-              fontSize: WD.fontAux,
-              fontWeight: FontWeight.w600,
-              color: WhaleColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: WD.gap6),
-          Text(
-            '前台服务：引擎在界面之外继续运行时，系统要求有一条可见通知，'
-            '这是 Android 的硬性规定\n'
-            '通知：任务结束时给出提示，关掉也不影响任务本身\n'
-            '电池优化豁免：部分厂商的省电策略会结束后台进程，豁免后可减少中断\n'
-            '悬浮窗：宠物在应用外显示时使用\n'
-            '网络：模型调用与资源下载\n'
-            '不使用外部存储：配置、日志与工作区都在应用私有目录，导出时由系统选择保存位置',
-            style: TextStyle(
-              fontSize: WD.fontAux,
-              height: 1.7,
-              color: WhaleColors.textGrey,
-            ),
-          ),
         ],
       ),
     );
