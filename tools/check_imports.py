@@ -83,7 +83,7 @@ PROJECT_SUFFIXES = ('Page', 'Dialog', 'Painter', 'Service', 'Runner', 'Rootfs',
                     'Quips', 'Summary', 'Pricing', 'Window', 'Env')
 
 # Flutter SDK 自带、且恰好以同样后缀结尾的类型，不属于项目自有类
-SDK_ALLOW = {'Dialog', 'SimpleDialog', 'CustomPainter', 'Page', 'Window'}
+SDK_ALLOW = {'Dialog', 'SimpleDialog', 'CustomPainter', 'TextPainter', 'Page', 'Window'}
 
 # 项目级常量：需要在使用的文件里显式 import 定义它的文件
 PROJECT_CONSTS = ('kAppVersion',)
