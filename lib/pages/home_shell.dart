@@ -243,13 +243,15 @@ class _HomeShellState extends State<HomeShell> {
   /// 彩蛋触发：倒置或剧烈摇晃 → 掉饭 + 一句气泡 + 上锁
   void _poke(double ax, double ay) {
     if (_poked) return;
+    final line = WhaleQuips.pickEgg();
     setState(() {
       _poked = true;
-      _bubble = WhaleQuips.pickEgg();
+      _bubble = line;
       _eggGravity.value = Offset(ax, ay);
       _eggSeq++;
       _bursting = true;
     });
+    PetHost.showBubble(line);
     _listenEggGravity();
     _bubbleTimer?.cancel();
     _bubbleTimer = Timer(const Duration(seconds: 5), () {
@@ -651,7 +653,7 @@ class _HomeShellState extends State<HomeShell> {
           zeroed: _poked,
           riceKey: _riceKey,
           onPoke: _poke,
-          bubbleText: _bubble,
+          bubbleText: null,
           onTapCharacter: () {},
           onOpenAccounting: _openAccounting,
           onEditKey: _editApiKey,

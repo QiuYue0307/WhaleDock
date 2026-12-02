@@ -366,8 +366,8 @@ class AccountSection extends StatelessWidget {
                     height: 30,
                     child: FilledButton.icon(
                       onPressed: onEggQuery,
-                      icon: const Icon(Icons.search, size: 14),
-                      label: const Text('查询', style: TextStyle(fontSize: 12)),
+                      icon: const Icon(Icons.refresh, size: 15),
+                      label: const Text('刷新', style: TextStyle(fontSize: 12)),
                       style: FilledButton.styleFrom(
                         backgroundColor: WhaleColors.blue.withOpacity(0.90),
                         foregroundColor: Colors.white,
@@ -387,9 +387,9 @@ class AccountSection extends StatelessWidget {
               const SizedBox(height: 2),
               Row(
                 children: [
-                  Expanded(child: _CompactAction('账本', onOpenAccounting)),
-                  Expanded(child: _CompactAction('买饭', onTopUp)),
-                  Expanded(child: _CompactAction('改 Key', onEditKey)),
+                  Expanded(child: _CompactAction('小鲸鱼账本', onOpenAccounting)),
+                  Expanded(child: _CompactAction('给鲸鲸买饭', onTopUp)),
+                  Expanded(child: _CompactAction('更改 API Key', onEditKey)),
                 ],
               ),
             ],
@@ -441,11 +441,14 @@ class _CompactAction extends StatelessWidget {
       ),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: const TextStyle(fontSize: 10.5),
+          ),
         ),
       ),
     );

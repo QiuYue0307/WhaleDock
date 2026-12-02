@@ -24,6 +24,13 @@ class PetHost extends StatefulWidget {
   /// 开屏与首次引导期间隐藏挂件，进主界面后再出现
   static final ValueNotifier<bool> visible = ValueNotifier<bool>(true);
 
+  static _PetHostState? _active;
+
+  /// 让现在的鲸鲸冒一句气泡（彩蛋台词交给挂件，不再画在余额卡上）
+  static void showBubble(String text, {Duration duration = const Duration(seconds: 5)}) {
+    _active?._showBubble(text, duration);
+  }
+
   final Widget child;
   final GlobalKey<NavigatorState> navKey;
 
@@ -53,6 +60,7 @@ class _PetHostState extends State<PetHost> {
   @override
   void initState() {
     super.initState();
+    PetHost._active = this;
     PetHost.reload.addListener(_onReload);
     PetMoodBus.tick.addListener(_pushMood);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
@@ -87,6 +95,7 @@ class _PetHostState extends State<PetHost> {
 
   @override
   void dispose() {
+    if (identical(PetHost._active, this)) PetHost._active = null;
     PetMoodBus.tick.removeListener(_pushMood);
     PetHost.reload.removeListener(_onReload);
     _bubbleTimer?.cancel();
@@ -150,6 +159,13 @@ class _PetHostState extends State<PetHost> {
     _bubbleTimer?.cancel();
     _bubbleTimer = Timer(const Duration(seconds: 4), _hideBubble);
     setState(() {});
+  }
+
+  void _showBubble(String text, Duration duration) {
+    if (!mounted || text.trim().isEmpty) return;
+    setState(() => _bubble = text);
+    _bubbleTimer?.cancel();
+    _bubbleTimer = Timer(duration, _hideBubble);
   }
 
   void _hideBubble() {
